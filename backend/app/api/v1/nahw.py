@@ -21,13 +21,14 @@ logger = get_logger("api.nahw")
 @router.post(
     "/parse",
     response_model=NahwParseResponse,
-    summary="Parse free text with the corpus treebank or the Farasa sidecar",
+    summary="Parse free text with the corpus treebank or the Nahw parser sidecar",
 )
 async def parse_text(
     req: NahwParseRequest, db: DbSession
 ) -> NahwParseResponse:
     """Parse free text: exact corpus match returns gold annotations (source=corpus);
-    otherwise the Farasa sidecar is called (source=farasa). 503 if unreachable."""
+    otherwise the Nahw parser sidecar is called and its parser name is returned as
+    the source (e.g. camelparser2.0). 503 when the sidecar is unreachable."""
     service = NahwService(db)
     source, tokens = await service.parse_text(req.text, req.is_quranic)
     return NahwParseResponse(source=source, tokens=tokens)

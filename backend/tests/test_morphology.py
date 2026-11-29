@@ -452,11 +452,16 @@ from app.services.nahw_mapping import (  # noqa: E402
     ("CIRC", "circumstantial", "حال"),
     ("preposition", "preposition", "حرف جر"),
     ("zarf", "adverb", "ظرف"),
-    ("gen", "other", "غير محدد"),
+    ("gen", "genitive", "مجرور"),
     ("link", "other", "غير محدد"),
-    ("root", "other", "غير محدد"),
+    ("root", "root", "root"),
     ("NonRel", "other", "غير محدد"),
-    ("conj", "other", "غير محدد"),
+    ("conj", "conjoined", "معطوف"),
+    ("SBJ", "subject", "فاعل"),
+    ("PRD", "khabar", "خبر"),
+    ("TPC", "mubtada", "مبتدأ"),
+    ("MOD", "modifier", "معدّل"),
+    ("IDF", "mudaf_ilayhi", "مضاف إليه"),
     ("", "other", "غير محدد"),
     (None, "other", "غير محدد"),
     ("whatever", "other", "غير محدد"),
@@ -469,9 +474,8 @@ def test_dep_label_to_role(label, key, role_ar):
 
 def test_dep_label_mapping_table_is_consistent():
     for _key, role in _DEP_TO_ROLE.items():
-        assert role.role_key in (
-            "subject", "object", "mubtada", "khabar", "adjective", "preposition", "adverb", "circumstantial", "other"
-        )
+        assert role.role_key == role.role_key.lower()
+        assert " " not in role.role_key and "-" not in role.role_key
         assert role.role_en
         assert role.role_ar
 

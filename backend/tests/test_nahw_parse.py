@@ -33,11 +33,33 @@ class _FakeFarasaClient:
     async def post(self, url: str, json: dict) -> _FakeResponse:
         return _FakeResponse(
             {
+                "parser": "camelparser2.0",
                 "tokens": [
-                    {"surface_form": "قَالَ", "dep_label": "Subj", "head": 0},
-                    {"surface_form": "الْكِتَابَ", "dep_label": "Obj", "head": 1},
-                    {"surface_form": "غَيْرُ", "dep_label": "gen", "head": 2},
-                ]
+                    {
+                        "surface_form": "قَالَ",
+                        "lemma": "قال",
+                        "pos": "VRB",
+                        "dep_label": "SBJ",
+                        "head": 0,
+                        "features": "asp=p|mod=i|vox=a",
+                    },
+                    {
+                        "surface_form": "الْكِتَابَ",
+                        "lemma": "كتاب",
+                        "pos": "NOM",
+                        "dep_label": "OBJ",
+                        "head": 1,
+                        "features": "cas=a|num=s",
+                    },
+                    {
+                        "surface_form": "غَيْرُ",
+                        "lemma": "غير",
+                        "pos": "NOM",
+                        "dep_label": "IDF",
+                        "head": 2,
+                        "features": "cas=u",
+                    },
+                ],
             }
         )
 
@@ -122,7 +144,7 @@ async def test_parse_exact_corpus_match(client: AsyncClient, seed_quran_data, db
 
 
 @pytest.mark.asyncio
-async def test_parse_farasa_path(client: AsyncClient, seed_quran_data, monkeypatch):
+async def test_parse_sidecar_path(client: AsyncClient, seed_quran_data, monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient", _FakeFarasaClient)
 
     response = await client.post(
@@ -131,11 +153,15 @@ async def test_parse_farasa_path(client: AsyncClient, seed_quran_data, monkeypat
     )
     assert response.status_code == 200
     data = response.json()
-    assert data["source"] == "farasa"
+    assert data["source"] == "camelparser2.0"
     assert len(data["tokens"]) == 3
     assert data["tokens"][0]["role_key"] == "subject"
     assert data["tokens"][1]["role_key"] == "object"
-    assert data["tokens"][2]["role_key"] == "other"
+    assert data["tokens"][2]["role_key"] == "mudaf_ilayhi"
+    assert data["tokens"][0]["pos_tag"] == "VRB"
+    assert data["tokens"][0]["lemma"] == "قال"
+    assert data["tokens"][1]["lemma"] == "كتاب"
+    assert "cas=a" in data["tokens"][1]["features"]
 
 
 @pytest.mark.asyncio

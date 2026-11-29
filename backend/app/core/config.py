@@ -36,8 +36,8 @@ class Settings(BaseSettings):
     tutor_daily_message_limit: int = 40
     tutor_history_max_tokens: int = 2000
 
-    farasa_url: str = "http://localhost:8765"
-    farasa_timeout_seconds: float = 10.0
+    nahw_parser_url: str = "http://localhost:8765"
+    nahw_parser_timeout_seconds: float = 30.0
 
     log_level: str = "INFO"
     log_json: bool = False

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from app.services.nahw_mapping import dep_label_to_role
 from app.services.nahw_service import ROLE_DEFINITIONS, ROLE_EXACT, role_info
 
 
@@ -86,6 +87,22 @@ def test_every_legend_marker_is_reachable_by_an_exact_label():
         assert role_info(marker) == (key, gloss)
     for label, expected in ROLE_EXACT.items():
         assert role_info(label) == expected
+
+
+@pytest.mark.parametrize(
+    ("label", "key"),
+    [
+        ("SBJ", "subject"),
+        ("OBJ", "object"),
+        ("PRD", "khabar"),
+        ("TPC", "mubtada"),
+        ("MOD", "modifier"),
+        ("IDF", "mudaf_ilayhi"),
+        ("ROOT", "root"),
+    ],
+)
+def test_catib_dependency_labels_map_to_learner_roles(label: str, key: str):
+    assert dep_label_to_role(label).role_key == key
 
 
 @pytest.mark.parametrize(

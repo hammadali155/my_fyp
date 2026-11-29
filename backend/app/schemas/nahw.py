@@ -25,6 +25,9 @@ class NahwToken(BaseModel):
     head_surah_number: int | None = None
     head_ayah_number: int | None = None
     sentence_index: int | None = None
+    pos_tag: str | None = None
+    lemma: str | None = None
+    features: str | None = None
 
 
 class NahwVerseResponse(BaseModel):
