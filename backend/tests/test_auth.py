@@ -124,3 +124,13 @@ async def test_logout(client: AsyncClient, registered_user: dict, auth_headers: 
         json={"refresh_token": refresh_token},
     )
     assert refresh_resp.status_code == 401
+
+
+def test_hash_password_cost_and_multibyte_truncation():
+    from app.core.security import hash_password, verify_password
+
+    long_arabic = "كلمة" * 20  # >72 UTF-8 bytes
+    hashed = hash_password(long_arabic)
+    assert hashed.startswith("$2b$12$")
+    assert verify_password(long_arabic, hashed) is True
+    assert verify_password("wrong", hashed) is False

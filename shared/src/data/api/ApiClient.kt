@@ -102,11 +102,17 @@ object Session {
     var accessToken: String? = null
     var refreshToken: String? = null
     var userName: String? = null
+
+    fun clear() {
+        accessToken = null
+        refreshToken = null
+        userName = null
+    }
 }
 
 object AuthApi {
     suspend fun login(api: ApiClient, email: String, password: String): AuthResponseDto {
-        val res: AuthResponseDto = api.http.post("${api.baseUrl}/api/v1/auth/login") {
+        val res: AuthResponseDto = api.http.post("${api.currentBaseUrl}/api/v1/auth/login") {
             contentType(ContentType.Application.Json)
             setBody(LoginRequestDto(email, password))
         }.body()
@@ -117,7 +123,7 @@ object AuthApi {
     }
 
     suspend fun register(api: ApiClient, email: String, name: String, password: String): AuthResponseDto {
-        val res: AuthResponseDto = api.http.post("${api.baseUrl}/api/v1/auth/register") {
+        val res: AuthResponseDto = api.http.post("${api.currentBaseUrl}/api/v1/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(RegisterRequestDto(email = email, name = name, password = password))
         }.body()
@@ -129,7 +135,7 @@ object AuthApi {
 
     suspend fun refresh(api: ApiClient): TokenDto {
         val refreshToken = Session.refreshToken ?: throw IllegalStateException("No refresh token")
-        val res: TokenDto = api.http.post("${api.baseUrl}/api/v1/auth/refresh") {
+        val res: TokenDto = api.http.post("${api.currentBaseUrl}/api/v1/auth/refresh") {
             contentType(ContentType.Application.Json)
             setBody(RefreshTokenRequestDto(refreshToken))
         }.body()
@@ -140,39 +146,73 @@ object AuthApi {
 
     suspend fun logout(api: ApiClient): MessageResponseDto {
         val refreshToken = Session.refreshToken
-        val res: MessageResponseDto = api.http.post("${api.baseUrl}/api/v1/auth/logout") {
-            contentType(ContentType.Application.Json)
-            setBody(RefreshTokenRequestDto(refreshToken ?: ""))
-        }.body()
-        Session.accessToken = null
-        Session.refreshToken = null
-        Session.userName = null
-        return res
+        val accessToken = Session.accessToken
+        return try {
+            if (accessToken != null) {
+                api.http.post("${api.currentBaseUrl}/api/v1/auth/logout") {
+                    headers.append(HttpHeaders.Authorization, "Bearer $accessToken")
+                    contentType(ContentType.Application.Json)
+                    setBody(RefreshTokenRequestDto(refreshToken ?: ""))
+                }.body()
+            } else {
+                MessageResponseDto("Logged out")
+            }
+        } finally {
+            Session.clear()
+        }
+    }
+}
+
+private suspend fun ApiClient.authorizedRequest(
+    block: suspend () -> io.ktor.client.statement.HttpResponse,
+): io.ktor.client.statement.HttpResponse {
+    return try {
+        block()
+    } catch (e: io.ktor.client.plugins.ResponseException) {
+        if (e.response.status.value == 401 && Session.refreshToken != null) {
+            try {
+                AuthApi.refresh(this)
+            } catch (_: Exception) {
+                Session.clear()
+                throw e
+            }
+            block()
+        } else {
+            throw e
+        }
     }
 }
 
 suspend fun ApiClient.authorizedGet(url: String): io.ktor.client.statement.HttpResponse =
-    http.get(url) {
-        Session.accessToken?.let { headers.append(HttpHeaders.Authorization, "Bearer $it") }
+    authorizedRequest {
+        http.get(url) {
+            Session.accessToken?.let { headers.append(HttpHeaders.Authorization, "Bearer $it") }
+        }
     }
 
 suspend fun ApiClient.authorizedPost(url: String, body: Any): io.ktor.client.statement.HttpResponse =
-    http.post(url) {
-        Session.accessToken?.let { headers.append(HttpHeaders.Authorization, "Bearer $it") }
-        contentType(ContentType.Application.Json)
-        setBody(body)
+    authorizedRequest {
+        http.post(url) {
+            Session.accessToken?.let { headers.append(HttpHeaders.Authorization, "Bearer $it") }
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }
     }
 
 suspend fun ApiClient.authorizedPatch(url: String, body: Any): io.ktor.client.statement.HttpResponse =
-    http.patch(url) {
-        Session.accessToken?.let { headers.append(HttpHeaders.Authorization, "Bearer $it") }
-        contentType(ContentType.Application.Json)
-        setBody(body)
+    authorizedRequest {
+        http.patch(url) {
+            Session.accessToken?.let { headers.append(HttpHeaders.Authorization, "Bearer $it") }
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }
     }
 
 suspend fun ApiClient.authorizedDelete(url: String): io.ktor.client.statement.HttpResponse =
-    http.delete(url) {
-        Session.accessToken?.let { headers.append(HttpHeaders.Authorization, "Bearer $it") }
+    authorizedRequest {
+        http.delete(url) {
+            Session.accessToken?.let { headers.append(HttpHeaders.Authorization, "Bearer $it") }
+        }
     }
 
 suspend fun ApiClient.me(): UserDto =

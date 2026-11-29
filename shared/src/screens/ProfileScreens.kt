@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,11 +29,14 @@ import com.meher.jawhar.data.ThemeMode
 import com.meher.jawhar.data.LocalApi
 import com.meher.jawhar.data.api.BadgeDto
 import com.meher.jawhar.data.api.UserDto
+import com.meher.jawhar.data.api.UserUpdateRequestDto
 import com.meher.jawhar.data.api.me
 import com.meher.jawhar.data.api.badges
+import com.meher.jawhar.data.api.updateProfile
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
 import com.meher.jawhar.nav.LocalNav
+import kotlinx.coroutines.launch
 
 @Composable
 fun ProgressScreen() {
@@ -123,12 +127,13 @@ fun LeaderboardScreen() {
 
 @Composable
 fun BadgesScreen() {
+    val nav = LocalNav.current
     val api = LocalApi.current
     val c = Jawhar.colors
     val t = Jawhar.type
 
-    if (!AppState.isAuthenticated()) {
-        AuthWelcomeScreen(LocalNav.current)
+    if (!AppState.isLoggedIn()) {
+        AuthWelcomeScreen(nav)
         return
     }
 
@@ -137,15 +142,20 @@ fun BadgesScreen() {
     var loading by remember { mutableStateOf(true) }
     var apiFailed by remember { mutableStateOf(false) }
     var apiErrorMsg by remember { mutableStateOf<String?>(null) }
+    var isAuthFailure by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(retryTick) {
+        loading = true
         try {
             badges = api.badges()
             apiFailed = false
             apiErrorMsg = null
+            isAuthFailure = false
         } catch (e: Exception) {
             apiFailed = true
-            apiErrorMsg = if (e.message?.contains("401") == true || e.message?.contains("Unauthorized") == true) "Please log in to view your badges." else null
+            isAuthFailure = e.isAuthError()
+            apiErrorMsg = if (isAuthFailure) "Please log in to view your badges." else null
         } finally {
             loading = false
         }
@@ -156,7 +166,10 @@ fun BadgesScreen() {
         if (apiFailed) {
             Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load badges", apiErrorMsg ?: "Jawhar couldn't reach the server. Check your connection and try again.")
-                JButton("Try again", { loading = true; apiFailed = false }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
+                if (isAuthFailure) {
+                    JButton("Log in", { nav.go(Dest.LogIn) }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), height = 44.dp)
+                }
+                JButton("Try again", { apiFailed = false; retryTick++ }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
             }
         } else if (loading) {
             repeat(3) {
@@ -182,7 +195,7 @@ fun ProfileScreen() {
     val c = Jawhar.colors
     val t = Jawhar.type
 
-    if (!AppState.isAuthenticated()) {
+    if (!AppState.isLoggedIn()) {
         AuthWelcomeScreen(nav)
         return
     }
@@ -190,15 +203,19 @@ fun ProfileScreen() {
     var user by remember { mutableStateOf<UserDto?>(null) }
     var apiFailed by remember { mutableStateOf(false) }
     var apiErrorMsg by remember { mutableStateOf<String?>(null) }
+    var isAuthFailure by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(retryTick) {
         try {
             user = api.me()
             apiFailed = false
             apiErrorMsg = null
+            isAuthFailure = false
         } catch (e: Exception) {
             apiFailed = true
-            apiErrorMsg = if (e.message?.contains("401") == true || e.message?.contains("Unauthorized") == true) "Please log in to view your profile." else null
+            isAuthFailure = e.isAuthError()
+            apiErrorMsg = if (isAuthFailure) "Please log in to view your profile." else null
         }
     }
 
@@ -212,7 +229,10 @@ fun ProfileScreen() {
         if (apiFailed) {
             Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load your profile", apiErrorMsg ?: "Jawhar couldn't reach the server. Check your connection and try again.")
-                JButton("Try again", { apiFailed = false }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
+                if (isAuthFailure) {
+                    JButton("Log in", { nav.go(Dest.LogIn) }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), height = 44.dp)
+                }
+                JButton("Try again", { apiFailed = false; retryTick++ }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
             }
         } else {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -236,6 +256,7 @@ fun ProfileScreen() {
 @Composable
 fun SettingsScreen(showLogout: Boolean = false, showDelete: Boolean = false) {
     val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
     val c = Jawhar.colors
     val t = Jawhar.type
     var reminders by remember { mutableStateOf(true) }
@@ -243,8 +264,11 @@ fun SettingsScreen(showLogout: Boolean = false, showDelete: Boolean = false) {
     var delete by remember { mutableStateOf(showDelete) }
     Page(overlay = {
         if (logout) JDialog("Log out?", "You can log back in at any time. Your progress is saved to your account.", "Log out", {
-            AppState.logout()
-            nav.reset(Dest.GetStarted)
+            scope.launch {
+                AppState.signOut()
+                logout = false
+                nav.reset(Dest.GetStarted)
+            }
         }, { logout = false }, icon = JI.Logout)
         if (delete) JDialog("Delete your account?", "All progress, streaks and bookmarks will be permanently removed. This cannot be undone.", "Delete", { nav.reset(Dest.GetStarted) }, { delete = false }, icon = JI.Trash, destructive = true)
     }) {
@@ -268,16 +292,63 @@ fun SettingsScreen(showLogout: Boolean = false, showDelete: Boolean = false) {
 @Composable
 fun EditProfileScreen() {
     val nav = LocalNav.current
+    val api = LocalApi.current
+    val scope = rememberCoroutineScope()
     val c = Jawhar.colors
-    Page(cta = { JButton("Save changes", { nav.back() }) }) {
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var goal by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        if (AppState.isLoggedIn()) {
+            try {
+                val u = api.me()
+                name = u.name
+                email = u.email
+            } catch (_: Exception) {
+                errorMsg = "Could not load your profile."
+            }
+        }
+    }
+
+    val initials = name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1) }.uppercase().ifEmpty { "?" }
+
+    Page(cta = {
+        JButton("Save changes", {
+            scope.launch {
+                if (!AppState.isLoggedIn()) {
+                    nav.back()
+                    return@launch
+                }
+                saving = true
+                errorMsg = null
+                try {
+                    api.updateProfile(
+                        UserUpdateRequestDto(
+                            name = name.takeIf { it.trim().length >= 2 },
+                            learning_goal = goal.takeIf { it.isNotBlank() },
+                        )
+                    )
+                    nav.back()
+                } catch (_: Exception) {
+                    errorMsg = "Could not save changes. Please try again."
+                } finally {
+                    saving = false
+                }
+            }
+        }, enabled = !saving)
+    }) {
         BigTitle("Edit profile")
+        if (errorMsg != null) JBanner(JBannerKind.Error, "Profile error", errorMsg!!)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            JAvatar("MA", size = 96.dp)
+            JAvatar(initials, size = 96.dp)
             Box(Modifier.align(Alignment.BottomCenter).padding(start = 72.dp).size(32.dp).clip(CircleShape).background(c.primary), contentAlignment = Alignment.Center) { JIcon(JI.Edit, size = 16.dp, tint = c.onPrimary) }
         }
-        StatefulField("Full name", "Meher Ali", trailing = JI.User)
-        StatefulField("Email", "meher@email.com", helper = "Email cannot be changed", trailing = JI.Mail)
-        StatefulField("Daily goal", "10 minutes", trailing = JI.Target)
+        JTextField(name, { name = it }, "Full name", placeholder = "Your name", trailing = JI.User)
+        JTextField(email, {}, "Email", helper = "Email cannot be changed", trailing = JI.Mail)
+        JTextField(goal, { goal = it }, "Learning goal", placeholder = "e.g. understand_quran", trailing = JI.Target)
     }
 }
 

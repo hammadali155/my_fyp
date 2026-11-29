@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,10 +40,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.meher.jawhar.data.LocalApi
+import com.meher.jawhar.data.SubmitTracker
 import com.meher.jawhar.data.api.AnalyzeResponseDto
 import com.meher.jawhar.data.api.WordFamilyResponseDto
 import com.meher.jawhar.data.api.ConjugateResponseDto
 import com.meher.jawhar.data.api.NahwParseResponseDto
+import com.meher.jawhar.data.api.VerseDto
 import com.meher.jawhar.data.api.nahwParse
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
@@ -51,6 +54,16 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+data class NahwExample(val ref: String, val text: String)
+
+fun nahwExample(ref: String, verse: VerseDto): NahwExample = NahwExample(ref, verse.text_uthmani)
+
+private val NAHW_EXAMPLE_REFS = listOf(
+    "Al-Fatiha 1:2" to (1 to 2),
+    "Al-Ikhlas 112:1" to (112 to 1),
+    "Al-Baqarah 2:255" to (2 to 255),
+)
+
 @Composable
 fun SarfEngineScreen(timeout: Boolean = false) {
     val nav = LocalNav.current
@@ -58,24 +71,22 @@ fun SarfEngineScreen(timeout: Boolean = false) {
     val c = Jawhar.colors
     val t = Jawhar.type
     var word by remember { mutableStateOf("يَكْتُبُونَ") }
-    var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(timeout) }
     var result by remember { mutableStateOf<AnalyzeResponseDto?>(null) }
-    var analyse by remember { mutableStateOf(false) }
+    val submitTracker = remember { SubmitTracker() }
 
-    if (analyse) {
-        LaunchedEffect(word) {
-            analyse = false
-            loading = true
-            failed = false
-            result = null
-            try {
-                result = api.analyze(word)
-            } catch (e: Exception) {
-                failed = true
-            } finally {
-                loading = false
-            }
+    LaunchedEffect(submitTracker.requestId) {
+        if (submitTracker.requestId == 0) return@LaunchedEffect
+        failed = false
+        result = null
+        try {
+            result = api.analyze(word)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed = true
+        } finally {
+            submitTracker.finish()
         }
     }
 
@@ -95,10 +106,10 @@ fun SarfEngineScreen(timeout: Boolean = false) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 BasicTextField(word, { word = it; result = null }, Modifier.fillMaxWidth(), textStyle = t.arabicQuranL.copy(color = c.onSurface), cursorBrush = SolidColor(c.primary), singleLine = true)
             }
-            JButton("Analyse", { analyse = true }, Modifier.width(112.dp), height = 36.dp, enabled = !loading && word.isNotBlank())
+            JButton("Analyse", { submitTracker.submit() }, Modifier.width(112.dp), height = 36.dp, enabled = !submitTracker.loading && word.isNotBlank())
         }
         when {
-            loading -> {
+            submitTracker.loading -> {
                 JSkeleton(Modifier.fillMaxWidth().height(120.dp), radius = 34.dp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     repeat(2) { JSkeleton(Modifier.weight(1f).height(72.dp), radius = 22.dp) }
@@ -109,7 +120,7 @@ fun SarfEngineScreen(timeout: Boolean = false) {
                     Box(Modifier.size(44.dp).clip(CircleShape).background(c.bgSurface), contentAlignment = Alignment.Center) { JIcon(JI.Clock, size = 22.dp, tint = c.error) }
                     JText("The analyser is taking too long", t.headlineS, c.onSurface)
                     JText("This can happen with long sentences or a slow connection. Your word was not lost.", t.bodyM, c.onSurfaceVariant)
-                    JButton("Try again", { analyse = true }, Modifier.width(120.dp), height = 40.dp)
+                    JButton("Try again", { submitTracker.submit() }, Modifier.width(120.dp), height = 40.dp)
                 }
             }
             showResult -> {
@@ -272,10 +283,27 @@ fun NahwInputScreen() {
     val c = Jawhar.colors
     val t = Jawhar.type
     val scope = rememberCoroutineScope()
-    var text by remember { mutableStateOf("ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ") }
+    var text by remember { mutableStateOf("") }
+    var examples by remember { mutableStateOf<List<NahwExample>>(emptyList()) }
+    var examplesLoading by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        val loaded = NAHW_EXAMPLE_REFS.mapNotNull { (ref, reference) ->
+            try {
+                nahwExample(ref, api.getVerseByRef(reference.first, reference.second))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+        examples = loaded
+        text = loaded.firstOrNull()?.text ?: ""
+        examplesLoading = false
+    }
 
     Page(title = "Nahw Parser", right = JI.More, cta = {
         if (loading) {
@@ -288,6 +316,8 @@ fun NahwInputScreen() {
                     try {
                         val result = api.nahwParse(text)
                         nav.go(Dest.NahwResult, result)
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         error = true
                         errorMessage = e.message ?: "Parse failed"
@@ -295,7 +325,7 @@ fun NahwInputScreen() {
                         loading = false
                     }
                 }
-            })
+            }, enabled = text.isNotBlank())
         }
     }) {
         if (error) {
@@ -315,16 +345,20 @@ fun NahwInputScreen() {
                 JSkeleton(Modifier.fillMaxWidth().height(120.dp), radius = 34.dp)
             }
             SectionTitle("Try an example")
-            Mock.examples.forEach { ex ->
-                Row(Modifier.fillMaxWidth().clip(SquircleShape(26.dp)).background(c.bgSurfaceVariant).tappable { text = ex.arabic }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    JText(ex.ref, t.labelM, c.onSurfaceSubtle, Modifier.weight(1f))
-                    JArabic(ex.arabic, t.arabicQuranM, c.onSurface)
+            if (examplesLoading) {
+                repeat(3) { JSkeleton(Modifier.fillMaxWidth().height(52.dp), radius = 26.dp) }
+            } else {
+                examples.forEach { ex ->
+                    Row(Modifier.fillMaxWidth().clip(SquircleShape(26.dp)).background(c.bgSurfaceVariant).tappable { text = ex.text }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        JText(ex.ref, t.labelM, c.onSurfaceSubtle, Modifier.weight(1f))
+                        JArabic(ex.text, t.arabicQuranM, c.onSurface)
+                    }
                 }
             }
             SectionTitle("Recent")
             Row(Modifier.fillMaxWidth().clip(SquircleShape(26.dp)).background(c.bgSurfaceVariant).padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 JText("Yesterday", t.labelM, c.onSurfaceSubtle, Modifier.weight(1f))
-                JArabic("إِنَّ ٱللَّهَ غَفُورٌ رَّحِيمٌ", t.arabicTitle, c.onSurface)
+                JArabic(examples.firstOrNull()?.text ?: "", t.arabicTitle, c.onSurface)
             }
         }
     }

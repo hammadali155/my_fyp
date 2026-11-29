@@ -58,15 +58,25 @@ fun HomeScreen() {
         return
     }
 
-    var userName by remember { mutableStateOf("there") }
+    val isLoggedIn = AppState.isLoggedIn()
+    var userName by remember { mutableStateOf(if (isLoggedIn) "there" else "Guest") }
     var streak by remember { mutableStateOf(0) }
     var xp by remember { mutableStateOf(0) }
     var dueCount by remember { mutableStateOf(0) }
     var newCount by remember { mutableStateOf(0) }
     var apiFailed by remember { mutableStateOf(false) }
     var apiErrorMsg by remember { mutableStateOf<String?>(null) }
+    var isAuthFailure by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(isLoggedIn, retryTick) {
+        if (!isLoggedIn) {
+            userName = "Guest"
+            apiFailed = false
+            apiErrorMsg = null
+            isAuthFailure = false
+            return@LaunchedEffect
+        }
         try {
             val user = api.me()
             userName = user.name.split(" ").first()
@@ -77,9 +87,11 @@ fun HomeScreen() {
             newCount = due.count { it.new_card }
             apiFailed = false
             apiErrorMsg = null
+            isAuthFailure = false
         } catch (e: Exception) {
             apiFailed = true
-            apiErrorMsg = if (e.isAuthError()) "Please log in to view your progress." else null
+            isAuthFailure = e.isAuthError()
+            apiErrorMsg = if (isAuthFailure) "Please log in to view your progress." else null
         }
     }
 
@@ -88,37 +100,54 @@ fun HomeScreen() {
         tab = JTab.Home,
         right = JI.Bell,
         overlay = {
-            val shape = CapsuleShape
-            Row(
-                Modifier.align(Alignment.TopStart).padding(top = top + 8.dp, start = 16.dp).height(48.dp).softShadow(shape, 14.dp, 0.3f).clip(shape).background(c.bgSurface.copy(alpha = 0.92f)).padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                JIcon(JI.Flame, size = 22.dp, tint = c.onAccentContainer)
-                JText("$streak days", t.labelL, c.onSurface)
+            if (isLoggedIn) {
+                val shape = CapsuleShape
+                Row(
+                    Modifier.align(Alignment.TopStart).padding(top = top + 8.dp, start = 16.dp).height(48.dp).softShadow(shape, 14.dp, 0.3f).clip(shape).background(c.bgSurface.copy(alpha = 0.92f)).padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    JIcon(JI.Flame, size = 22.dp, tint = c.onAccentContainer)
+                    JText("$streak days", t.labelL, c.onSurface)
+                }
             }
         },
     ) {
         if (apiFailed) {
             Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load your progress", apiErrorMsg ?: "Jawhar couldn't reach the server. Check your connection and try again.")
-                JButton("Try again", { apiFailed = false }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
+                if (isAuthFailure) {
+                    JButton("Log in", { nav.go(Dest.LogIn) }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), height = 44.dp)
+                }
+                JButton("Try again", { apiFailed = false; retryTick++ }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
             }
         } else {
             Column {
             JText("As-salamu alaykum,", t.bodyL, c.onSurfaceVariant)
             JText(userName, t.headlineL, c.onSurface)
         }
-        HeroCard(Modifier.fillMaxWidth(), stars = listOf(StarSpec(330.dp, 20.dp, 250.dp, 0.26f), StarSpec(300.dp, 190.dp, 170.dp, 0.18f))) {
-            JText("TODAY'S REVIEW", t.labelS, c.accent)
-            JText("$dueCount cards to review today", t.headlineM, c.onPrimary, Modifier.padding(top = 4.dp, end = 80.dp))
-            JText("$newCount new words in queue", t.bodyM, c.onPrimary.copy(alpha = 0.82f), Modifier.padding(top = 8.dp))
-            JButton("Start session", { nav.go(Dest.FlashFront) }, Modifier.padding(top = 16.dp).width(150.dp), JButtonStyle.Accent, height = 44.dp)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            JStatTile(JI.Flame, streak.toString(), "Day streak", c.accentContainer, c.onAccentContainer, Modifier.weight(1f))
-            JStatTile(JI.Bolt, xp.toString(), "Total XP", c.primaryContainer, c.onPrimaryContainer, Modifier.weight(1f))
-            JStatTile(JI.Cards, dueCount.toString(), "Due today", c.infoContainer, c.info, Modifier.weight(1f))
+        if (!isLoggedIn) {
+            HeroCard(Modifier.fillMaxWidth(), stars = listOf(StarSpec(330.dp, 20.dp, 250.dp, 0.26f), StarSpec(300.dp, 190.dp, 170.dp, 0.18f))) {
+                JText("GUEST MODE", t.labelS, c.accent)
+                JText("Explore Quran, Sarf & Nahw freely", t.headlineM, c.onPrimary, Modifier.padding(top = 4.dp, end = 60.dp))
+                JText("Log in to save streaks, XP, and flashcards.", t.bodyM, c.onPrimary.copy(alpha = 0.82f), Modifier.padding(top = 8.dp))
+                Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    JButton("Log in", { nav.go(Dest.LogIn) }, Modifier.width(120.dp), JButtonStyle.Accent, height = 44.dp)
+                    JButton("Sign up", { nav.go(Dest.SignUp) }, Modifier.width(120.dp), JButtonStyle.Tonal, height = 44.dp)
+                }
+            }
+        } else {
+            HeroCard(Modifier.fillMaxWidth(), stars = listOf(StarSpec(330.dp, 20.dp, 250.dp, 0.26f), StarSpec(300.dp, 190.dp, 170.dp, 0.18f))) {
+                JText("TODAY'S REVIEW", t.labelS, c.accent)
+                JText("$dueCount cards to review today", t.headlineM, c.onPrimary, Modifier.padding(top = 4.dp, end = 80.dp))
+                JText("$newCount new words in queue", t.bodyM, c.onPrimary.copy(alpha = 0.82f), Modifier.padding(top = 8.dp))
+                JButton("Start session", { nav.go(Dest.FlashFront) }, Modifier.padding(top = 16.dp).width(150.dp), JButtonStyle.Accent, height = 44.dp)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                JStatTile(JI.Flame, streak.toString(), "Day streak", c.accentContainer, c.onAccentContainer, Modifier.weight(1f))
+                JStatTile(JI.Bolt, xp.toString(), "Total XP", c.primaryContainer, c.onPrimaryContainer, Modifier.weight(1f))
+                JStatTile(JI.Cards, dueCount.toString(), "Due today", c.infoContainer, c.info, Modifier.weight(1f))
+            }
         }
         Row(
             Modifier.fillMaxWidth().clip(SquircleShape(30.dp)).background(c.bgSurfaceVariant).tappable { nav.go(Dest.Lesson) }.padding(20.dp),

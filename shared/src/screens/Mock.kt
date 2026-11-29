@@ -7,7 +7,6 @@ class LeaderRow(val rank: Int, val name: String, val initials: String, val xp: S
 class BadgeItem(val title: String, val caption: String, val unlocked: Boolean)
 class ChatItem(val text: String, val fromUser: Boolean)
 class ConjRow(val label: String, val forms: List<String>)
-class ExampleItem(val ref: String, val arabic: String)
 
 class PlacementQ(
     val skill: String,
@@ -89,12 +88,6 @@ object Mock {
         ConjRow("2nd m.", listOf("كَتَبْتَ", "كَتَبْتُمَا", "كَتَبْتُمْ")),
         ConjRow("2nd f.", listOf("كَتَبْتِ", "كَتَبْتُمَا", "كَتَبْتُنَّ")),
         ConjRow("1st", listOf("كَتَبْتُ", "—", "كَتَبْنَا")),
-    )
-
-    val examples = listOf(
-        ExampleItem("Al-Fatiha 1:2", "ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ"),
-        ExampleItem("Al-Ikhlas 112:1", "قُلْ هُوَ ٱللَّهُ أَحَدٌ"),
-        ExampleItem("Al-Baqarah 2:255", "ٱللَّهُ لَآ إِلَٰهَ إِلَّا هُوَ"),
     )
 
     val weekMinutes = listOf(8, 12, 0, 10, 15, 6, 0)
