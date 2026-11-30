@@ -168,7 +168,7 @@ Base URL: `/api/v1`
 ### 4.4 Nahw Parser
 | Method | Route | Description |
 |--------|-------|-------------|
-| POST | `/nahw/parse` | Body: `{"text":"...", "is_quranic": true}` → tokens with POS + dependencies + Nahw roles |
+| POST | `/nahw/parse` | Body: `{"text":"...", "is_quranic": true, "parser": "camelparser2.0"|"farasa"}` → tokens with POS + dependencies + Nahw roles (`parser` optional; default `NAHW_DEFAULT_PARSER`) |
 | GET | `/nahw/verse/{surah}:{ayah}` | Pre-analyzed annotation for a verse (from corpus) |
 
 > Note: the implemented route is `/nahw/verse/{surah_number}/{ayah_number}`
@@ -201,14 +201,16 @@ Base URL: `/api/v1`
 > (271 verses share their exact text) returns `409` with the candidate
 > `surah:ayah` list — the API never guesses which verse was meant. Text sent
 > with `is_quranic: true` that is not in the corpus returns `404` instead of
-> being machine-parsed. Everything else is sent to the Nahw parser sidecar
-> configured by `NAHW_PARSER_URL` (interim: CamelParser2.0 MLE+CATiB, `source`
-> from payload `parser`, expected `camelparser2.0`; Farasa can replace it behind
-> the same `/health` + `/parse` contract). Unreachable sidecar → `503`,
-> malformed/empty payload → `502`. The backend normalizes CATiB rows
-> (`dep_label ---/--/_ -> ROOT`, `pos` from `ud=` feature) and maps roles to the
-> learner-facing Nahw labels. Machine-parsed output is never presented as corpus
-> gold.
+> being machine-parsed. Everything else is sent to the selected Nahw parser
+> sidecar: `camelparser2.0` (`NAHW_PARSER_URL`, CamelParser2.0 MLE+CATiB) or
+> `farasa` (`NAHW_FARASA_PARSER_URL`, Farasa/ArabicRBGParser wrapper) behind the
+> same `/health` + `/parse` contract; `parser` defaults to
+> `NAHW_DEFAULT_PARSER`, and unknown values fail closed with `422`. Unreachable
+> sidecar → `503`, malformed/empty payload → `502`. The backend normalizes
+> CATiB/Farasa dep labels (`dep_label ---/--/_ -> ROOT`, `pos` from `ud=` where
+> present) and maps roles to learner-facing Nahw labels; unknown labels map to
+> `other` and are logged once. Machine-parsed output is labeled by parser name
+> and is never presented as corpus gold.
 >
 > `GET /nahw/explain/{word_id}` (login required) returns a plain-language i'rab
 > explanation grounded **only** in the stored `words` row, its
@@ -401,9 +403,11 @@ analyses = analyzer.analyze(word)
 - verb tense/voice → `words.features_json`
 
 ### 7.2 Nahw Parser Sidecar — Dependency Parsing
-**Interim (current):** CamelParser2.0 behind `services/nahw_parser/` (MLE disambiguator + CATiB). Backend config: `NAHW_PARSER_URL`, `NAHW_PARSER_TIMEOUT_SECONDS`.
+**Supported options (same `/health` + `/parse` contract):**
+- **CamelParser2.0** (default): `services/nahw_parser/`, MLE disambiguator + CATiB. Config: `NAHW_PARSER_URL`, `NAHW_PARSER_TIMEOUT_SECONDS`.
+- **Farasa / ArabicRBGParser wrapper** (selectable): `services/farasa_nahw_parser/`. Config: `NAHW_FARASA_PARSER_URL`, `NAHW_DEFAULT_PARSER`. QCRI ArabicRBGParser is research-purpose only; jars/models are not vendored and require manual download/registration per the service README. The repo includes a fixture-tested normalizer and a real-jar smoke test that is skipped when artifacts are absent — do not claim end-to-end Farasa quality until real artifacts are installed and evaluated.
 
-**Future:** Farasa dependency parser behind the same `/health` and `/parse` contract when a distributable jar/service is available.
+Backend selects parser via `POST /nahw/parse` `parser` (`camelparser2.0`|`farasa`), default `NAHW_DEFAULT_PARSER`. Corpus-first behavior is unchanged; machine-parsed output is labeled by parser name and never presented as corpus gold.
 
 Example normalized payload:
 ```json
