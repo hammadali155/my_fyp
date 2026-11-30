@@ -382,3 +382,37 @@ data class SrsCardCreateDto(
     val surah_number: Int? = null,
     val ayah_number: Int? = null,
 )
+
+fun notificationSettingsPatch(
+    inAppEnabled: Boolean? = null,
+    emailEnabled: Boolean? = null,
+    pushEnabled: Boolean? = null,
+    reminderTime: String? = null,
+    includeReminderTime: Boolean = false,
+): JsonObject = kotlinx.serialization.json.buildJsonObject {
+    inAppEnabled?.let { put("in_app_enabled", kotlinx.serialization.json.JsonPrimitive(it)) }
+    emailEnabled?.let { put("email_enabled", kotlinx.serialization.json.JsonPrimitive(it)) }
+    pushEnabled?.let { put("push_enabled", kotlinx.serialization.json.JsonPrimitive(it)) }
+    if (includeReminderTime) {
+        if (reminderTime != null) {
+            put("reminder_time", kotlinx.serialization.json.JsonPrimitive(reminderTime))
+        } else {
+            put("reminder_time", kotlinx.serialization.json.JsonNull)
+        }
+    }
+}
+
+suspend fun ApiClient.notificationSettings(): NotificationSettingsDto =
+    authorizedGet("$currentBaseUrl/api/v1/notifications/settings").body()
+
+suspend fun ApiClient.updateNotificationSettings(body: JsonObject): NotificationSettingsDto =
+    authorizedPatch("$currentBaseUrl/api/v1/notifications/settings", body).body()
+
+suspend fun ApiClient.notifications(limit: Int = 50): NotificationListDto =
+    authorizedGet("$currentBaseUrl/api/v1/notifications?limit=$limit").body()
+
+suspend fun ApiClient.markNotificationRead(notificationId: Int): NotificationDto =
+    authorizedPost("$currentBaseUrl/api/v1/notifications/$notificationId/read", JsonObject(emptyMap())).body()
+
+suspend fun ApiClient.deleteNotification(notificationId: Int) =
+    authorizedDelete("$currentBaseUrl/api/v1/notifications/$notificationId")

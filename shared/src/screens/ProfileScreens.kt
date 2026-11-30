@@ -33,6 +33,8 @@ import com.meher.jawhar.data.api.UserUpdateRequestDto
 import com.meher.jawhar.data.api.me
 import com.meher.jawhar.data.api.badges
 import com.meher.jawhar.data.api.updateProfile
+import com.meher.jawhar.data.api.notificationSettings
+import com.meher.jawhar.data.api.updateNotificationSettings
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
 import com.meher.jawhar.nav.LocalNav
@@ -401,21 +403,7 @@ fun AppearanceScreen() {
 
 @Composable
 fun NotificationSettingsScreen() {
-    val c = Jawhar.colors
-    val t = Jawhar.type
-    val items = listOf(
-        Triple("Daily reminder", "Every day at 8:00 PM", JI.Bell), Triple("Streak reminders", "Before your streak ends", JI.Flame), Triple("Daily challenge", "When a new one is ready", JI.Target),
-        Triple("Leaderboard updates", "Weekly results on Monday", JI.Trophy), Triple("Product news", "New features and tips", JI.Info),
-    )
-    val states = remember { mutableStateOf(listOf(true, true, true, false, false)) }
-    Page {
-        BigTitle("Notifications")
-        items.forEachIndexed { i, (title, sub, ic) ->
-            JListItem(title, subtitle = sub, icon = ic, trailing = { JSwitch(states.value[i], { v -> states.value = states.value.toMutableList().also { it[i] = v } }) })
-        }
-        JListItem("Reminder time", icon = JI.Clock, trailing = { JText("8:00 PM", t.labelL, c.onSurfaceVariant); JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle) })
-        JInfoCard("Quiet hours", "Reminders follow your phone Do Not Disturb settings.", icon = JI.Moon)
-    }
+    NotificationSettingsScreenWired()
 }
 
 @Composable
@@ -438,5 +426,86 @@ fun HelpAboutScreen() {
         }
         JInfoCard("Built on open resources", "CAMeL Tools for morphology, Farasa for syntax, and the Quranic Arabic Corpus for word data.", tone = JTone.Info, icon = JI.Info)
         JListItem("Terms and Privacy", icon = JI.Shield)
+    }
+}
+
+@Composable
+fun NotificationSettingsScreenWired() {
+    val c = Jawhar.colors
+    val t = Jawhar.type
+    val api = LocalApi.current
+    var settings by remember { mutableStateOf<com.meher.jawhar.data.api.NotificationSettingsDto?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableStateOf(0) }
+    var pendingUpdate by remember { mutableStateOf<kotlinx.serialization.json.JsonObject?>(null) }
+
+    LaunchedEffect(retryTick) {
+        loading = true
+        try {
+            settings = api.notificationSettings()
+            failed = false
+        } catch (_: Exception) {
+            failed = true
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(pendingUpdate) {
+        val body = pendingUpdate ?: return@LaunchedEffect
+        try {
+            settings = api.updateNotificationSettings(body)
+            failed = false
+        } catch (_: Exception) {
+            failed = true
+        } finally {
+            pendingUpdate = null
+        }
+    }
+
+    val reminderIndex = when (settings?.reminder_time) {
+        null -> 0
+        "08:00" -> 1
+        else -> 2
+    }
+
+    Page {
+        BigTitle("Notifications", "Reminders and achievements stay inside Jawhar.")
+        if (failed) {
+            Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load notification settings", "Jawhar couldn't reach the server. Check your connection and try again.")
+                JButton("Try again", { failed = false; retryTick++ }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
+            }
+        } else if (loading || settings == null) {
+            repeat(3) { JSkeleton(Modifier.fillMaxWidth().height(64.dp).padding(vertical = 4.dp), radius = 20.dp) }
+        } else {
+            JSectionLabel("In-app notifications")
+            JListItem(
+                "In-app notifications",
+                subtitle = "Badge unlocks and learning reminders",
+                icon = JI.Bell,
+                trailing = {
+                    JSwitch(settings?.in_app_enabled == true, { enabled ->
+                        pendingUpdate = com.meher.jawhar.data.api.notificationSettingsPatch(inAppEnabled = enabled)
+                    })
+                },
+            )
+            JSectionLabel("Reminder time")
+            JSegmented(listOf("Off", "8:00 AM", "8:00 PM"), reminderIndex, onSelect = { index ->
+                pendingUpdate = com.meher.jawhar.data.api.notificationSettingsPatch(
+                    reminderTime = when (index) {
+                        0 -> null
+                        1 -> "08:00"
+                        else -> "20:00"
+                    },
+                    includeReminderTime = true,
+                )
+            })
+            JSectionLabel("Not available yet")
+            JListItem("Email notifications", subtitle = "Email delivery is not available in this build", icon = JI.Mail, trailing = { JText("Off", t.labelL, c.onSurfaceVariant) })
+            JListItem("Push notifications", subtitle = "Device push is not available in this build", icon = JI.Bell, trailing = { JText("Off", t.labelL, c.onSurfaceVariant) })
+            JInfoCard("In-app only", "Jawhar does not ask for device notification permission. Messages appear in the bell on Home.", icon = JI.Info)
+        }
     }
 }
