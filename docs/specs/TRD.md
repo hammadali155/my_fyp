@@ -201,10 +201,14 @@ Base URL: `/api/v1`
 > (271 verses share their exact text) returns `409` with the candidate
 > `surah:ayah` list — the API never guesses which verse was meant. Text sent
 > with `is_quranic: true` that is not in the corpus returns `404` instead of
-> being machine-parsed. Everything else is sent to the Farasa sidecar
-> (`source: "farasa"`): unreachable → `503`, malformed/empty payload → `502`.
-> The sidecar is **not deployed** as of 2026-10-21, so only the corpus path is
-> live — no rule-based parser is used to fake a free-text parse.
+> being machine-parsed. Everything else is sent to the Nahw parser sidecar
+> configured by `NAHW_PARSER_URL` (interim: CamelParser2.0 MLE+CATiB, `source`
+> from payload `parser`, expected `camelparser2.0`; Farasa can replace it behind
+> the same `/health` + `/parse` contract). Unreachable sidecar → `503`,
+> malformed/empty payload → `502`. The backend normalizes CATiB rows
+> (`dep_label ---/--/_ -> ROOT`, `pos` from `ud=` feature) and maps roles to the
+> learner-facing Nahw labels. Machine-parsed output is never presented as corpus
+> gold.
 >
 > `GET /nahw/explain/{word_id}` (login required) returns a plain-language i'rab
 > explanation grounded **only** in the stored `words` row, its
@@ -396,13 +400,18 @@ analyses = analyzer.analyze(word)
 - ``pos`` → `words.pos`
 - verb tense/voice → `words.features_json`
 
-### 7.2 Farasa — Dependency Parsing
-Usage: send text to Farasa REST endpoint (wrap as sidecar), get:
+### 7.2 Nahw Parser Sidecar — Dependency Parsing
+**Interim (current):** CamelParser2.0 behind `services/nahw_parser/` (MLE disambiguator + CATiB). Backend config: `NAHW_PARSER_URL`, `NAHW_PARSER_TIMEOUT_SECONDS`.
+
+**Future:** Farasa dependency parser behind the same `/health` and `/parse` contract when a distributable jar/service is available.
+
+Example normalized payload:
 ```json
 {
-  "tokens": ["قَالَ", "اللَّهُ", ...],
-  "tags": ["VERB", "NOUN", ...],
-  "deps": [{"head": 1, "dep": "SUBJ"}, ...]
+  "parser": "camelparser2.0",
+  "tokens": [
+    {"surface_form": "الطلاب", "lemma": "طالب", "pos": "NOUN", "dep_label": "SBJ", "head": 2, "features": "...", "sentence_index": 0}
+  ]
 }
 ```
 **Mapping to Nahw roles:**
