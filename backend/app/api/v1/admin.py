@@ -4,7 +4,13 @@ from fastapi import APIRouter, Query
 
 from app.core.deps import AdminUser, DbSession
 from app.core.logging import get_logger
-from app.schemas.admin import AdminAuditList, AdminLessonList, AdminUserList
+from app.schemas.admin import (
+    AdminAuditList,
+    AdminLessonItem,
+    AdminLessonList,
+    AdminUserList,
+    LessonVisibilityRequest,
+)
 from app.services.admin_service import AdminService
 
 router = APIRouter(prefix="/admin", tags=["Administration"])
@@ -51,3 +57,17 @@ async def list_audit(
     offset: int = Query(default=0, ge=0),
 ) -> AdminAuditList:
     return await AdminService(db).list_audit(limit=limit, offset=offset)
+
+
+@router.patch(
+    "/content/lessons/{lesson_id}/visibility",
+    response_model=AdminLessonItem,
+    summary="Set a generated lesson's visibility; no other lesson field is mutable",
+)
+async def set_lesson_visibility(
+    lesson_id: int,
+    req: LessonVisibilityRequest,
+    admin: AdminUser,
+    db: DbSession,
+) -> AdminLessonItem:
+    return await AdminService(db).set_lesson_visibility(admin.id, lesson_id, req.visible)

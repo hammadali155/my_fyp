@@ -10,7 +10,7 @@ import pytest
 from alembic.config import Config
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alembic import command
@@ -301,3 +301,134 @@ async def test_every_admin_audit_entry_records_the_mutation(
     assert entry["target_type"] == "lesson"
     assert entry["target_id"] == 42
     assert entry["details_json"] == {"from": True, "to": False}
+
+
+async def seed_admin_lesson(db_session: AsyncSession, title: str = "Form I: fa'ala"):
+    from app.models.path import Lesson
+
+    lesson = Lesson(
+        title=title,
+        module="sarf",
+        level="beginner",
+        sequence=1,
+        content_json={"steps": ["Put the root letters on the pattern"]},
+        root="كتب",
+    )
+    db_session.add(lesson)
+    await db_session.commit()
+    await db_session.refresh(lesson)
+    return lesson
+
+
+@pytest.mark.asyncio
+async def test_learner_cannot_change_lesson_visibility(
+    client: AsyncClient, auth_headers: dict[str, str], db_session: AsyncSession
+):
+    lesson = await seed_admin_lesson(db_session)
+    response = await client.patch(
+        f"/api/v1/admin/content/lessons/{lesson.id}/visibility",
+        json={"visible": False},
+        headers=auth_headers,
+    )
+    assert response.status_code == 403
+    await db_session.refresh(lesson)
+    assert lesson.visible is True
+
+
+@pytest.mark.asyncio
+async def test_admin_can_toggle_lesson_visibility_and_audit_it(
+    client: AsyncClient, admin_headers: dict[str, str], db_session: AsyncSession
+):
+    lesson = await seed_admin_lesson(db_session)
+    url = f"/api/v1/admin/content/lessons/{lesson.id}/visibility"
+
+    hidden = await client.patch(url, json={"visible": False}, headers=admin_headers)
+    assert hidden.status_code == 200
+    assert hidden.json()["visible"] is False
+
+    restored = await client.patch(url, json={"visible": True}, headers=admin_headers)
+    assert restored.status_code == 200
+    assert restored.json()["visible"] is True
+
+    lessons = (await client.get("/api/v1/admin/content/lessons", headers=admin_headers)).json()
+    assert lessons["items"][0]["visible"] is True
+
+    audit = (await client.get("/api/v1/admin/audit", headers=admin_headers)).json()
+    assert audit["total"] == 2
+    assert [entry["details_json"]["to"] for entry in audit["items"]] == [True, False]
+
+
+@pytest.mark.asyncio
+async def test_visibility_patch_is_the_only_admin_mutation(
+    client: AsyncClient,
+    admin_headers: dict[str, str],
+    db_session: AsyncSession,
+    seed_quran_data: None,
+):
+    from app.models.quran import NahwAnnotation, Verse, Word
+
+    db_session.add(NahwAnnotation(verse_id=1, token_index=1, role="مبتدأ", irab="مرفوع"))
+    lesson = await seed_admin_lesson(db_session, title="Original title")
+    original_json = dict(lesson.content_json)
+    before = {
+        "verses": (await db_session.execute(select(func.count()).select_from(Verse))).scalar_one(),
+        "words": (await db_session.execute(select(func.count()).select_from(Word))).scalar_one(),
+        "nahw": (
+            await db_session.execute(select(func.count()).select_from(NahwAnnotation))
+        ).scalar_one(),
+    }
+
+    response = await client.patch(
+        f"/api/v1/admin/content/lessons/{lesson.id}/visibility",
+        json={
+            "visible": False,
+            "title": "Hacked title",
+            "content_json": {"steps": ["tampered"]},
+            "root": "خرب",
+        },
+        headers=admin_headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["visible"] is False
+
+    await db_session.refresh(lesson)
+    assert lesson.title == "Original title"
+    assert lesson.content_json == original_json
+    assert lesson.root == "كتب"
+    after = {
+        "verses": (await db_session.execute(select(func.count()).select_from(Verse))).scalar_one(),
+        "words": (await db_session.execute(select(func.count()).select_from(Word))).scalar_one(),
+        "nahw": (
+            await db_session.execute(select(func.count()).select_from(NahwAnnotation))
+        ).scalar_one(),
+    }
+    assert after == before
+
+    for path in (
+        "/api/v1/admin/content/verses/1",
+        "/api/v1/admin/content/words/1",
+        "/api/v1/admin/content/nahw_annotations/1",
+    ):
+        rejected = await client.patch(path, json={"text_uthmani": "x"}, headers=admin_headers)
+        assert rejected.status_code in {404, 405}
+
+
+@pytest.mark.asyncio
+async def test_visibility_patch_validation(
+    client: AsyncClient, admin_headers: dict[str, str], db_session: AsyncSession
+):
+    lesson = await seed_admin_lesson(db_session)
+    url = f"/api/v1/admin/content/lessons/{lesson.id}/visibility"
+
+    assert (await client.patch(url, json={}, headers=admin_headers)).status_code == 422
+    assert (
+        await client.patch(url, json={"visible": "yes"}, headers=admin_headers)
+    ).status_code == 422
+    assert (
+        await client.patch(
+            "/api/v1/admin/content/lessons/999999/visibility",
+            json={"visible": False},
+            headers=admin_headers,
+        )
+    ).status_code == 404
+    assert (await client.patch(url, json={"visible": False})).status_code == 401

@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class AdminUserItem(BaseModel):
@@ -61,4 +61,4 @@ class AdminAuditList(BaseModel):
 
 
 class LessonVisibilityRequest(BaseModel):
-    visible: bool
+    visible: bool = Field(strict=True)

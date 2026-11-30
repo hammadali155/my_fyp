@@ -697,3 +697,54 @@ data class QuizSubmitResponseDto(
     val results: List<QuizResultItemDto> = emptyList(),
     val srs_card_ids: List<Int> = emptyList(),
 )
+
+@Serializable
+data class AdminUserItemDto(
+    val id: Int,
+    val email: String,
+    val name: String,
+    val role: String,
+    val level: String,
+    val is_active: Boolean,
+    val xp: Int,
+    val streak_days: Int,
+    val last_activity_date: String? = null,
+    val created_at: String,
+)
+
+@Serializable
+data class AdminUserListDto(val items: List<AdminUserItemDto> = emptyList(), val total: Int = 0)
+
+@Serializable
+data class AdminLessonItemDto(
+    val id: Int,
+    val title: String,
+    val module: String,
+    val level: String,
+    val sequence: Int,
+    val root: String? = null,
+    val visible: Boolean = true,
+)
+
+@Serializable
+data class AdminLessonListDto(val items: List<AdminLessonItemDto> = emptyList(), val total: Int = 0)
+
+@Serializable
+data class AdminAuditItemDto(
+    val id: Int,
+    val admin_id: Int,
+    val action: String,
+    val target_type: String,
+    val target_id: Int? = null,
+    val details_json: Map<String, JsonElement>? = null,
+    val created_at: String,
+)
+
+@Serializable
+data class AdminAuditListDto(val items: List<AdminAuditItemDto> = emptyList(), val total: Int = 0)
+
+@Serializable
+data class LessonVisibilityRequestDto(val visible: Boolean)
+
+@Serializable
+data class RoleOnlyDto(val role: String = "user")

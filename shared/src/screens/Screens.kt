@@ -106,6 +106,10 @@ object Screens {
         ScreenSpec("admin_overview", "Admin dashboard (web)", "A02 Overview", wide = true) { AdminOverviewScreen() },
         ScreenSpec("admin_users", "Admin dashboard (web)", "A03 Users", wide = true) { AdminUsersScreen() },
         ScreenSpec("admin_content", "Admin dashboard (web)", "A04 Content editor", wide = true) { AdminContentScreen() },
+        ScreenSpec(Dest.AdminLogin, "Admin dashboard (web)", "A05 Admin login (guarded, gallery only)", wide = true, real = false) { AdminLoginLiveScreen() },
+        ScreenSpec(Dest.AdminOverview, "Admin dashboard (web)", "A06 Overview (gallery only)", wide = true, real = false) { AdminOverviewScreen() },
+        ScreenSpec(Dest.AdminUsers, "Admin dashboard (web)", "A07 Users (gallery only)", wide = true, real = false) { AdminUsersScreen() },
+        ScreenSpec(Dest.AdminContent, "Admin dashboard (web)", "A08 Content (gallery only)", wide = true, real = false) { AdminContentScreen() },
     )
 
     val byId: Map<String, ScreenSpec> = all.associateBy { it.id }
