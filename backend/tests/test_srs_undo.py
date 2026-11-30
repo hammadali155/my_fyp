@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 
 import pytest
 from sqlalchemy import func, select
@@ -8,7 +8,6 @@ from sqlalchemy import func, select
 from app.models.srs import SRSCard, SRSReviewLog
 from app.models.user import User
 from app.models.xp_event import XPEvent
-from app.services.progress_service import XP_BY_RATING, compute_streak_update
 from app.services.srs_service import SRSService
 
 

@@ -24,7 +24,7 @@ from app.schemas.srs import (
     SRSStatsResponse,
     SRSUndoResponse,
 )
-from app.services.progress_service import ProgressService, XP_BY_RATING
+from app.services.progress_service import XP_BY_RATING, ProgressService
 
 settings = get_settings()
 

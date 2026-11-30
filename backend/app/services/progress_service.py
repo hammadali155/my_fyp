@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -93,8 +93,12 @@ class ProgressService:
             )
         ).scalars().all()
         for value in review_rows:
-            if value is not None:
-                activity_dates.add(value.date() if hasattr(value, "date") else date.fromisoformat(str(value)[:10]))
+            if isinstance(value, datetime):
+                activity_dates.add(value.date())
+            elif isinstance(value, date):
+                activity_dates.add(value)
+            elif value is not None:
+                activity_dates.add(date.fromisoformat(str(value)[:10]))
 
         quiz_rows = (
             await self.db.execute(
@@ -105,9 +109,13 @@ class ProgressService:
                 )
             )
         ).scalars().all()
-        for value in quiz_rows:
-            if value is not None:
-                activity_dates.add(value.date() if hasattr(value, "date") else date.fromisoformat(str(value)[:10]))
+        for qv in quiz_rows:
+            if isinstance(qv, datetime):
+                activity_dates.add(qv.date())
+            elif isinstance(qv, date):
+                activity_dates.add(qv)
+            elif qv is not None:
+                activity_dates.add(date.fromisoformat(str(qv)[:10]))
 
         lesson_rows = (
             await self.db.execute(
@@ -118,9 +126,13 @@ class ProgressService:
                 )
             )
         ).scalars().all()
-        for value in lesson_rows:
-            if value is not None:
-                activity_dates.add(value.date() if hasattr(value, "date") else date.fromisoformat(str(value)[:10]))
+        for lv in lesson_rows:
+            if isinstance(lv, datetime):
+                activity_dates.add(lv.date())
+            elif isinstance(lv, date):
+                activity_dates.add(lv)
+            elif lv is not None:
+                activity_dates.add(date.fromisoformat(str(lv)[:10]))
 
         review_day_rows = (
             await self.db.execute(
@@ -129,11 +141,12 @@ class ProgressService:
                 )
             )
         ).scalar_one_or_none()
-        user.last_review_date = (
-            review_day_rows.date()
-            if review_day_rows is not None and hasattr(review_day_rows, "date")
-            else None
-        )
+        if isinstance(review_day_rows, datetime):
+            user.last_review_date = review_day_rows.date()
+        elif isinstance(review_day_rows, date):
+            user.last_review_date = review_day_rows
+        else:
+            user.last_review_date = None
 
         if not activity_dates:
             user.streak_days = 0

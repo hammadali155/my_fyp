@@ -159,8 +159,8 @@ class GeminiLLMClient(LLMClient):
         settings: GenerationSettings,
     ) -> LLMResult:
         try:
-            from google import genai
-            from google.genai import errors, types
+            from google import genai  # type: ignore[import-not-found]
+            from google.genai import errors, types  # type: ignore[import-not-found]
         except ImportError as exc:
             raise LLMNotConfiguredError(
                 "The Gemini SDK is not installed; install the 'llm' extra"

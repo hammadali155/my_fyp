@@ -3,10 +3,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
 
 from app.models.srs import SRSCard
-from app.models.user import User
 from app.services.srs_service import SRSService
 
 
