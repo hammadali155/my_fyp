@@ -3,6 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -40,6 +41,11 @@ class Settings(BaseSettings):
     nahw_farasa_parser_url: str = "http://localhost:8766"
     nahw_default_parser: str = "camelparser2.0"
     nahw_parser_timeout_seconds: float = 30.0
+
+    redis_url: str = "redis://localhost:6379/0"
+    cache_enabled: bool = False
+    cache_key_prefix: str = "jawhar:"
+    cache_ttl_seconds: int = Field(default=300, ge=1)
 
     log_level: str = "INFO"
     log_json: bool = False

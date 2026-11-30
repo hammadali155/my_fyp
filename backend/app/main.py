@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.v1.api import api_router
 from app.api.v1.health import router as health_router
+from app.core.cache import CacheClient
 from app.core.config import get_settings
 from app.core.logging import get_logger, setup_logging
 from app.core.middleware import RequestLoggingMiddleware
@@ -38,6 +39,13 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
     lifespan=lifespan,
+)
+
+app.state.cache = CacheClient(
+    enabled=settings.cache_enabled,
+    url=settings.redis_url,
+    key_prefix=settings.cache_key_prefix,
+    ttl_seconds=settings.cache_ttl_seconds,
 )
 
 # CORS middleware

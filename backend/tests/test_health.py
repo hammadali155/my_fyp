@@ -3,6 +3,9 @@ from __future__ import annotations
 import pytest
 from httpx import AsyncClient
 
+from app.core.cache import CacheClient, get_cache
+from app.main import app
+
 
 @pytest.mark.asyncio
 async def test_root_endpoint(client: AsyncClient):
@@ -42,3 +45,46 @@ async def test_liveness_probe(client: AsyncClient):
     response = await client.get("/health/live")
     assert response.status_code == 200
     assert response.json()["status"] == "alive"
+
+
+class StubCache(CacheClient):
+    def __init__(self, *, enabled: bool, ping_result: bool) -> None:
+        super().__init__(
+            enabled=enabled,
+            url="redis://localhost:6379/0",
+            key_prefix="jawhar:",
+            ttl_seconds=60,
+        )
+        self.ping_result = ping_result
+
+    async def ping(self) -> bool:
+        return self.ping_result
+
+
+@pytest.mark.asyncio
+async def test_health_reports_disabled_cache(client: AsyncClient):
+    app.dependency_overrides[get_cache] = lambda: StubCache(enabled=False, ping_result=True)
+
+    response = await client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["cache"]["status"] == "disabled"
+
+
+@pytest.mark.asyncio
+async def test_health_reports_ok_cache(client: AsyncClient):
+    app.dependency_overrides[get_cache] = lambda: StubCache(enabled=True, ping_result=True)
+
+    response = await client.get("/health")
+    assert response.status_code == 200
+    cache = response.json()["cache"]
+    assert cache["status"] == "ok"
+    assert cache["latency_ms"] is not None
+
+
+@pytest.mark.asyncio
+async def test_health_reports_degraded_cache(client: AsyncClient):
+    app.dependency_overrides[get_cache] = lambda: StubCache(enabled=True, ping_result=False)
+
+    response = await client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["cache"]["status"] == "degraded"
