@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     tutor_history_max_tokens: int = 2000
 
     nahw_parser_url: str = "http://localhost:8765"
+    nahw_farasa_parser_url: str = "http://localhost:8766"
+    nahw_default_parser: str = "camelparser2.0"
     nahw_parser_timeout_seconds: float = 30.0
 
     log_level: str = "INFO"

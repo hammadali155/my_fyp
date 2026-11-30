@@ -85,6 +85,8 @@ _ISM_PREFIX = "اسم "
 
 _ROLE_MARKERS = sorted(ROLE_DEFINITIONS, key=lambda item: len(item[0]), reverse=True)
 
+SUPPORTED_PARSERS = {"camelparser2.0", "farasa"}
+
 
 def role_info(role_ar: str | None) -> tuple[str, str]:
     """Map an Arabic Nahw role to (role_key, English gloss) from the UI legend.
@@ -166,13 +168,18 @@ class NahwService:
             )
         return tokens
 
-    async def parse_text(self, text: str, is_quranic: bool = False) -> tuple[str, list[NahwToken]]:
+    async def parse_text(
+        self, text: str, is_quranic: bool = False, parser: str | None = None
+    ) -> tuple[str, list[NahwToken]]:
         """Parse free text: corpus match first, else the Nahw parser sidecar.
 
         Returns (source, tokens) where source is "corpus" or the parser name the
-        sidecar reports (e.g. "camelparser2.0"). Raises 404 when the caller
-        claims the text is Quranic but the corpus does not contain it, 409 when
-        several verses share the text, 502 when the sidecar answers with a
+        sidecar reports (e.g. "camelparser2.0", "farasa"). ``parser`` selects
+        which machine parser sidecar is called (default
+        ``settings.nahw_default_parser``); corpus matching always wins. Raises
+        404 when the caller claims the text is Quranic but the corpus does not
+        contain it, 409 when several verses share the text, 422 when the
+        requested parser is unknown, 502 when the sidecar answers with a
         payload that cannot be used, and 503 when the sidecar is unreachable.
         """
         verse = await self._find_corpus_verse(text)
@@ -185,12 +192,20 @@ class NahwService:
                 detail="Text declared Quranic was not found in the corpus; refusing to parse it",
             )
 
+        settings = get_settings()
+        selected = parser or settings.nahw_default_parser
+        if selected not in SUPPORTED_PARSERS:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Unknown Nahw parser '{selected}'; supported parsers: {sorted(SUPPORTED_PARSERS)}",
+            )
+
         import httpx
 
-        settings = get_settings()
         try:
-            async with httpx.AsyncClient(timeout=settings.nahw_parser_timeout_seconds) as client:
-                resp = await client.post(f"{settings.nahw_parser_url}/parse", json={"text": text})
+            async with httpx.AsyncClient() as client:
+                client.timeout = httpx.Timeout(settings.nahw_parser_timeout_seconds)
+                resp = await client.post(f"{self._parser_url(selected)}/parse", json={"text": text})
                 resp.raise_for_status()
                 payload = resp.json()
         except httpx.HTTPStatusError as exc:
@@ -212,6 +227,12 @@ class NahwService:
             if isinstance(parser_name, str) and parser_name.strip():
                 source = parser_name.strip()
         return source, self._parser_tokens(payload)
+
+    def _parser_url(self, parser: str) -> str:
+        settings = get_settings()
+        if parser == "farasa":
+            return settings.nahw_farasa_parser_url
+        return settings.nahw_parser_url
 
     def _parser_tokens(self, payload: object) -> list[NahwToken]:
         if not isinstance(payload, dict):

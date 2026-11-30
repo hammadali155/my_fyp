@@ -30,7 +30,7 @@ async def parse_text(
     otherwise the Nahw parser sidecar is called and its parser name is returned as
     the source (e.g. camelparser2.0). 503 when the sidecar is unreachable."""
     service = NahwService(db)
-    source, tokens = await service.parse_text(req.text, req.is_quranic)
+    source, tokens = await service.parse_text(req.text, req.is_quranic, req.parser)
     return NahwParseResponse(source=source, tokens=tokens)
 
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -38,9 +38,13 @@ class NahwVerseResponse(BaseModel):
     message: str | None = None
 
 
+NahwParserName = Literal["camelparser2.0", "farasa"]
+
+
 class NahwParseRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=5000)
     is_quranic: bool = False
+    parser: NahwParserName | None = None
 
 
 class NahwParseResponse(BaseModel):
