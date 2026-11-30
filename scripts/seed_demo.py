@@ -29,10 +29,11 @@ from app.core.config import get_settings  # noqa: E402
 from app.core.logging import get_logger, setup_logging  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
 from app.db.session import async_session_factory, engine  # noqa: E402
-from app.models.badge import UserBadge  # noqa: E402
+from app.models.badge import Badge, UserBadge  # noqa: E402
 from app.models.bookmark import Bookmark  # noqa: E402
 from app.models.chat import ChatMessage, ChatSession  # noqa: E402
 from app.models.deck import Deck  # noqa: E402
+from app.models.notification import Notification, NotificationSettings  # noqa: E402
 from app.models.path import (  # noqa: E402
     AssessmentAttempt,
     Lesson,
@@ -48,6 +49,7 @@ from app.schemas.path import QuizAnswerRequest  # noqa: E402
 from app.services.deck_service import DeckService  # noqa: E402
 from app.services.frequency_service import PLACEHOLDER_ROOT  # noqa: E402
 from app.services.lesson_seed import seed_lessons  # noqa: E402
+from app.services.notification_service import NotificationService  # noqa: E402
 from app.services.path_service import LESSON_COMPLETE_XP, PathService  # noqa: E402
 from app.services.progress_service import XP_BY_RATING, ProgressService  # noqa: E402
 from app.services.quiz_service import XP_PER_CORRECT, QuizService  # noqa: E402
@@ -82,6 +84,7 @@ class DemoSeedResult:
     lessons_completed: int
     quizzes: int
     reviews: int
+    notifications: int = 0
 
 
 def assert_safe_database_url(url: str) -> None:
@@ -107,7 +110,7 @@ def format_demo_login(result: DemoSeedResult) -> str:
         f"  Password: {result.password}\n"
         f"  Data:     {result.decks} decks, {result.cards} cards, "
         f"{result.lessons_completed} lessons, {result.quizzes} quizzes, "
-        f"{result.reviews} reviews"
+        f"{result.reviews} reviews, {result.notifications} notifications"
     )
 
 
@@ -157,6 +160,10 @@ async def _clear_demo_data(db: AsyncSession, user_id: int) -> None:
     )
     await db.execute(delete(UserLesson).where(UserLesson.user_id == user_id))
     await db.execute(delete(UserBadge).where(UserBadge.user_id == user_id))
+    await db.execute(delete(Notification).where(Notification.user_id == user_id))
+    await db.execute(
+        delete(NotificationSettings).where(NotificationSettings.user_id == user_id)
+    )
     await db.execute(delete(Bookmark).where(Bookmark.user_id == user_id))
     await db.execute(
         delete(ChatMessage).where(ChatMessage.session_id.in_(session_ids))
@@ -441,6 +448,47 @@ async def _finalize_user(
     await db.commit()
 
 
+async def _seed_notifications(db: AsyncSession, user: User, now: datetime) -> int:
+    db.add(
+        NotificationSettings(
+            user_id=user.id,
+            in_app_enabled=True,
+            email_enabled=False,
+            push_enabled=False,
+            reminder_time="20:00",
+        )
+    )
+    await db.commit()
+
+    service = NotificationService(db)
+    earned = (
+        await db.execute(
+            select(Badge)
+            .join(UserBadge, UserBadge.badge_id == Badge.id)
+            .where(UserBadge.user_id == user.id)
+            .order_by(Badge.id.asc())
+        )
+    ).scalars().all()
+    created = 0
+    for badge in earned:
+        if await service.notify_badge_earned(user.id, badge.id) is not None:
+            created += 1
+
+    db.add(
+        Notification(
+            user_id=user.id,
+            type="welcome",
+            title="Welcome to Jawhar",
+            body="Your reminders and achievements appear here as you learn.",
+            data_json={},
+            related_id=None,
+            created_at=now - timedelta(days=13),
+        )
+    )
+    await db.commit()
+    return created + 1
+
+
 async def seed_demo(
     db: AsyncSession,
     *,
@@ -479,6 +527,7 @@ async def seed_demo(
         db, user, moment
     )
     await _finalize_user(db, user, completed, scores, logs, moment)
+    notifications = await _seed_notifications(db, user, moment)
 
     result = DemoSeedResult(
         user_id=user.id,
@@ -489,16 +538,18 @@ async def seed_demo(
         lessons_completed=completed,
         quizzes=len(scores),
         reviews=len(logs),
+        notifications=notifications,
     )
     logger.info(
         "Demo account ready: user_id=%d decks=%d cards=%d lessons=%d "
-        "quizzes=%d reviews=%d",
+        "quizzes=%d reviews=%d notifications=%d",
         result.user_id,
         result.decks,
         result.cards,
         result.lessons_completed,
         result.quizzes,
         result.reviews,
+        result.notifications,
     )
     return result
 

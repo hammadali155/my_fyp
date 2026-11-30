@@ -5,6 +5,7 @@ from app.models.badge import Badge, UserBadge
 from app.models.bookmark import Bookmark
 from app.models.chat import ChatMessage, ChatSession
 from app.models.deck import Deck
+from app.models.notification import Notification, NotificationSettings
 from app.models.path import (
     AssessmentAttempt,
     Lesson,
@@ -31,6 +32,8 @@ __all__ = [
     "ChatMessage",
     "ChatSession",
     "Deck",
+    "Notification",
+    "NotificationSettings",
     "SRSCard",
     "SRSReviewLog",
     "Badge",

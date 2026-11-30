@@ -237,15 +237,17 @@ fun DailyGoalScreen() {
 
 @Composable
 fun NotificationPermissionScreen() {
+    NotificationPermissionScreenInApp()
+}
+
+@Composable
+fun NotificationPermissionScreenInApp() {
     val nav = LocalNav.current
     val c = Jawhar.colors
     Page(
         back = false,
         cta = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                JButton("Allow notifications", { nav.reset(Dest.Home) })
-                JButton("Not now", { nav.reset(Dest.Home) }, style = JButtonStyle.Text)
-            }
+            JButton("Continue", { nav.reset(Dest.Home) })
         },
     ) {
         Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
@@ -255,10 +257,10 @@ fun NotificationPermissionScreen() {
                 }
             }
         }
-        BigTitle("Gentle reminders", "A short nudge each day keeps your streak alive. No spam, ever.", center = true)
+        BigTitle("Gentle reminders", "Jawhar keeps a short nudge inside the app. No device permission needed.", center = true)
         JListItem("Remind me at", icon = JI.Clock, trailing = {
             JText("8:00 PM", Jawhar.type.labelL, c.onSurfaceVariant)
-            JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle)
         })
+        JInfoCard("In-app only", "Badge unlocks and reminders appear in the bell on Home. Nothing is sent to your device.", icon = JI.Bell)
     }
 }

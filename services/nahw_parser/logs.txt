@@ -1,0 +1,16 @@
+[30/Nov/2026 11:15:01]
+disambiguator setup duration: 4.02s
+disambiguating sentences: 0.0s
+parsing duration: 310.45s
+[30/Nov/2026 11:20:42]
+disambiguator setup duration: 3.14s
+disambiguating sentences: 0.0s
+parsing duration: 8.5s
+[30/Nov/2026 11:23:47]
+disambiguator setup duration: 3.06s
+disambiguating sentences: 0.0s
+parsing duration: 9.62s
+[30/Nov/2026 11:24:29]
+disambiguator setup duration: 2.58s
+disambiguating sentences: 0.0s
+parsing duration: 9.93s

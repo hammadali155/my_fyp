@@ -775,6 +775,27 @@ data class AdminAuditItemDto(
 )
 
 @Serializable
+data class NotificationSettingsDto(
+    val id: Int,
+    val in_app_enabled: Boolean,
+    val email_enabled: Boolean,
+    val push_enabled: Boolean,
+    val reminder_time: String? = null,
+)
+
+@Serializable
+data class NotificationDto(
+    val id: Int,
+    val type: String,
+    val title: String,
+    val body: String,
+    val data_json: Map<String, JsonElement> = emptyMap(),
+    val related_id: Int? = null,
+    val read_at: String? = null,
+    val created_at: String,
+)
+
+@Serializable
 data class AdminAuditListDto(val items: List<AdminAuditItemDto> = emptyList(), val total: Int = 0)
 
 @Serializable
@@ -782,3 +803,10 @@ data class LessonVisibilityRequestDto(val visible: Boolean)
 
 @Serializable
 data class RoleOnlyDto(val role: String = "user")
+
+@Serializable
+data class NotificationListDto(
+    val items: List<NotificationDto> = emptyList(),
+    val total: Int,
+    val unread_count: Int,
+)

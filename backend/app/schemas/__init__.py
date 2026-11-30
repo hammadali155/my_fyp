@@ -43,6 +43,12 @@ from app.schemas.nahw import (
     TreebankRelation,
     WordMorphology,
 )
+from app.schemas.notification import (
+    NotificationListResponse,
+    NotificationResponse,
+    NotificationSettingsResponse,
+    NotificationSettingsUpdate,
+)
 from app.schemas.path import (
     AssessmentResponse,
     AssessmentResultResponse,
@@ -182,6 +188,10 @@ __all__ = [
     "TreebankRelation",
     "ExplainGrounding",
     "NahwExplainResponse",
+    "NotificationSettingsResponse",
+    "NotificationSettingsUpdate",
+    "NotificationResponse",
+    "NotificationListResponse",
     "TutorReference",
     "TutorChatRequest",
     "TutorCitationOut",

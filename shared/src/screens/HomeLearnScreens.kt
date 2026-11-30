@@ -61,6 +61,9 @@ import com.meher.jawhar.data.api.pathPlan
 import com.meher.jawhar.data.api.pathStartQuiz
 import com.meher.jawhar.data.api.pathSubmitQuiz
 import com.meher.jawhar.data.api.srsDue
+import com.meher.jawhar.data.api.notifications
+import com.meher.jawhar.data.api.markNotificationRead
+import com.meher.jawhar.data.api.deleteNotification
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
 import com.meher.jawhar.nav.JNav
@@ -92,6 +95,7 @@ fun HomeScreen() {
     var apiErrorMsg by remember { mutableStateOf<String?>(null) }
     var isAuthFailure by remember { mutableStateOf(false) }
     var retryTick by remember { mutableStateOf(0) }
+    var showInbox by remember { mutableStateOf(false) }
 
     LaunchedEffect(isLoggedIn, retryTick) {
         if (!isLoggedIn) {
@@ -123,6 +127,7 @@ fun HomeScreen() {
         back = false,
         tab = JTab.Home,
         right = JI.Bell,
+        onRight = { showInbox = true },
         overlay = {
             if (isLoggedIn) {
                 val shape = CapsuleShape
@@ -134,6 +139,9 @@ fun HomeScreen() {
                     JIcon(JI.Flame, size = 22.dp, tint = c.onAccentContainer)
                     JText("$streak days", t.labelL, c.onSurface)
                 }
+            }
+            if (showInbox) {
+                NotificationInboxSheet { showInbox = false }
             }
         },
     ) {
@@ -730,6 +738,101 @@ fun DailyChallengeScreen() {
                 JText(xp, t.labelL, c.onSurfaceVariant)
                 JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle)
             })
+        }
+    }
+}
+
+@Composable
+fun NotificationInboxSheet(onDismiss: () -> Unit) {
+    JBottomSheet(onDismiss = onDismiss) {
+        JSectionLabel("Notifications")
+        NotificationInboxContent()
+    }
+}
+
+@Composable
+fun NotificationInboxContent() {
+    val c = Jawhar.colors
+    val t = Jawhar.type
+    val api = LocalApi.current
+    val loggedIn = AppState.isLoggedIn()
+    var items by remember { mutableStateOf(listOf<com.meher.jawhar.data.api.NotificationDto>()) }
+    var unread by remember { mutableStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableStateOf(0) }
+    var readId by remember { mutableStateOf<Int?>(null) }
+    var deleteId by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(retryTick, loggedIn) {
+        if (!loggedIn) return@LaunchedEffect
+        loading = true
+        try {
+            val result = api.notifications()
+            items = result.items
+            unread = result.unread_count
+            failed = false
+        } catch (_: Exception) {
+            failed = true
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(readId) {
+        val id = readId ?: return@LaunchedEffect
+        try {
+            api.markNotificationRead(id)
+            items = items.map { if (it.id == id) it.copy(read_at = "read") else it }
+            unread = (unread - 1).coerceAtLeast(0)
+            failed = false
+        } catch (_: Exception) {
+            failed = true
+            retryTick++
+        } finally {
+            readId = null
+        }
+    }
+
+    LaunchedEffect(deleteId) {
+        val id = deleteId ?: return@LaunchedEffect
+        try {
+            api.deleteNotification(id)
+            items = items.filterNot { it.id == id }
+            failed = false
+        } catch (_: Exception) {
+            failed = true
+            retryTick++
+        } finally {
+            deleteId = null
+        }
+    }
+
+    if (!loggedIn) {
+        JCenterState(JI.Bell, c.primaryContainer, c.primary, "Log in to see notifications", "Your in-app notifications are tied to your account.")
+    } else when {
+        failed -> {
+            Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load notifications", "Jawhar couldn't reach the server. Check your connection and try again.")
+                JButton("Try again", { failed = false; retryTick++ }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
+            }
+        }
+        loading -> repeat(3) { JSkeleton(Modifier.fillMaxWidth().height(64.dp).padding(vertical = 4.dp), radius = 20.dp) }
+        items.isEmpty() -> JCenterState(JI.Bell, c.primaryContainer, c.primary, "No notifications yet", "Badge unlocks and in-app reminders will appear here.")
+        else -> {
+            JText("$unread unread", t.labelL, c.onSurfaceVariant)
+            items.forEach { item ->
+                JListItem(
+                    item.title,
+                    subtitle = item.body,
+                    icon = if (item.read_at == null) JI.Bell else JI.Check,
+                    onClick = if (item.read_at == null) ({ readId = item.id }) else null,
+                    trailing = {
+                        if (item.read_at == null) JText("New", t.labelS, c.primary)
+                        JIcon(JI.Trash, Modifier.tappable { deleteId = item.id }, size = 18.dp, tint = c.onSurfaceSubtle)
+                    },
+                )
+            }
         }
     }
 }

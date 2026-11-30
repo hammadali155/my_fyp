@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import logging
 import sqlite3
 import sys
 from collections.abc import AsyncGenerator
@@ -114,6 +115,8 @@ async def test_admin_guard_requires_authentication(guard_client: AsyncClient):
 
 def test_role_migration_preserves_existing_users(monkeypatch, tmp_path):
     db_path = tmp_path / "scratch.db"
+    cache_logger = logging.getLogger("jawhar.core.cache")
+    cache_logger.disabled = False
     settings = get_settings()
     monkeypatch.setattr(settings, "database_url", f"sqlite+aiosqlite:///{db_path}")
     config = Config(str(BACKEND_DIR / "alembic.ini"))
@@ -135,6 +138,7 @@ def test_role_migration_preserves_existing_users(monkeypatch, tmp_path):
             )
 
     command.upgrade(config, "head")
+    assert cache_logger.disabled is False
     with sqlite3.connect(db_path) as conn:
         roles = dict(conn.execute("SELECT email, role FROM users"))
         assert roles["learner@example.com"] == "user"
