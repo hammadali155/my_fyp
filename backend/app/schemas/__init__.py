@@ -73,12 +73,15 @@ from app.schemas.quran import (
     WordResponse,
 )
 from app.schemas.srs import (
+    SRSCapsResponse,
     SRSCardCreate,
     SRSCardResponse,
     SRSDueQueueResponse,
+    SRSReviewLogResponse,
     SRSReviewRequest,
     SRSReviewResponse,
     SRSStatsResponse,
+    SRSUndoResponse,
 )
 from app.schemas.tutor import (
     TutorChatRequest,
@@ -110,12 +113,15 @@ __all__ = [
     "QuranSearchResponse",
     "RootRankItem",
     "RootRankResponse",
+    "SRSCapsResponse",
     "SRSCardCreate",
     "SRSCardResponse",
     "SRSDueQueueResponse",
+    "SRSReviewLogResponse",
     "SRSReviewRequest",
     "SRSReviewResponse",
     "SRSStatsResponse",
+    "SRSUndoResponse",
     "BookmarkCreate",
     "BookmarkResponse",
     "BookmarkListResponse",

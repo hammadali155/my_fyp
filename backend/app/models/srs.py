@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     Float,
@@ -78,6 +79,10 @@ class SRSCard(TimestampMixin, Base):
     last_reviewed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    suspended: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    suspended_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     review_logs: Mapped[list[SRSReviewLog]] = relationship(
         back_populates="card", cascade="all, delete-orphan"
@@ -110,6 +115,13 @@ class SRSReviewLog(TimestampMixin, Base):
     new_interval_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     previous_ease_factor: Mapped[float] = mapped_column(Float, nullable=False, default=2.50)
     new_ease_factor: Mapped[float] = mapped_column(Float, nullable=False, default=2.50)
+    undone: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    previous_state: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    previous_due_date: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    previous_repetitions: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    previous_lapses: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     reviewed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

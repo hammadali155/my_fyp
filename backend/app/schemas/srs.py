@@ -41,6 +41,7 @@ class SRSCardResponse(BaseModel):
     lapses: int
     due_date: datetime
     last_reviewed_at: datetime | None
+    suspended: bool = False
     word_root: str | None = None
     word_pattern: str | None = None
     word_pos_tag: str | None = None
@@ -54,6 +55,7 @@ class SRSCardResponse(BaseModel):
 
 
 class SRSReviewResponse(BaseModel):
+    review_log_id: int
     card_id: int
     new_state: str
     new_interval_days: int
@@ -78,3 +80,28 @@ class SRSStatsResponse(BaseModel):
     reviews_today: int
     streak_days: int
     due_now: int
+
+
+class SRSUndoResponse(BaseModel):
+    review_log_id: int
+    card_id: int
+    undone: bool
+    restored_state: str
+    restored_due_date: datetime
+
+
+class SRSReviewLogResponse(BaseModel):
+    id: int
+    card_id: int
+    rating: int
+    reviewed_at: datetime
+    undone: bool
+    new_state: str | None = None
+
+    model_config = {"from_attributes": True}
+
+
+class SRSCapsResponse(BaseModel):
+    daily_new_cards_limit: int
+    new_cards_seen_today: int
+    new_cards_remaining_today: int

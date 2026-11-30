@@ -10,6 +10,7 @@ from app.models.badge import Badge, UserBadge
 from app.models.deck import Deck
 from app.models.srs import SRSCard, SRSReviewLog
 from app.models.user import User
+from app.models.xp_event import XPEvent
 
 logger = get_logger("services.progress")
 
@@ -59,12 +60,94 @@ class ProgressService:
         user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one()
         self._apply_activity_to_user(user, on)
 
-    async def apply_review_progress(self, user_id: int, rating: int, reviewed_on: date) -> None:
+    async def apply_review_progress(
+        self, user_id: int, rating: int, reviewed_on: date, *, review_log_id: int | None = None
+    ) -> None:
         user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one()
-        user.xp += xp_for_rating(rating)
+        amount = xp_for_rating(rating)
+        user.xp += amount
         self._apply_activity_to_user(user, reviewed_on)
         user.last_review_date = reviewed_on
+        if review_log_id is not None:
+            self.db.add(
+                XPEvent(
+                    user_id=user_id,
+                    amount=amount,
+                    reason="srs_review",
+                    related_id=review_log_id,
+                )
+            )
         await self.check_and_award_badges(user_id)
+
+    async def recompute_user_streak(self, user_id: int) -> None:
+        from app.models.path import QuizAttempt, UserLesson
+
+        user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one()
+        activity_dates: set[date] = set()
+
+        review_rows = (
+            await self.db.execute(
+                select(SRSReviewLog.reviewed_at).where(
+                    SRSReviewLog.user_id == user_id, SRSReviewLog.undone.is_(False)
+                )
+            )
+        ).scalars().all()
+        for value in review_rows:
+            if value is not None:
+                activity_dates.add(value.date() if hasattr(value, "date") else date.fromisoformat(str(value)[:10]))
+
+        quiz_rows = (
+            await self.db.execute(
+                select(QuizAttempt.completed_at).where(
+                    QuizAttempt.user_id == user_id,
+                    QuizAttempt.status == "submitted",
+                    QuizAttempt.completed_at.is_not(None),
+                )
+            )
+        ).scalars().all()
+        for value in quiz_rows:
+            if value is not None:
+                activity_dates.add(value.date() if hasattr(value, "date") else date.fromisoformat(str(value)[:10]))
+
+        lesson_rows = (
+            await self.db.execute(
+                select(UserLesson.completed_at).where(
+                    UserLesson.user_id == user_id,
+                    UserLesson.status == "completed",
+                    UserLesson.completed_at.is_not(None),
+                )
+            )
+        ).scalars().all()
+        for value in lesson_rows:
+            if value is not None:
+                activity_dates.add(value.date() if hasattr(value, "date") else date.fromisoformat(str(value)[:10]))
+
+        review_day_rows = (
+            await self.db.execute(
+                select(func.max(SRSReviewLog.reviewed_at)).where(
+                    SRSReviewLog.user_id == user_id, SRSReviewLog.undone.is_(False)
+                )
+            )
+        ).scalar_one_or_none()
+        user.last_review_date = (
+            review_day_rows.date()
+            if review_day_rows is not None and hasattr(review_day_rows, "date")
+            else None
+        )
+
+        if not activity_dates:
+            user.streak_days = 0
+            user.last_activity_date = None
+            return
+
+        last = max(activity_dates)
+        streak = 1
+        cursor = last
+        while cursor - timedelta(days=1) in activity_dates:
+            cursor -= timedelta(days=1)
+            streak += 1
+        user.streak_days = streak
+        user.last_activity_date = last
 
     async def get_badges(self, user_id: int) -> list[dict[str, object]]:
         await self._ensure_catalog()

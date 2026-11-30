@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     tutor_context_max_chars: int = 6000
     tutor_daily_message_limit: int = 40
     tutor_history_max_tokens: int = 2000
+    srs_daily_new_cards_limit: int = 20
 
     nahw_parser_url: str = "http://localhost:8765"
     nahw_farasa_parser_url: str = "http://localhost:8766"
