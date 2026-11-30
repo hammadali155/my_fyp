@@ -129,13 +129,13 @@ Build an AI-powered cross-platform learning platform that enables self-paced lea
 | FR-SRS-02 | Quranic flashcards | Each card: word, root, translation, Quranic example ayah, audio |
 | FR-SRS-03 | Scheduling | Daily review queue prioritized by forgetting threshold |
 | FR-SRS-04 | Mastery tracking | Per-word mastery level (New → Learning → Review → Mastered) |
-| FR-SRS-05 | Streaks & gamification | Daily streak counter, XP, badges for milestones |
+| FR-SRS-05 | Streaks & gamification | Daily streak counter, XP ledger, 9 badges, weekly/all-time XP leaderboard, daily challenge |
 | FR-SRS-06 | Custom decks | User-created decks from Sarf/Nahw module discoveries |
 
 **Acceptance Criteria:**
-- Retention rate ≥ 80% at 30-day interval (vs control group)
+- Retention rate ≥ 80% at 30-day interval (vs control group) — evaluation scaffolding exists; no measured result yet
 - Daily review session ≤ 15 minutes for 50 cards
-- Offline-capable review (cached cards)
+- Offline-capable review (cached cards) — deferred; online required
 
 ### 2.5 Adaptive Learning Path
 **Priority:** P1 (Should Have)
@@ -272,7 +272,7 @@ Build an AI-powered cross-platform learning platform that enables self-paced lea
 - Teacher dashboard / classroom management
 - Live tutoring with human instructors
 - Audio recitation / tajweed feedback
-- Social features (leaderboards, friends, groups)
+- Social features beyond a simple XP leaderboard (friends, groups, classroom)
 - Offline-first mobile (online required for AI/NLP)
 - Multiple Quranic readings (Qira'at) - Hafs only initially
 - Balaghah (rhetoric) module

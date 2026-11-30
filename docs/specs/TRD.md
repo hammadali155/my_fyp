@@ -319,7 +319,39 @@ Implemented rules (2026-11-23/24):
   day boundary matches SRS exactly. A user with no data receives empty lists/zero counts
   without an error.
 
-### 4.8 Response Envelope
+### 4.8 Progress, Gamification & Leaderboard
+| Method | Route | Description |
+|--------|-------|-------------|
+| GET | `/progress/badges` | Badge catalog with earned status |
+| GET | `/progress/summary` | Real XP total, weekly XP buckets, streak, badges (from `xp_events` + `users`) |
+| GET | `/progress/leaderboard?period=weekly\|all&limit=` | Active-user leaderboard; weekly from current UTC week `xp_events`, all-time from `users.xp`; current user included outside top N |
+| GET | `/challenges/daily` | Deterministic corpus-derived daily challenge (word/verse/root options by DB ids) |
+| POST | `/challenges/daily/complete` | Submit answer; idempotent per UTC day via `daily_challenge_completions` |
+
+`summary` and `leaderboard` are best-effort cached (`cached_json`, per-user key, `CACHE_TTL_SECONDS`); PostgreSQL remains the source of truth. Badge awards queue an in-app notification non-committingly via `NotificationService.queue_badge_notification`; the caller commits the badge + notification together.
+
+### 4.9 Notifications (in-app only)
+| Method | Route | Description |
+|--------|-------|-------------|
+| GET | `/notifications/settings` | Get or create per-user channel settings (in-app default on, email/push off) |
+| PATCH | `/notifications/settings` | Update `in_app_enabled`, `email_enabled`, `push_enabled`, `reminder_time` |
+| GET | `/notifications?limit=&offset=` | Inbox with `total` and `unread_count` |
+| POST | `/notifications/{id}/read` | Mark read (own rows only) |
+| DELETE | `/notifications/{id}` | Delete (own rows only) |
+
+Email/push flags are stored but no external delivery is implemented; no device permission is requested. Badge-earned notifications are idempotent by `(user_id, type, related_id)` and suppressed when `in_app_enabled` is false.
+
+### 4.10 Admin / CMS
+| Method | Route | Description |
+|--------|-------|-------------|
+| GET | `/admin/users?limit=&offset=` | Read-only user overview (never returns password hashes or tokens) |
+| GET | `/admin/content/lessons?limit=&offset=` | Read-only lesson list including `visible` |
+| PATCH | `/admin/content/lessons/{id}/visibility` | Toggle lesson visibility; writes audit row |
+| GET | `/admin/audit?limit=&offset=` | Audit log of admin mutations |
+
+All routes require `require_admin`. Registration ignores any client-supplied `role`; `scripts/create_admin.py` is the only supported admin creation/promotion path and refuses remote/prod URLs. Quranic corpus text and annotations have no admin edit route. Admin destinations are gallery-only in the client.
+
+### 4.11 Response Envelope
 All responses wrap with `{ "ok": true, "data": ..., "error": null }`. Errors use standard HTTP codes with `{ "ok": false, "data": null, "error": { "code": "...", "message": "..." } }`.
 
 ---
@@ -340,10 +372,18 @@ Full schema in **Backend Schema** document. Entities:
 - `user_lessons` — user_id, lesson_id, status, completed_at, score
 - `quiz_attempts` — user_id, lesson_id, kind, seed, questions_json, answer_key_json, status, score, total, completed_at
 - `quiz_answers` — attempt_id, question_index, option_id, is_correct
-- `srs_cards` — id, user_id, word_id, item_type, front, back, hint, surah_number, ayah_number, state, ease_factor, interval_days, repetitions, lapses, due_date, last_reviewed_at
-- `srs_review_logs` — id, card_id, user_id, rating, review_duration_ms, previous/new interval, previous/new ease_factor, reviewed_at
-- `chat_sessions` — id, user_id, title, created_at
-- `chat_messages` — id, session_id, role (user/assistant), content, created_at
+- `srs_cards` — id, user_id, word_id, deck_id, item_type, front, back, hint, surah_number, ayah_number, state, ease_factor, interval_days, repetitions, lapses, due_date, last_reviewed_at, suspended
+- `srs_review_logs` — id, card_id, user_id, rating, review_duration_ms, previous/new interval, previous/new ease_factor, previous/new state, reviewed_at, undone
+- `decks` — id, user_id, name, is_default, created_at
+- `bookmarks` — id, user_id, verse_id, note, collection, created_at, updated_at
+- `xp_events` — id, user_id, amount, reason, related_id, created_at (single XP ledger)
+- `badges` / `user_badges` — badge catalog (9 seeded) and per-user awards
+- `daily_challenge_completions` — user_id, challenge_date, challenge_key, score, timestamps (unique per user/day)
+- `chat_sessions` — id, user_id, title, created_at, updated_at
+- `chat_messages` — id, session_id, role (user/assistant/system), content, citations_json, retrieved_verse_ids, model, prompt/completion token counts, incomplete, created_at
+- `notification_settings` — user_id, in_app_enabled, email_enabled, push_enabled, reminder_time
+- `notifications` — user_id, type, title, body, data_json, related_id, read_at, timestamps (unique per user/type/related_id)
+- `admin_audit` — admin_id, action, target_type, target_id, details_json, created_at
 - `assessment_attempts` — id, user_id, score, placed_level, completed_at
 
 ---
@@ -491,6 +531,8 @@ or rate-limit keys.
 | `quran:surahs[?query]` | `CACHE_TTL_SECONDS` | Surah list JSON, keyed by sorted query params |
 | `quran:roots[?query]` | `CACHE_TTL_SECONDS` | Ranked roots JSON, keyed by sorted query params |
 | `quran:verses[?query]` | `CACHE_TTL_SECONDS` | Verse list JSON, keyed by sorted query params |
+| `progress:summary:{user_id}[?query]` | `CACHE_TTL_SECONDS` | Progress summary JSON, user-scoped |
+| `progress:leaderboard:{user_id}[?query]` | `CACHE_TTL_SECONDS` | Leaderboard JSON, user-scoped (includes current user) |
 | `quran:verse:{id}` | planned 24h | Verse + words JSON (not yet wired) |
 | `sarf:{word}` | planned 24h | Morphology analysis result (not yet wired) |
 | `nahw:{text-hash}` | planned 24h | Parse result (not yet wired) |

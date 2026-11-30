@@ -113,6 +113,19 @@ Deliver a working MVP (Month 4), Beta (Month 5), and Release Candidate (Month 6)
 | 44 | Deploy staging → prod (Cloud Run + Vercel) | 43 | 2d | me |
 | 45 | FYP report + defense demo prep | 44 | 3d | me |
 
+### M7 — Remaining Phases Integration (completed 2026-11-30, branch `feat/demo-readiness`)
+| # | Task | Status | Notes |
+|---|------|--------|-------|
+| 46 | Shared XP ledger | done | `xp_events` migration `2f9c1a7e4b6d`; input to leaderboard and weekly XP |
+| 47 | Redis cache (cache-only) | done | `app/core/cache.py`, disabled by default; no rate limiting |
+| 48 | Nahw evaluation harness | done | `evaluate_nahw.py`; real baselines honestly `NOT MEASURED` |
+| 49 | SRS deferrals | done | suspend/undo, daily caps, history `new_state` (migration `c4d8e1f2a3b5`) |
+| 50 | Admin / CMS | done | `require_admin`, read-only overview + lesson visibility toggle (migration `c4d5e6f7a8b9`) |
+| 51 | In-app notifications | done | settings/inbox, badge-earned events (migration `c3f7a1d9b5e2`) |
+| 52 | Gamification | done | `/progress/summary`, `/progress/leaderboard`, daily challenge, 9 badges (migration `9b3d5f7a1c42`) |
+
+Rate limiting remains explicitly out of scope. Migration head is `9b3d5f7a1c42` (linear chain). Final checks: 504 backend tests, ruff/mypy clean, 47 Kotlin tests on JVM + Android. Not yet merged to `master` or pushed.
+
 ---
 
 ## 4. Repository Layout
@@ -146,8 +159,11 @@ fyp/
 │   ├── ingest_quran.py
 │   ├── precompute_camel.py
 │   ├── evaluate_sarf.py
+│   ├── evaluate_nahw.py
 │   ├── evaluate_tutor.py
-│   └── evaluate_srs.py
+│   ├── evaluate_srs.py
+│   ├── create_admin.py
+│   └── seed_demo.py
 ├── data/
 │   ├── corpus_snapshot/        # seed JSON snapshots (dev offline)
 │   ├── lessons/                # authored lesson JSON

@@ -267,10 +267,12 @@ CREATE TABLE user_weak_areas (
 
 > Per `docs/decisions/srs-design.md` (Option A): a single `srs_cards` table plus
 > `srs_review_logs`; ratings 1–4; state progression `new → learning → review → graduated`
-> with `graduated` terminal and excluded from the due queue. A partial `decks` table
-> groups cards via `srs_cards.deck_id`; the full `cards`/`card_reviews` schema,
-> deck-scoped queues and FSRS remain deferred. Migration `af458d94019b` adds the
-> named `ck_srs_cards_state` and `ck_srs_review_logs_rating` CHECK constraints.
+> with `graduated` terminal and excluded from the due queue. A `decks` table groups
+> cards via `srs_cards.deck_id`. Migration `af458d94019b` adds the named
+> `ck_srs_cards_state` and `ck_srs_review_logs_rating` CHECK constraints;
+> migration `c4d8e1f2a3b5` adds `srs_cards.suspended` and `srs_review_logs.undone`
+> plus exact-undo snapshot columns. FSRS, audio, retention evaluation and Redis
+> hot queues remain deferred.
 
 ```sql
 CREATE TABLE srs_cards (
@@ -291,6 +293,7 @@ CREATE TABLE srs_cards (
     lapses        INTEGER NOT NULL DEFAULT 0,
     due_date      TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_reviewed_at TIMESTAMPTZ,
+    suspended     BOOLEAN NOT NULL DEFAULT false,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -311,6 +314,12 @@ CREATE TABLE srs_review_logs (
     new_interval_days      INTEGER NOT NULL DEFAULT 0,
     previous_ease_factor   NUMERIC(4,2) NOT NULL DEFAULT 2.50,
     new_ease_factor        NUMERIC(4,2) NOT NULL DEFAULT 2.50,
+    previous_state         TEXT,
+    new_state              TEXT,
+    previous_due_date      TIMESTAMPTZ,
+    previous_repetitions   INTEGER,
+    previous_lapses        INTEGER,
+    undone       BOOLEAN NOT NULL DEFAULT false,
     reviewed_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX idx_srs_logs_user_reviewed ON srs_review_logs(user_id, reviewed_at);
@@ -340,9 +349,19 @@ CREATE TABLE chat_messages (
 CREATE INDEX idx_messages_session ON chat_messages(session_id);
 ```
 
-### 3.6 Gamification (optional simple version)
+### 3.6 Gamification, Notifications & Admin
 
 ```sql
+CREATE TABLE xp_events (
+    id          BIGSERIAL PRIMARY KEY,
+    user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    amount      INTEGER NOT NULL,
+    reason      TEXT NOT NULL,                  -- srs_review, srs_review_undo, lesson, quiz, challenge
+    related_id  INTEGER,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Single XP ledger; weekly XP and leaderboard derive from this table while users.xp is the all-time total.
+
 CREATE TABLE badges (
     id      SERIAL PRIMARY KEY,
     slug    TEXT UNIQUE NOT NULL,
@@ -350,6 +369,8 @@ CREATE TABLE badges (
     icon    TEXT,
     criteria_json JSONB NOT NULL               -- e.g. {"type":"streak","value":7}
 );
+-- 9 seeded slugs: first_review, streak_7, reviews_100, cards_mastered_50,
+-- first_custom_deck, first_lesson, perfect_quiz, weekly_xp_100, challenge_3.
 
 CREATE TABLE user_badges (
     id         BIGSERIAL PRIMARY KEY,
@@ -358,6 +379,57 @@ CREATE TABLE user_badges (
     earned_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (user_id, badge_id)
 );
+
+CREATE TABLE daily_challenge_completions (
+    id             BIGSERIAL PRIMARY KEY,
+    user_id        BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    challenge_date DATE NOT NULL,
+    challenge_key  TEXT NOT NULL,
+    score          INTEGER NOT NULL CHECK (score BETWEEN 0 AND 1),
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (user_id, challenge_date)
+);
+-- Challenge content is generated deterministically from corpus rows by DB id; no invented references.
+
+CREATE TABLE notification_settings (
+    id              BIGSERIAL PRIMARY KEY,
+    user_id         BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    in_app_enabled  BOOLEAN NOT NULL DEFAULT true,
+    email_enabled   BOOLEAN NOT NULL DEFAULT false,
+    push_enabled    BOOLEAN NOT NULL DEFAULT false,
+    reminder_time   VARCHAR(5),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (user_id)
+);
+-- Email/push flags are stored but no external delivery is implemented.
+
+CREATE TABLE notifications (
+    id          BIGSERIAL PRIMARY KEY,
+    user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    type        VARCHAR(50) NOT NULL,
+    title       VARCHAR(200) NOT NULL,
+    body        TEXT NOT NULL,
+    data_json   JSONB NOT NULL DEFAULT '{}',
+    related_id  INTEGER,
+    read_at     TIMESTAMPTZ,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (user_id, type, related_id)
+);
+-- Badge-earned notifications are idempotent and suppressed when in_app_enabled is false.
+
+CREATE TABLE admin_audit (
+    id           BIGSERIAL PRIMARY KEY,
+    admin_id     BIGINT NOT NULL REFERENCES users(id),
+    action       TEXT NOT NULL,
+    target_type  TEXT NOT NULL,
+    target_id    INTEGER,
+    details_json JSONB NOT NULL DEFAULT '{}',
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Written only by admin mutation routes (currently lesson visibility toggle).
 ```
 
 ---
@@ -502,6 +574,8 @@ with a single warning. No session, hot-queue, context or rate-limit keys exist.
 | `quran:surahs[?query]` | string JSON | `CACHE_TTL_SECONDS` | implemented | Surah list, keyed by sorted query params |
 | `quran:roots[?query]` | string JSON | `CACHE_TTL_SECONDS` | implemented | Ranked roots, keyed by sorted query params |
 | `quran:verses[?query]` | string JSON | `CACHE_TTL_SECONDS` | implemented | Verse list, keyed by sorted query params |
+| `progress:summary:{user_id}[?query]` | string JSON | `CACHE_TTL_SECONDS` | implemented | Progress summary, user-scoped |
+| `progress:leaderboard:{user_id}[?query]` | string JSON | `CACHE_TTL_SECONDS` | implemented | Leaderboard, user-scoped |
 | `quran:verse:{verse_id}` | string JSON | planned 24h | deferred | Verse + words + annotation bundle |
 | `sarf:{word}` | string JSON | planned 24h | deferred | Morphology result |
 | `nahw:{hash(text)}` | string JSON | planned 24h | deferred | Parse result |
