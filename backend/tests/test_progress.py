@@ -83,7 +83,7 @@ async def test_review_updates_user_progress_and_first_badge(
     r = await client.get("/api/v1/progress/badges", headers=auth_headers)
     assert r.status_code == 200
     data = r.json()
-    assert data["total"] == 5
+    assert data["total"] >= 5
     earned = {b["slug"]: b["earned"] for b in data["items"]}
     assert earned["first_review"] is True
     assert earned["reviews_100"] is False

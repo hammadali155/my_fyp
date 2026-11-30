@@ -54,6 +54,8 @@ import com.meher.jawhar.data.api.QuizStartResponseDto
 import com.meher.jawhar.data.api.QuizSubmitResponseDto
 import com.meher.jawhar.data.api.me
 import com.meher.jawhar.data.api.NahwParseResponseDto
+import com.meher.jawhar.data.api.dailyChallenge
+import com.meher.jawhar.data.api.completeDailyChallenge
 import com.meher.jawhar.data.api.nahwVerse
 import com.meher.jawhar.data.api.pathComplete
 import com.meher.jawhar.data.api.pathLesson
@@ -679,7 +681,7 @@ internal fun LessonCompleteStep(lesson: Lesson, accuracy: Float, onBack: () -> U
 
 
 @Composable
-fun DailyChallengeScreen() {
+fun DailyChallengeScreenPreview() {
     val c = Jawhar.colors
     val t = Jawhar.type
     val nav = LocalNav.current
@@ -721,6 +723,175 @@ fun DailyChallengeScreen() {
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     JButton("Continue", { nav.go(Dest.NahwResult, verse) }, Modifier.width(120.dp), JButtonStyle.Accent, height = 36.dp)
                     JTag("+50 XP", background = c.bgSurface, color = c.onAccentContainer, height = 36.dp)
+                }
+            }
+        }
+        SectionTitle("More challenges")
+        listOf(Triple("Review 10 cards", JI.Cards, "+20 XP"), Triple("Ask the tutor a question", JI.Tutor, "+15 XP"), Triple("Analyse one verb", JI.Tree, "+15 XP")).forEachIndexed { i, (title, ic, xp) ->
+            JListItem(title, subtitle = if (i == 0) "Done" else "Open", icon = ic, trailing = {
+                JText(xp, t.labelL, c.onSurfaceVariant)
+                JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle)
+            })
+        }
+    }
+}
+
+@Composable
+fun DailyChallengeScreen() {
+    val nav = LocalNav.current
+    val api = LocalApi.current
+    val c = Jawhar.colors
+    val t = Jawhar.type
+    val scope = rememberCoroutineScope()
+    if (AppState.galleryEnabled) {
+        DailyChallengeScreenPreview()
+        return
+    }
+    if (!AppState.isLoggedIn()) {
+        AuthWelcomeScreen(nav)
+        return
+    }
+
+    var challenge by remember { mutableStateOf<com.meher.jawhar.data.api.DailyChallengeResponseDto?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var apiFailed by remember { mutableStateOf(false) }
+    var authFailure by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableStateOf(0) }
+    var selected by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<com.meher.jawhar.data.api.DailyChallengeCompleteResponseDto?>(null) }
+    var submitting by remember { mutableStateOf(false) }
+    var grammarLoading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(retryTick) {
+        loading = true
+        selected = null
+        result = null
+        try {
+            challenge = api.dailyChallenge()
+            apiFailed = false
+            authFailure = false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            apiFailed = true
+            authFailure = e.isAuthError()
+        } finally {
+            loading = false
+        }
+    }
+
+    Page {
+        BigTitle("Daily challenge")
+        JTag("One challenge per day", background = c.accentContainer, color = c.onAccentContainer, icon = JI.Clock, height = 36.dp)
+        when {
+            apiFailed -> {
+                Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load today's challenge", if (authFailure) "Please log in to play." else "Jawhar couldn't reach the server. Check your connection and try again.")
+                    if (authFailure) {
+                        JButton("Log in", { nav.go(Dest.LogIn) }, Modifier.size(150.dp, 44.dp), height = 44.dp)
+                    }
+                    JButton("Try again", { apiFailed = false; retryTick++ }, Modifier.size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
+                }
+            }
+            loading || challenge == null -> {
+                repeat(2) { JSkeleton(Modifier.fillMaxWidth().height(140.dp), radius = 30.dp) }
+            }
+            else -> {
+                val data = challenge!!
+                HeroCard(color = c.accentContainer, starColor = c.accent, stars = listOf(StarSpec(330.dp, 20.dp, 220.dp, 0.3f))) {
+                    JText("TODAY'S WORD", t.labelS, c.onAccentContainer)
+                    JArabic(data.word_text, t.headlineL, c.onSurface)
+                    JText("${data.surah_number}:${data.ayah_number} · ${data.prompt}", t.bodyM, c.onSurfaceVariant, Modifier.padding(top = 6.dp))
+                    JArabic(data.verse_text_uthmani, t.bodyS, c.onSurfaceVariant, Modifier.padding(top = 8.dp))
+                    if (data.completed) {
+                        JTag("Completed · best ${data.best_score ?: 0}/1", background = c.bgSurface, color = c.onAccentContainer, height = 32.dp)
+                    }
+                }
+                SectionTitle("Choose the root")
+                data.options.forEach { option ->
+                    val isSelected = option.id == selected
+                    val background = when {
+                        result != null && option.id == result!!.correct_option_id -> c.successContainer
+                        result != null && isSelected && !result!!.correct -> c.errorContainer
+                        isSelected -> c.primaryContainer
+                        else -> c.bgSurfaceVariant
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clip(SquircleShape(24.dp)).background(background)
+                            .then(if (result == null && !submitting) Modifier.tappable { selected = option.id } else Modifier)
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        JArabic(option.text, t.titleM, c.onSurface, Modifier.weight(1f))
+                        if (isSelected) {
+                            JIcon(JI.Check, tint = c.primary)
+                        }
+                    }
+                }
+                if (result != null) {
+                    val r = result!!
+                    JCard(Modifier.fillMaxWidth().padding(top = 4.dp), radius = 28.dp) {
+                        JText(
+                            when {
+                                r.already_completed -> "You already played today's challenge."
+                                r.correct -> "Correct! +${r.xp_awarded} XP"
+                                else -> "Not quite. The root was in the highlighted option. +${r.xp_awarded} XP"
+                            },
+                            t.titleS,
+                            if (r.correct) c.success else c.onSurface,
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    JButton(
+                        if (result?.already_completed == true) "Played" else "Submit answer",
+                        {
+                            val optionId = selected
+                            if (optionId != null && !submitting && result?.already_completed != true) {
+                                submitting = true
+                                scope.launch {
+                                    try {
+                                        val response = api.completeDailyChallenge(data.challenge_key, optionId)
+                                        result = response
+                                        challenge = data.copy(completed = true, best_score = response.score)
+                                        apiFailed = false
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        apiFailed = true
+                                        authFailure = e.isAuthError()
+                                    } finally {
+                                        submitting = false
+                                    }
+                                }
+                            }
+                        },
+                        Modifier.weight(1f),
+                        JButtonStyle.Accent,
+                        height = 44.dp,
+                    )
+                    JButton(
+                        "Grammar",
+                        {
+                            grammarLoading = true
+                            scope.launch {
+                                try {
+                                    val v = api.nahwVerse(data.surah_number, data.ayah_number)
+                                    nav.go(Dest.NahwResult, NahwParseResponseDto(source = "corpus", tokens = v.tokens))
+                                    grammarLoading = false
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    apiFailed = true
+                                    grammarLoading = false
+                                }
+                            }
+                        },
+                        Modifier.weight(1f),
+                        JButtonStyle.Tonal,
+                        enabled = !grammarLoading,
+                        height = 44.dp,
+                    )
                 }
             }
         }

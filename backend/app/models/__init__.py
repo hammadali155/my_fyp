@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from app.models.badge import Badge, UserBadge
 from app.models.bookmark import Bookmark
+from app.models.challenge import DailyChallengeCompletion
 from app.models.chat import ChatMessage, ChatSession
 from app.models.deck import Deck
 from app.models.path import (
@@ -41,4 +42,5 @@ __all__ = [
     "QuizAttempt",
     "QuizAnswer",
     "XPEvent",
+    "DailyChallengeCompletion",
 ]

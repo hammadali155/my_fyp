@@ -1,5 +1,6 @@
 package com.meher.jawhar.data.api
 
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,5 +34,22 @@ class GamificationDtoTest {
         assertEquals("2026-11-30", dto.week_start)
         assertEquals(1, dto.entries[0].rank)
         assertEquals(4, dto.current_user?.rank)
+    }
+
+    @Test
+    fun parsesDailyChallenge() {
+        val raw = """{"challenge_date":"2026-11-30","challenge_key":"daily-2026-11-30","prompt":"Which root?","word_id":1,"word_text":"بِسْمِ","verse_id":1,"surah_number":1,"ayah_number":1,"verse_text_uthmani":"بِسْمِ ٱللَّهِ","options":[{"id":"1","text":"سمو"},{"id":"2","text":"رحم"}],"completed":false}"""
+        val dto = json.decodeFromString<DailyChallengeResponseDto>(raw)
+        assertEquals("daily-2026-11-30", dto.challenge_key)
+        assertEquals(1, dto.word_id)
+        assertEquals(2, dto.options.size)
+        assertEquals(false, dto.completed)
+    }
+
+    @Test
+    fun challengeCompletionRequestUsesBackendFieldNames() {
+        val raw = json.encodeToString(DailyChallengeCompleteRequestDto("daily-2026-11-30", "42"))
+        assertTrue(raw.contains("\"challenge_key\""))
+        assertTrue(raw.contains("\"option_id\""))
     }
 }

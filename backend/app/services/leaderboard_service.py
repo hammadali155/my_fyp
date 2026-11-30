@@ -39,7 +39,7 @@ class LeaderboardService:
             )
         else:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="period must be 'weekly' or 'all'",
             )
         return [(row[0], row[1], int(row[2])) for row in result.all()]

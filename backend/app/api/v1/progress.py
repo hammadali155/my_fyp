@@ -9,13 +9,18 @@ from app.core.logging import get_logger
 from app.schemas.progress import (
     BadgeItem,
     BadgeListResponse,
+    DailyChallengeCompleteRequest,
+    DailyChallengeCompleteResponse,
+    DailyChallengeResponse,
     LeaderboardResponse,
     ProgressSummaryResponse,
 )
+from app.services.challenge_service import ChallengeService
 from app.services.leaderboard_service import LeaderboardService
 from app.services.progress_service import ProgressService
 
 router = APIRouter(prefix="/progress", tags=["Progress"])
+challenge_router = APIRouter(prefix="/challenges", tags=["Daily Challenge"])
 logger = get_logger("api.progress")
 
 
@@ -55,3 +60,29 @@ async def list_badges(db: DbSession, current_user: CurrentUser) -> BadgeListResp
     items = [BadgeItem(**b) for b in badges]
     earned = sum(1 for b in items if b.earned)
     return BadgeListResponse(items=items, total=len(items), earned_count=earned)
+
+
+@challenge_router.get(
+    "/daily",
+    response_model=DailyChallengeResponse,
+    summary="Get today's deterministic corpus-derived daily challenge",
+)
+async def daily_challenge(db: DbSession, current_user: CurrentUser) -> DailyChallengeResponse:
+    return await ChallengeService(db).build_challenge(user_id=current_user.id)
+
+
+@challenge_router.post(
+    "/daily/complete",
+    response_model=DailyChallengeCompleteResponse,
+    summary="Submit today's daily challenge answer (idempotent per day)",
+)
+async def complete_daily_challenge(
+    payload: DailyChallengeCompleteRequest,
+    db: DbSession,
+    current_user: CurrentUser,
+) -> DailyChallengeCompleteResponse:
+    return await ChallengeService(db).complete(
+        user_id=current_user.id,
+        key=payload.challenge_key,
+        option_id=payload.option_id,
+    )

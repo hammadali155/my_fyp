@@ -388,3 +388,15 @@ suspend fun ApiClient.progressSummary(): ProgressSummaryDto =
 
 suspend fun ApiClient.leaderboard(period: String = "weekly", limit: Int = 20): LeaderboardResponseDto =
     authorizedGet("$currentBaseUrl/api/v1/progress/leaderboard?period=$period&limit=$limit").body()
+
+suspend fun ApiClient.dailyChallenge(): DailyChallengeResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/challenges/daily").body()
+
+suspend fun ApiClient.completeDailyChallenge(
+    challengeKey: String,
+    optionId: String,
+): DailyChallengeCompleteResponseDto =
+    authorizedPost(
+        "$currentBaseUrl/api/v1/challenges/daily/complete",
+        DailyChallengeCompleteRequestDto(challengeKey, optionId),
+    ).body()
