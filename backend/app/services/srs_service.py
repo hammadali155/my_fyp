@@ -361,6 +361,7 @@ class SRSService:
             new_ease_factor=new_ef,
             undone=False,
             previous_state=prev_state,
+            new_state=new_state,
             previous_due_date=prev_due,
             previous_repetitions=prev_reps,
             previous_lapses=prev_lapses,
@@ -546,7 +547,7 @@ class SRSService:
                 rating=r.rating,
                 reviewed_at=r.reviewed_at,
                 undone=r.undone,
-                new_state=None if r.undone else None,
+                new_state=None if r.undone else r.new_state,
             )
             for r in rows
         ]

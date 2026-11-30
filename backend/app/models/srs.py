@@ -117,6 +117,7 @@ class SRSReviewLog(TimestampMixin, Base):
     new_ease_factor: Mapped[float] = mapped_column(Float, nullable=False, default=2.50)
     undone: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     previous_state: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    new_state: Mapped[str | None] = mapped_column(String(20), nullable=True)
     previous_due_date: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

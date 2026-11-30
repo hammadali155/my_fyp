@@ -25,6 +25,7 @@ def upgrade() -> None:
     with op.batch_alter_table("srs_review_logs") as batch_op:
         batch_op.add_column(sa.Column("undone", sa.Boolean(), nullable=False, server_default=sa.false()))
         batch_op.add_column(sa.Column("previous_state", sa.String(length=20), nullable=True))
+        batch_op.add_column(sa.Column("new_state", sa.String(length=20), nullable=True))
         batch_op.add_column(sa.Column("previous_due_date", sa.DateTime(timezone=True), nullable=True))
         batch_op.add_column(sa.Column("previous_repetitions", sa.Integer(), nullable=True))
         batch_op.add_column(sa.Column("previous_lapses", sa.Integer(), nullable=True))
@@ -54,6 +55,7 @@ def downgrade() -> None:
         batch_op.drop_column("previous_lapses")
         batch_op.drop_column("previous_repetitions")
         batch_op.drop_column("previous_due_date")
+        batch_op.drop_column("new_state")
         batch_op.drop_column("previous_state")
         batch_op.drop_column("undone")
 
