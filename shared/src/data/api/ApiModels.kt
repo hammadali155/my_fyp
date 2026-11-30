@@ -372,6 +372,9 @@ data class NahwTokenDto(
     val head_surah_number: Int?,
     val head_ayah_number: Int?,
     val sentence_index: Int?,
+    val pos_tag: String? = null,
+    val lemma: String? = null,
+    val features: String? = null,
 )
 
 @Serializable

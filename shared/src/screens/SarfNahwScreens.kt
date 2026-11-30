@@ -398,39 +398,82 @@ fun NahwInputScreen() {
         }
     }) {
         if (error) {
-            StateScreen(JI.Alert, c.errorContainer, c.error, "Could not parse", errorMessage, "Try again", onPrimary = { error = false }, back = true)
-        } else {
-            JCard(Modifier.fillMaxWidth(), radius = 34.dp, padding = 20.dp) {
-                JText("ARABIC SENTENCE", t.labelS, c.onSurfaceSubtle)
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    BasicTextField(text, { text = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp), textStyle = t.arabicQuranL.copy(color = c.onSurface), cursorBrush = SolidColor(c.primary))
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    JText("${text.length} / 200", t.bodyS, c.onSurfaceSubtle, Modifier.weight(1f))
-                    Box(Modifier.size(28.dp).clip(CircleShape).background(c.bgSurfaceHigh).tappable { text = "" }, contentAlignment = Alignment.Center) { JIcon(JI.Close, size = 14.dp, tint = c.onSurfaceVariant, strokeWidth = 2.dp) }
-                }
+            JInfoCard(
+                "Parser unavailable for this sentence",
+                "$errorMessage\nYou can still use the corpus examples below while the parser is unavailable.",
+                tone = JTone.Neutral,
+                icon = JI.Alert,
+            )
+        }
+        JCard(Modifier.fillMaxWidth(), radius = 34.dp, padding = 20.dp) {
+            JText("ARABIC SENTENCE", t.labelS, c.onSurfaceSubtle)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                BasicTextField(text, { text = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp), textStyle = t.arabicQuranL.copy(color = c.onSurface), cursorBrush = SolidColor(c.primary))
             }
-            if (loading) {
-                JSkeleton(Modifier.fillMaxWidth().height(120.dp), radius = 34.dp)
-            }
-            SectionTitle("Try an example")
-            if (examplesLoading) {
-                repeat(3) { JSkeleton(Modifier.fillMaxWidth().height(52.dp), radius = 26.dp) }
-            } else {
-                examples.forEach { ex ->
-                    Row(Modifier.fillMaxWidth().clip(SquircleShape(26.dp)).background(c.bgSurfaceVariant).tappable { text = ex.text }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        JText(ex.ref, t.labelM, c.onSurfaceSubtle, Modifier.weight(1f))
-                        JArabic(ex.text, t.arabicQuranM, c.onSurface)
-                    }
-                }
-            }
-            SectionTitle("Recent")
-            Row(Modifier.fillMaxWidth().clip(SquircleShape(26.dp)).background(c.bgSurfaceVariant).padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                JText("Yesterday", t.labelM, c.onSurfaceSubtle, Modifier.weight(1f))
-                JArabic(examples.firstOrNull()?.text ?: "", t.arabicTitle, c.onSurface)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                JText("${text.length} / 200", t.bodyS, c.onSurfaceSubtle, Modifier.weight(1f))
+                Box(Modifier.size(28.dp).clip(CircleShape).background(c.bgSurfaceHigh).tappable { text = "" }, contentAlignment = Alignment.Center) { JIcon(JI.Close, size = 14.dp, tint = c.onSurfaceVariant, strokeWidth = 2.dp) }
             }
         }
+        if (loading) {
+            JSkeleton(Modifier.fillMaxWidth().height(120.dp), radius = 34.dp)
+        }
+        SectionTitle("Try an example")
+        if (examplesLoading) {
+            repeat(3) { JSkeleton(Modifier.fillMaxWidth().height(52.dp), radius = 26.dp) }
+        } else {
+            examples.forEach { ex ->
+                Row(Modifier.fillMaxWidth().clip(SquircleShape(26.dp)).background(c.bgSurfaceVariant).tappable { text = ex.text }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    JText(ex.ref, t.labelM, c.onSurfaceSubtle, Modifier.weight(1f))
+                    JArabic(ex.text, t.arabicQuranM, c.onSurface)
+                }
+            }
+        }
+        SectionTitle("Recent")
+        Row(Modifier.fillMaxWidth().clip(SquircleShape(26.dp)).background(c.bgSurfaceVariant).padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            JText("Yesterday", t.labelM, c.onSurfaceSubtle, Modifier.weight(1f))
+            JArabic(examples.firstOrNull()?.text ?: "", t.arabicTitle, c.onSurface)
+        }
     }
+}
+
+private data class NahwRoleExplanation(val en: String, val ar: String, val short: String)
+
+private val NAHW_ROLE_EXPLANATIONS: Map<String, NahwRoleExplanation> = mapOf(
+    "mubtada" to NahwRoleExplanation("Subject of a nominal sentence", "مبتدأ", "Subject"),
+    "khabar" to NahwRoleExplanation("Predicate of a nominal sentence", "خبر", "Predicate"),
+    "fa'il" to NahwRoleExplanation("Doer of the verb", "فاعل", "Subject"),
+    "maf'ul_bih" to NahwRoleExplanation("Object of the verb", "مفعول به", "Object"),
+    "na't" to NahwRoleExplanation("Adjective describing a noun", "نعت", "Adjective"),
+    "hal" to NahwRoleExplanation("State or circumstance", "حال", "State"),
+    "mudaf_ilayh" to NahwRoleExplanation("Second part of a possessive phrase", "مضاف إليه", "Possessive"),
+    "jar_majrur" to NahwRoleExplanation("Preposition and its object", "جار ومجرور", "Prepositional phrase"),
+    "harf" to NahwRoleExplanation("Particle", "حرف", "Particle"),
+    "ism_inna" to NahwRoleExplanation("Subject after inna and sisters", "اسم إنّ", "Inna subject"),
+    "khabar_inna" to NahwRoleExplanation("Predicate after inna and sisters", "خبر إنّ", "Inna predicate"),
+    "ism_kana" to NahwRoleExplanation("Subject after kana and sisters", "اسم كان", "Kana subject"),
+    "khabar_kana" to NahwRoleExplanation("Predicate after kana and sisters", "خبر كان", "Kana predicate"),
+    "taabi'" to NahwRoleExplanation("Follower in grammatical role", "تابع", "Follower"),
+    "maf'ul_mutlaq" to NahwRoleExplanation("Absolute object for emphasis", "مفعول مطلق", "Emphasis object"),
+    "maf'ul_fih" to NahwRoleExplanation("Time or place of action", "مفعول فيه", "Time/place"),
+    "maf'ul_liajlih" to NahwRoleExplanation("Reason for the action", "مفعول لأجله", "Reason"),
+)
+
+private fun nahwRoleExplanation(roleKey: String?): NahwRoleExplanation? {
+    val key = (roleKey ?: "").lowercase()
+    return NAHW_ROLE_EXPLANATIONS.entries.firstOrNull { key.contains(it.key) }?.value
+}
+
+private fun irabDisplay(irab: String?): String? {
+    val raw = irab?.trim()?.takeIf { it.isNotBlank() } ?: return null
+    val label = when {
+        raw.contains("مرفوع") -> "Nominative"
+        raw.contains("منصوب") -> "Accusative"
+        raw.contains("مجرور") -> "Genitive"
+        raw.contains("مجزوم") -> "Jussive"
+        else -> return raw
+    }
+    return "$label ($raw)"
 }
 
 private fun roleKeyToGrammarRole(roleKey: String?, c: JawharColors): GrammarRole {
@@ -438,11 +481,11 @@ private fun roleKeyToGrammarRole(roleKey: String?, c: JawharColors): GrammarRole
     return when {
         key.contains("mubtada") -> GrammarRole.Mubtada
         key.contains("khabar") -> GrammarRole.Khabar
-        key.contains("na't") || key.contains("nat") -> GrammarRole.Nat
+        key.contains("na't") || key.contains("nat") || key.contains("naat") -> GrammarRole.Nat
         key.contains("mudaf") -> GrammarRole.Mudaf
-        key.contains("fa'il") || key.contains("fail") -> GrammarRole.Faail
-        key.contains("maf") -> GrammarRole.Maful
-        key.contains("harf") -> GrammarRole.Harf
+        key.contains("fa'il") || key.contains("fail") || key.contains("فاعل") -> GrammarRole.Faail
+        key.contains("maf'ul") || key.contains("maful") || key.contains("مفعول") -> GrammarRole.Maful
+        key.contains("harf") || key.contains("jar") -> GrammarRole.Harf
         else -> GrammarRole.Harf
     }
 }
@@ -462,24 +505,43 @@ fun NahwResultScreen() {
         val s = selected
         if (s != null && s < tokens.size) {
             val tok = tokens[s]
+            val explanation = nahwRoleExplanation(tok.role_key)
+            val role = roleKeyToGrammarRole(tok.role_key, c)
             JBottomSheet(onDismiss = { selected = null }, visible = true) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    JTag(tok.role_key ?: "role", background = roleKeyToGrammarRole(tok.role_key, c).color(c).copy(alpha = 0.14f), color = roleKeyToGrammarRole(tok.role_key, c).color(c), height = 28.dp)
+                    JTag(explanation?.short ?: tok.role_en, background = role.color(c).copy(alpha = 0.14f), color = role.color(c), height = 28.dp)
                     JArabic(tok.text_uthmani, t.arabicWordL, c.onSurface)
+                    if (explanation != null) {
+                        JText(explanation.en, t.bodyM, c.onSurfaceVariant, textAlign = TextAlign.Center)
+                        JText(explanation.ar, t.bodyM, c.onSurfaceSubtle, textAlign = TextAlign.Center)
+                    }
                     JCard(Modifier.fillMaxWidth(), padding = 16.dp) {
-                        val rows = listOf(
-                            Pair("Position", tok.position.toString()),
-                            Pair("Role (AR)", tok.role_ar ?: "—"),
-                            Pair("Role (EN)", tok.role_en),
-                            Pair("Dep. type", tok.dep_type ?: "—"),
-                            Pair("I'rab", tok.irab ?: "—"),
-                            Pair("Head index", tok.head_index?.toString() ?: "—"),
-                            Pair("Sentence", tok.sentence_index?.toString() ?: "—"),
-                        )
-                        rows.forEach { pair ->
+                        val friendlyRows = buildList {
+                            add("Role" to (explanation?.short ?: tok.role_en))
+                            irabDisplay(tok.irab)?.let { add("I'rab" to it) }
+                            tok.pos_tag?.let { add("Part of speech" to (posLabel(it) ?: it)) }
+                            tok.lemma?.let { add("Lemma" to it) }
+                        }
+                        friendlyRows.forEach { (label, value) ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                JText(pair.first, t.labelM, c.onSurfaceSubtle)
-                                JText(pair.second, t.titleS, c.onSurface)
+                                JText(label, t.labelM, c.onSurfaceSubtle)
+                                JText(value, t.titleS, c.onSurface)
+                            }
+                        }
+                        JText("Advanced details", t.labelM, c.onSurfaceSubtle, Modifier.padding(top = 8.dp, bottom = 4.dp))
+                        val rawRows = buildList {
+                            add("Role (AR)" to (tok.role_ar ?: "—"))
+                            add("Role key" to tok.role_key)
+                            add("Dep. type" to (tok.dep_type ?: "—"))
+                            add("I'rab (raw)" to (tok.irab ?: "—"))
+                            add("Head index" to (tok.head_index?.toString() ?: "—"))
+                            add("Sentence" to (tok.sentence_index?.toString() ?: "—"))
+                            tok.features?.takeIf { it.isNotBlank() }?.let { add("Features" to it) }
+                        }
+                        rawRows.forEach { (label, value) ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                JText(label, t.labelM, c.onSurfaceSubtle)
+                                JText(value, t.bodyS, c.onSurfaceVariant)
                             }
                         }
                     }
@@ -491,7 +553,12 @@ fun NahwResultScreen() {
         if (hasError) {
             StateScreen(JI.WifiOff, c.errorContainer, c.error, parseResult?.let { "No annotations" } ?: "No data", "The sentence could not be parsed. Try an example verse.", "Try again", onPrimary = { nav.back() }, back = true)
         } else {
-            JTag("${parseResult?.source ?: "corpus"} · ${tokens.size} words", background = c.bgSurfaceVariant, color = c.onSurfaceVariant)
+            val isCorpus = parseResult.source == "corpus"
+            if (isCorpus) {
+                JTag("Verified corpus annotation · ${tokens.size} words", background = c.successContainer, color = c.onSurface)
+            } else {
+                JInfoCard("Machine-parsed — may contain errors", "This sentence was parsed automatically. Verify important grammar before relying on it.", tone = JTone.Neutral, icon = JI.Info)
+            }
             JCard(Modifier.fillMaxWidth(), radius = 34.dp, padding = 16.dp) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -505,12 +572,11 @@ fun NahwResultScreen() {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 tokens.forEach { tok ->
                     val role = roleKeyToGrammarRole(tok.role_key, c)
-                    JTag(tok.role_key?.capitalize() ?: "Role", background = role.color(c).copy(alpha = 0.14f), color = role.color(c), height = 28.dp)
+                    val label = nahwRoleExplanation(tok.role_key)?.short ?: tok.role_en
+                    JTag(label, background = role.color(c).copy(alpha = 0.14f), color = role.color(c), height = 28.dp)
                 }
             }
-            if (tokens.isNotEmpty()) {
-                JInfoCard("Word detail", "Tap any word above to see its full grammatical breakdown.", tone = JTone.Info, icon = JI.Info)
-            }
+            JText("Tap any word above to see its full grammatical breakdown.", t.bodyS, c.onSurfaceVariant)
         }
     }
 }
