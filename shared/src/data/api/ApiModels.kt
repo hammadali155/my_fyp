@@ -2,6 +2,7 @@ package com.meher.jawhar.data.api
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class SurahDto(
@@ -507,3 +508,177 @@ data class HealthResponseDto(
 
 @Serializable
 data class SimpleProbeResponseDto(val status: String)
+
+// ---------- Learning Path ----------
+
+@Serializable
+data class LessonCardDto(
+    val id: Int,
+    val title: String,
+    val module: String,
+    val level: String,
+    val sequence: Int,
+    val root: String? = null,
+    val status: String,
+    val score: Double? = null,
+    val est_minutes: Int,
+)
+
+@Serializable
+data class PathCountsDto(
+    val total: Int,
+    val completed: Int,
+    val available: Int,
+    val locked: Int,
+)
+
+@Serializable
+data class PathNextItemDto(
+    val lesson_id: Int,
+    val lesson_title: String,
+    val word_id: Int,
+    val text_uthmani: String,
+    val root: String? = null,
+    val kind: String,
+)
+
+@Serializable
+data class PathPlanResponseDto(
+    val level: String,
+    val lessons: List<LessonCardDto> = emptyList(),
+    val counts: PathCountsDto,
+    val next_lesson_id: Int? = null,
+    val next_items: List<PathNextItemDto> = emptyList(),
+)
+
+@Serializable
+data class PathProgressCountsDto(
+    val total: Int,
+    val completed: Int,
+    val available: Int,
+    val locked: Int,
+    val percent: Double,
+)
+
+@Serializable
+data class ModuleProgressDto(
+    val module: String,
+    val total: Int,
+    val completed: Int,
+)
+
+@Serializable
+data class RecentQuizDto(
+    val attempt_id: Int,
+    val lesson_id: Int? = null,
+    val score: Int,
+    val total: Int,
+    val passed: Boolean,
+    val completed_at: String? = null,
+)
+
+@Serializable
+data class PathProgressResponseDto(
+    val level: String,
+    val counts: PathProgressCountsDto,
+    val modules: List<ModuleProgressDto> = emptyList(),
+    val xp: Int,
+    val streak_days: Int,
+    val last_activity_date: String? = null,
+    val next_lesson: LessonCardDto? = null,
+    val recent_quizzes: List<RecentQuizDto> = emptyList(),
+    val words_learned: Int = 0,
+    val roots_learned: Int = 0,
+    val quiz_scores_over_time: List<RecentQuizDto> = emptyList(),
+    val srs: SrsStatsDto,
+)
+
+@Serializable
+data class LessonListResponseDto(
+    val lessons: List<LessonCardDto> = emptyList(),
+    val total: Int,
+)
+
+@Serializable
+data class LessonCompleteResponseDto(
+    val lesson_id: Int,
+    val status: String,
+    val score: Double? = null,
+    val unlocked: List<Int> = emptyList(),
+    val xp_awarded: Int,
+    val streak_days: Int,
+)
+
+@Serializable
+data class LessonDetailResponseDto(
+    val id: Int,
+    val title: String,
+    val module: String,
+    val level: String,
+    val sequence: Int,
+    val root: String? = null,
+    val est_minutes: Int,
+    val content: JsonObject = JsonObject(emptyMap()),
+    val status: String,
+)
+
+@Serializable
+data class QuizOptionDto(
+    val id: String,
+    val text: String,
+)
+
+@Serializable
+data class QuizQuestionDto(
+    val index: Int,
+    val type: String,
+    val prompt: String,
+    val options: List<QuizOptionDto> = emptyList(),
+    val word: String? = null,
+    val word_id: Int? = null,
+    val verse_id: Int? = null,
+    val verse_text_uthmani: String? = null,
+    val hidden_position: Int? = null,
+)
+
+@Serializable
+data class QuizStartResponseDto(
+    val attempt_id: Int,
+    val lesson_id: Int,
+    val total: Int,
+    val questions: List<QuizQuestionDto> = emptyList(),
+)
+
+@Serializable
+data class QuizAnswerRequestDto(
+    val index: Int,
+    val option_id: String,
+)
+
+@Serializable
+data class QuizSubmitRequestDto(
+    val answers: List<QuizAnswerRequestDto> = emptyList(),
+)
+
+@Serializable
+data class QuizResultItemDto(
+    val index: Int,
+    val question_type: String,
+    val chosen_option_id: String? = null,
+    val correct_option_id: String,
+    val correct: Boolean,
+    val explanation: String,
+)
+
+@Serializable
+data class QuizSubmitResponseDto(
+    val attempt_id: Int,
+    val lesson_id: Int? = null,
+    val score: Int,
+    val correct: Int,
+    val total: Int,
+    val passed: Boolean,
+    val xp_awarded: Int,
+    val results: List<QuizResultItemDto> = emptyList(),
+    val srs_card_ids: List<Int> = emptyList(),
+)

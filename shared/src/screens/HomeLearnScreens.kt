@@ -31,11 +31,35 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import com.meher.jawhar.data.LocalApi
 import com.meher.jawhar.data.AppState
+import com.meher.jawhar.data.api.LessonCardDto
+import com.meher.jawhar.data.api.LessonDetailResponseDto
+import com.meher.jawhar.data.api.PathPlanResponseDto
+import com.meher.jawhar.data.api.QuizAnswerRequestDto
+import com.meher.jawhar.data.api.QuizQuestionDto
+import com.meher.jawhar.data.api.QuizResultItemDto
+import com.meher.jawhar.data.api.QuizStartResponseDto
+import com.meher.jawhar.data.api.QuizSubmitResponseDto
 import com.meher.jawhar.data.api.me
 import com.meher.jawhar.data.api.NahwParseResponseDto
 import com.meher.jawhar.data.api.nahwVerse
+import com.meher.jawhar.data.api.pathComplete
+import com.meher.jawhar.data.api.pathLesson
+import com.meher.jawhar.data.api.pathPlan
+import com.meher.jawhar.data.api.pathStartQuiz
+import com.meher.jawhar.data.api.pathSubmitQuiz
 import com.meher.jawhar.data.api.srsDue
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
@@ -218,39 +242,109 @@ fun AuthWelcomeScreen(nav: JNav) {
 @Composable
 fun LearnPathScreen() {
     val nav = LocalNav.current
+    val api = LocalApi.current
     val c = Jawhar.colors
     val t = Jawhar.type
-    var filter by remember { mutableStateOf(2) }
-    val nodes = listOf(Triple("Past tense", JNodeState.Completed, 0), Triple("Present tense", JNodeState.Completed, -60), Triple("Command form", JNodeState.Current, 60), Triple("Form II", JNodeState.Locked, -55))
+
+    if (!AppState.isAuthenticated()) {
+        Page(back = false, tab = JTab.Learn) {
+            JCenterState(JI.Bookmark, c.primaryContainer, c.onPrimaryContainer, "Log in to see your path", "Your learning path, progress, and quizzes are saved to your account.")
+            JButton("Log in", { nav.go(Dest.LogIn) }, Modifier.fillMaxWidth())
+        }
+        return
+    }
+
+    var plan by remember { mutableStateOf<PathPlanResponseDto?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var retry by remember { mutableStateOf(0) }
+
+    LaunchedEffect(retry) {
+        loading = true
+        error = null
+        try {
+            plan = api.pathPlan()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "Could not load your learning path"
+        } finally {
+            loading = false
+        }
+    }
+
     Page(back = false, tab = JTab.Learn, right = JI.Sliders) {
         JText("Your path", t.headlineL, c.onSurface)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("All", "Vocabulary", "Sarf", "Nahw").forEachIndexed { i, l -> JChip(l, filter == i, { filter = i }) }
-        }
-        Row(Modifier.fillMaxWidth().clip(SquircleShape(24.dp)).background(c.accentContainer).padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                JText("UNIT 2 · VERB FORMS", t.labelS, c.onAccentContainer)
-                JText("Form I, past and present", t.titleS, c.onSurface)
+        when {
+            loading -> repeat(4) { JSkeleton(Modifier.fillMaxWidth().height(72.dp), radius = 24.dp) }
+            error != null -> {
+                JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load your path", error ?: "Check your connection and try again.")
+                JButton("Try again", { retry++ }, Modifier.fillMaxWidth(), JButtonStyle.Tonal)
             }
-            JText("3 of 4", t.labelL, c.onAccentContainer)
-        }
-        Column(
-            Modifier.fillMaxWidth().drawBehind {
-                val cx = size.width / 2f
-                val step = 108.dp.toPx()
-                for (i in 0 until nodes.size - 1) {
-                    val x1 = cx + nodes[i].third.dp.toPx()
-                    val x2 = cx + nodes[i + 1].third.dp.toPx()
-                    val y1 = i * step + 72.dp.toPx()
-                    val y2 = (i + 1) * step + 36.dp.toPx()
-                    drawLine(c.outline, Offset(x1, y1), Offset(x2, y2), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f, 18f)))
+            plan != null -> {
+                val p = plan!!
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    JStatTile(JI.Check, p.counts.completed.toString(), "Completed", c.successContainer, c.success, Modifier.weight(1f))
+                    JStatTile(JI.Play, p.counts.available.toString(), "Available", c.primaryContainer, c.onPrimaryContainer, Modifier.weight(1f))
+                    JStatTile(JI.Lock, p.counts.locked.toString(), "Locked", c.bgSurfaceVariant, c.onSurfaceVariant, Modifier.weight(1f))
                 }
-            },
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            nodes.forEach { (label, state, dx) ->
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                    JLessonNode(label, state, Modifier.offset(x = dx.dp), onClick = { if (state != JNodeState.Locked) nav.go(Dest.Lesson) })
+                p.next_lesson_id?.let { nextId ->
+                    val next = p.lessons.firstOrNull { it.id == nextId }
+                    if (next != null) {
+                        HeroCard(color = c.accentContainer, starColor = c.accent, stars = listOf(StarSpec(330.dp, 20.dp, 220.dp, 0.28f))) {
+                            JText("NEXT LESSON", t.labelS, c.onAccentContainer)
+                            JText(next.title, t.headlineM, c.onSurface)
+                            JText("${next.module} · ${next.est_minutes} min", t.bodyM, c.onSurfaceVariant, Modifier.padding(top = 4.dp))
+                            JButton("Continue", { nav.go(Dest.Lesson, next.id) }, Modifier.padding(top = 16.dp).width(140.dp), JButtonStyle.Accent, height = 44.dp)
+                        }
+                    }
+                }
+                SectionTitle("Lessons")
+                p.lessons.forEach { lesson ->
+                    val locked = lesson.status == "locked"
+                    val statusLabel = when (lesson.status) {
+                        "completed" -> "Completed"
+                        "in_progress" -> "In progress"
+                        "available" -> "Available"
+                        else -> "Locked"
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clip(SquircleShape(24.dp)).background(c.bgSurfaceVariant)
+                            .then(if (!locked) Modifier.tappable { nav.go(Dest.Lesson, lesson.id) } else Modifier)
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            Modifier.size(40.dp).clip(CircleShape).background(
+                                when (lesson.status) {
+                                    "completed" -> c.successContainer
+                                    "in_progress", "available" -> c.primaryContainer
+                                    else -> c.bgSurface
+                                }
+                            ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            JIcon(
+                                when (lesson.status) {
+                                    "completed" -> JI.Check
+                                    "locked" -> JI.Lock
+                                    else -> JI.Play
+                                },
+                                size = 20.dp,
+                                tint = when (lesson.status) {
+                                    "completed" -> c.success
+                                    "locked" -> c.onSurfaceSubtle
+                                    else -> c.onPrimaryContainer
+                                },
+                            )
+                        }
+                        Column(Modifier.weight(1f)) {
+                            JText(lesson.title, t.titleM, c.onSurface)
+                            JText("${lesson.module} · ${lesson.est_minutes} min", t.bodyS, c.onSurfaceVariant)
+                        }
+                        JTag(statusLabel, background = c.bgSurface, color = c.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -260,42 +354,199 @@ fun LearnPathScreen() {
 @Composable
 fun LessonScreen() {
     val nav = LocalNav.current
-    val lesson = Mock.lessonFormI
-    var step by remember { mutableStateOf(0) }
-    var picks by remember { mutableStateOf(List<Int?>(lesson.quiz.size) { null }) }
+    val api = LocalApi.current
+    val c = Jawhar.colors
+    val t = Jawhar.type
+    val lessonId = nav.currentArg as? Int
+    val scope = rememberCoroutineScope()
 
-    val contentEnd = lesson.steps.size
-    val doneStep = contentEnd + lesson.quiz.size + 1
-    val pick: (Int) -> Unit = { i -> picks = picks.toMutableList().also { it[step - contentEnd - 1] = i } }
-    val back: () -> Unit = { if (step == 0) nav.back() else step -= 1 }
+    var detail by remember { mutableStateOf<LessonDetailResponseDto?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var quiz by remember { mutableStateOf<QuizStartResponseDto?>(null) }
+    var quizIndex by remember { mutableStateOf(0) }
+    var answers by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    var submitting by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<QuizSubmitResponseDto?>(null) }
+    var completing by remember { mutableStateOf(false) }
+    var completed by remember { mutableStateOf(false) }
+    var completionXp by remember { mutableStateOf(0) }
 
-    when {
-        step == 0 -> LessonIntroStep(lesson, onStart = { step = 1 })
-        step == doneStep -> LessonCompleteStep(
-            lesson = lesson,
-            accuracy = Mock.lessonScore(lesson.quiz, picks),
-            onBack = { step = contentEnd },
-            onContinue = { nav.reset(Dest.Home) },
-            onReview = { nav.go(Dest.FlashFront) },
-        )
-        step > contentEnd -> {
-            val i = step - contentEnd - 1
-            LessonQuizStep(
-                q = lesson.quiz[i],
-                index = i,
-                total = lesson.quiz.size,
-                picked = picks[i],
-                onPick = pick,
-                onBack = back,
-                onNext = { step += 1 },
-            )
+    LaunchedEffect(lessonId) {
+        if (lessonId == null) {
+            loading = false
+            error = "No lesson selected."
+            return@LaunchedEffect
         }
-        else -> LessonContentStep(
-            step = lesson.steps[step - 1],
-            index = step - 1,
-            total = contentEnd,
-            onNext = { step += 1 },
-        )
+        loading = true
+        error = null
+        try {
+            detail = api.pathLesson(lessonId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "Could not load lesson"
+        } finally {
+            loading = false
+        }
+    }
+
+    if (loading) {
+        Page(title = "Lesson") { repeat(4) { JSkeleton(Modifier.fillMaxWidth().height(72.dp), radius = 24.dp) } }
+        return
+    }
+    if (error != null || detail == null) {
+        Page(title = "Lesson") {
+            JCenterState(JI.Alert, c.errorContainer, c.error, "Lesson unavailable", error ?: "This lesson could not be loaded.")
+            JButton("Back", { nav.back() }, Modifier.fillMaxWidth(), JButtonStyle.Tonal)
+        }
+        return
+    }
+
+    val lesson = detail!!
+    val content = lesson.content
+    val root = content["root"]?.jsonPrimitive?.contentOrNull ?: lesson.root ?: "—"
+    val occurrences = content["occurrences"]?.jsonPrimitive?.intOrNull
+    val forms = (content["forms"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+    val example = content["example"] as? JsonObject
+    val exampleText = example?.get("text_uthmani")?.jsonPrimitive?.contentOrNull
+    val exampleTranslation = example?.get("translation_en")?.jsonPrimitive?.contentOrNull
+    val exampleRef = run {
+        val s = example?.get("surah_number")?.jsonPrimitive?.intOrNull
+        val a = example?.get("ayah_number")?.jsonPrimitive?.intOrNull
+        if (s != null && a != null) "$s:$a" else null
+    }
+
+    if (completed) {
+        Page(back = false, cta = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                JButton("Continue", { nav.reset(Dest.Home) })
+                JButton("Back to path", { nav.go(Dest.Learn) }, style = JButtonStyle.Neutral)
+            }
+        }) {
+            JCenterState(JI.Trophy, c.successContainer, c.success, "Lesson complete", lesson.title)
+            JStatTile(JI.Bolt, "+$completionXp", "XP earned", c.accentContainer, c.onAccentContainer, Modifier.fillMaxWidth())
+            result?.let { r ->
+                JStatTile(JI.Target, "${r.correct}/${r.total}", "Quiz score", c.primaryContainer, c.onPrimaryContainer, Modifier.fillMaxWidth())
+            }
+        }
+        return
+    }
+
+    if (result != null) {
+        val r = result!!
+        Page(title = lesson.title, cta = {
+            JButton(if (completing) "Completing..." else "Complete lesson", {
+                scope.launch {
+                    completing = true
+                    try {
+                        val done = api.pathComplete(lesson.id)
+                        completionXp = done.xp_awarded
+                        completed = true
+                    } catch (_: Exception) {
+                        completionXp = 0
+                        completed = true
+                    } finally {
+                        completing = false
+                    }
+                }
+            }, enabled = !completing)
+        }) {
+            BigTitle(if (r.passed) "Quiz passed" else "Quiz finished", "${r.correct}/${r.total} correct")
+            JTag(if (r.passed) "Passed" else "Keep practicing", background = if (r.passed) c.successContainer else c.accentContainer, color = c.onSurface)
+            r.results.forEach { item ->
+                Column(Modifier.fillMaxWidth().clip(SquircleShape(24.dp)).background(if (item.correct) c.successContainer else c.errorContainer).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    JText(if (item.correct) "Correct" else "Incorrect", t.titleS, c.onSurface)
+                    JText(item.explanation, t.bodyM, c.onSurfaceVariant)
+                }
+            }
+        }
+        return
+    }
+
+    val activeQuiz = quiz
+    if (activeQuiz != null) {
+        val q = activeQuiz.questions[quizIndex]
+        val picked = answers[q.index]
+        Page(title = lesson.title, overlay = { TopProgress((quizIndex + 1).toFloat() / activeQuiz.total, "${quizIndex + 1} / ${activeQuiz.total}") }, cta = {
+            if (picked == null) {
+                JButton("Choose an answer", {}, enabled = false)
+            } else if (quizIndex < activeQuiz.questions.lastIndex) {
+                JButton("Next", { quizIndex++ })
+            } else {
+                JButton(if (submitting) "Submitting..." else "Submit quiz", {
+                    scope.launch {
+                        submitting = true
+                        try {
+                            result = api.pathSubmitQuiz(activeQuiz.attempt_id, activeQuiz.questions.mapNotNull { qq ->
+                                answers[qq.index]?.let { QuizAnswerRequestDto(qq.index, it) }
+                            })
+                        } catch (_: Exception) {
+                            error = "Could not submit quiz."
+                            quiz = null
+                        } finally {
+                            submitting = false
+                        }
+                    }
+                }, enabled = !submitting)
+            }
+        }) {
+            JText(q.prompt, t.headlineM, c.onSurface)
+            q.word?.let { JArabic(it, t.arabicWordL, c.onSurface) }
+            q.verse_text_uthmani?.let {
+                JCard(Modifier.fillMaxWidth(), padding = 16.dp) { JArabic(it, t.arabicQuranM, c.onSurface) }
+            }
+            q.options.forEachIndexed { i, opt ->
+                val state = when {
+                    picked == null -> JQuizState.Default
+                    picked == opt.id -> JQuizState.Selected
+                    else -> JQuizState.Default
+                }
+                JQuizOption(opt.text, listOf("A", "B", "C", "D", "E")[i % 5], state, { if (picked == null) answers = answers + (q.index to opt.id) }, arabic = true)
+            }
+        }
+        return
+    }
+
+    Page(title = lesson.title, cta = {
+        JButton("Start quiz", {
+            scope.launch {
+                try {
+                    quiz = api.pathStartQuiz(lesson.id)
+                    quizIndex = 0
+                    answers = emptyMap()
+                } catch (_: Exception) {
+                    error = "Could not start quiz."
+                }
+            }
+        })
+    }) {
+        HeroCard(color = c.primaryContainer, starColor = c.primary, stars = listOf(StarSpec(330.dp, 20.dp, 220.dp, 0.2f))) {
+            JText("ROOT", t.labelS, c.onPrimaryContainer)
+            JArabic(root, t.arabicWordXL, c.onSurface)
+            occurrences?.let { JText("$it occurrences in the Quran", t.bodyM, c.onSurfaceVariant) }
+        }
+        SectionTitle("Common forms")
+        forms.forEach { form ->
+            val text = form["text_uthmani"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+            val gloss = form["gloss"]?.jsonPrimitive?.contentOrNull ?: ""
+            val count = form["count"]?.jsonPrimitive?.intOrNull
+            Row(Modifier.fillMaxWidth().clip(SquircleShape(24.dp)).background(c.bgSurfaceVariant).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    JText(gloss, t.titleS, c.onSurface)
+                    count?.let { JText("$it occurrences", t.bodyS, c.onSurfaceVariant) }
+                }
+                JArabic(text, t.arabicTitle, c.onSurface)
+            }
+        }
+        if (exampleText != null) {
+            SectionTitle("Example from the Quran")
+            JCard(Modifier.fillMaxWidth(), padding = 20.dp) {
+                exampleRef?.let { JText(it, t.labelM, c.onSurfaceSubtle) }
+                JArabic(exampleText, t.arabicQuranM, c.onSurface)
+                exampleTranslation?.let { JText(it, t.bodyM, c.onSurfaceVariant) }
+            }
+        }
     }
 }
 
@@ -425,6 +676,7 @@ internal fun LessonCompleteStep(lesson: Lesson, accuracy: Float, onBack: () -> U
         }
     }
 }
+
 
 @Composable
 fun DailyChallengeScreen() {

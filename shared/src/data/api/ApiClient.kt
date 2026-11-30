@@ -13,6 +13,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 expect fun createHttpClient(): HttpClient
 
@@ -317,6 +318,35 @@ suspend fun ApiClient.tutorSessions(): TutorSessionListDto =
 
 suspend fun ApiClient.tutorDeleteSession(sessionId: Int) =
     authorizedDelete("$currentBaseUrl/api/v1/tutor/sessions/$sessionId")
+
+// ---------- Learning Path ----------
+
+suspend fun ApiClient.pathPlan(): PathPlanResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/path/plan").body()
+
+suspend fun ApiClient.pathLessons(module: String? = null, status: String? = null): LessonListResponseDto {
+    val params = buildList {
+        if (module != null) add("module=$module")
+        if (status != null) add("status=$status")
+    }.joinToString("&")
+    val q = if (params.isEmpty()) "" else "?$params"
+    return authorizedGet("$currentBaseUrl/api/v1/path/lessons$q").body()
+}
+
+suspend fun ApiClient.pathLesson(lessonId: Int): LessonDetailResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/path/lessons/$lessonId").body()
+
+suspend fun ApiClient.pathComplete(lessonId: Int): LessonCompleteResponseDto =
+    authorizedPost("$currentBaseUrl/api/v1/path/lessons/$lessonId/complete", JsonObject(emptyMap())).body()
+
+suspend fun ApiClient.pathStartQuiz(lessonId: Int): QuizStartResponseDto =
+    authorizedPost("$currentBaseUrl/api/v1/path/lessons/$lessonId/quiz", JsonObject(emptyMap())).body()
+
+suspend fun ApiClient.pathSubmitQuiz(attemptId: Int, answers: List<QuizAnswerRequestDto>): QuizSubmitResponseDto =
+    authorizedPost("$currentBaseUrl/api/v1/path/quiz/$attemptId/submit", QuizSubmitRequestDto(answers)).body()
+
+suspend fun ApiClient.pathProgress(): PathProgressResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/path/progress").body()
 
 // ---------- Health ----------
 
