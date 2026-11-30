@@ -10,6 +10,7 @@ import pytest
 from alembic.config import Config
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alembic import command
@@ -188,3 +189,115 @@ async def test_create_admin_script_bootstrap_and_explicit_promotion(
     )
     assert promoted.id == admin.id
     assert promoted.role == "admin"
+
+
+ADMIN_GET_ROUTES = (
+    "/api/v1/admin/users",
+    "/api/v1/admin/content/lessons",
+    "/api/v1/admin/audit",
+)
+
+
+@pytest.fixture
+async def admin_headers(client: AsyncClient, db_session: AsyncSession) -> dict[str, str]:
+    await make_user(db_session, "siteadmin@example.com", "admin")
+    await db_session.commit()
+    response = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "siteadmin@example.com", "password": "SecurePassword123!"},
+    )
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['tokens']['access_token']}"}
+
+
+def collect_keys(value: object) -> set[str]:
+    if isinstance(value, dict):
+        keys = set(value)
+        for nested in value.values():
+            keys.update(collect_keys(nested))
+        return keys
+    if isinstance(value, list):
+        keys: set[str] = set()
+        for nested in value:
+            keys.update(collect_keys(nested))
+        return keys
+    return set()
+
+
+@pytest.mark.asyncio
+async def test_learner_cannot_read_admin_overview(
+    client: AsyncClient, auth_headers: dict[str, str]
+):
+    for route in ADMIN_GET_ROUTES:
+        response = await client.get(route, headers=auth_headers)
+        assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_admin_overview_is_read_only_and_has_no_secrets(
+    client: AsyncClient, admin_headers: dict[str, str], db_session: AsyncSession
+):
+    from app.models.path import Lesson
+
+    db_session.add(
+        Lesson(
+            title="Form I: fa'ala",
+            module="sarf",
+            level="beginner",
+            sequence=1,
+            content_json={"steps": []},
+            root="كتب",
+        )
+    )
+    await db_session.commit()
+
+    for route in ADMIN_GET_ROUTES:
+        response = await client.get(route, headers=admin_headers)
+        assert response.status_code == 200, route
+        keys = collect_keys(response.json())
+        assert not keys & {
+            "password_hash",
+            "token",
+            "tokens",
+            "access_token",
+            "refresh_token",
+            "token_hash",
+        }
+
+    users = (await client.get(ADMIN_GET_ROUTES[0], headers=admin_headers)).json()
+    assert users["total"] >= 1
+    assert any(user["email"] == "siteadmin@example.com" for user in users["items"])
+
+    lessons = (await client.get(ADMIN_GET_ROUTES[1], headers=admin_headers)).json()
+    assert lessons["total"] == 1
+    assert lessons["items"][0]["title"] == "Form I: fa'ala"
+    assert lessons["items"][0]["visible"] is True
+
+
+@pytest.mark.asyncio
+async def test_every_admin_audit_entry_records_the_mutation(
+    client: AsyncClient, admin_headers: dict[str, str], db_session: AsyncSession
+):
+    from app.services.admin_service import AdminService
+
+    admin = (
+        await db_session.execute(select(User).where(User.email == "siteadmin@example.com"))
+    ).scalar_one()
+    service = AdminService(db_session)
+    await service.record_audit(
+        admin.id,
+        "lesson_visibility",
+        "lesson",
+        42,
+        {"from": True, "to": False},
+    )
+    response = await client.get("/api/v1/admin/audit", headers=admin_headers)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 1
+    entry = body["items"][0]
+    assert entry["admin_id"] == admin.id
+    assert entry["action"] == "lesson_visibility"
+    assert entry["target_type"] == "lesson"
+    assert entry["target_id"] == 42
+    assert entry["details_json"] == {"from": True, "to": False}
