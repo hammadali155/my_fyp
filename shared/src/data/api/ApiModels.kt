@@ -697,3 +697,22 @@ data class QuizSubmitResponseDto(
     val results: List<QuizResultItemDto> = emptyList(),
     val srs_card_ids: List<Int> = emptyList(),
 )
+
+@Serializable
+data class ProgressDayDto(
+    val date: String,
+    val label: String,
+    val xp: Int,
+)
+
+@Serializable
+data class ProgressSummaryDto(
+    val level: String,
+    val xp_total: Int,
+    val xp_weekly: Int,
+    val streak_days: Int,
+    val active_days: Int,
+    val badges_earned: Int,
+    val badges_total: Int,
+    val weekly_xp: List<ProgressDayDto> = emptyList(),
+)

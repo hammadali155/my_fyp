@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,10 +10,20 @@ from app.models.badge import Badge, UserBadge
 from app.models.deck import Deck
 from app.models.srs import SRSCard, SRSReviewLog
 from app.models.user import User
+from app.models.xp_event import XPEvent
+from app.schemas.progress import ProgressDay, ProgressSummaryResponse
 
 logger = get_logger("services.progress")
 
 XP_BY_RATING = {1: 2, 2: 5, 3: 10, 4: 15}
+WEEKDAY_LABELS = ("M", "T", "W", "T", "F", "S", "S")
+
+
+def utc_week_start(now: datetime | None = None) -> datetime:
+    moment = now or datetime.now(UTC)
+    return (moment - timedelta(days=moment.weekday())).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
 
 BADGE_CATALOG: list[dict[str, object]] = [
     {"slug": "first_review", "label": "First Review", "icon": "star", "criteria": {"type": "reviews", "value": 1}},
@@ -59,12 +69,66 @@ class ProgressService:
         user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one()
         self._apply_activity_to_user(user, on)
 
+    def add_xp_event(
+        self, user_id: int, amount: int, reason: str, related_id: int | None = None
+    ) -> None:
+        if amount:
+            self.db.add(
+                XPEvent(
+                    user_id=user_id,
+                    amount=amount,
+                    reason=reason,
+                    related_id=related_id,
+                )
+            )
+
     async def apply_review_progress(self, user_id: int, rating: int, reviewed_on: date) -> None:
         user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one()
-        user.xp += xp_for_rating(rating)
+        gained = xp_for_rating(rating)
+        user.xp += gained
         self._apply_activity_to_user(user, reviewed_on)
         user.last_review_date = reviewed_on
+        self.add_xp_event(user_id, gained, "review")
         await self.check_and_award_badges(user_id)
+
+    async def get_summary(self, user_id: int) -> ProgressSummaryResponse:
+        user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one()
+        badges = await self.get_badges(user_id)
+        start = utc_week_start()
+        rows = (
+            await self.db.execute(
+                select(XPEvent.created_at, XPEvent.amount).where(
+                    XPEvent.user_id == user_id,
+                    XPEvent.created_at >= start,
+                )
+            )
+        ).all()
+        daily = [0] * 7
+        for created_at, amount in rows:
+            moment = created_at
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=UTC)
+            offset = (moment.astimezone(UTC).date() - start.date()).days
+            if 0 <= offset < 7:
+                daily[offset] += amount
+        weekly_xp = [
+            ProgressDay(
+                date=start.date() + timedelta(days=index),
+                label=WEEKDAY_LABELS[index],
+                xp=daily[index],
+            )
+            for index in range(7)
+        ]
+        return ProgressSummaryResponse(
+            level=user.level,
+            xp_total=user.xp,
+            xp_weekly=sum(daily),
+            streak_days=user.streak_days,
+            active_days=sum(1 for value in daily if value > 0),
+            badges_earned=sum(1 for badge in badges if badge["earned"]),
+            badges_total=len(badges),
+            weekly_xp=weekly_xp,
+        )
 
     async def get_badges(self, user_id: int) -> list[dict[str, object]]:
         await self._ensure_catalog()

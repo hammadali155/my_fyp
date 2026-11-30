@@ -59,7 +59,12 @@ from app.schemas.path import (
     QuizType,
     RecentQuiz,
 )
-from app.schemas.progress import BadgeItem, BadgeListResponse
+from app.schemas.progress import (
+    BadgeItem,
+    BadgeListResponse,
+    ProgressDay,
+    ProgressSummaryResponse,
+)
 from app.schemas.quran import (
     QuranSearchResponse,
     RootRankItem,
@@ -128,6 +133,8 @@ __all__ = [
     "DeckWordAddResponse",
     "BadgeItem",
     "BadgeListResponse",
+    "ProgressDay",
+    "ProgressSummaryResponse",
     "LessonCard",
     "LessonCompleteResponse",
     "LessonDetailResponse",

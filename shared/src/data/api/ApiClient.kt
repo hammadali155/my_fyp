@@ -382,3 +382,6 @@ data class SrsCardCreateDto(
     val surah_number: Int? = null,
     val ayah_number: Int? = null,
 )
+
+suspend fun ApiClient.progressSummary(): ProgressSummaryDto =
+    authorizedGet("$currentBaseUrl/api/v1/progress/summary").body()

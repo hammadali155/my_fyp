@@ -4,11 +4,24 @@ from fastapi import APIRouter
 
 from app.core.deps import CurrentUser, DbSession
 from app.core.logging import get_logger
-from app.schemas.progress import BadgeItem, BadgeListResponse
+from app.schemas.progress import (
+    BadgeItem,
+    BadgeListResponse,
+    ProgressSummaryResponse,
+)
 from app.services.progress_service import ProgressService
 
 router = APIRouter(prefix="/progress", tags=["Progress"])
 logger = get_logger("api.progress")
+
+
+@router.get(
+    "/summary",
+    response_model=ProgressSummaryResponse,
+    summary="Show the current user's real XP, streak and badge summary",
+)
+async def progress_summary(db: DbSession, current_user: CurrentUser) -> ProgressSummaryResponse:
+    return await ProgressService(db).get_summary(user_id=current_user.id)
 
 
 @router.get(

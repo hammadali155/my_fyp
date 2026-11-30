@@ -31,6 +31,8 @@ import com.meher.jawhar.data.api.BadgeDto
 import com.meher.jawhar.data.api.UserDto
 import com.meher.jawhar.data.api.UserUpdateRequestDto
 import com.meher.jawhar.data.api.me
+import com.meher.jawhar.data.api.ProgressSummaryDto
+import com.meher.jawhar.data.api.progressSummary
 import com.meher.jawhar.data.api.badges
 import com.meher.jawhar.data.api.updateProfile
 import com.meher.jawhar.design.*
@@ -39,7 +41,7 @@ import com.meher.jawhar.nav.LocalNav
 import kotlinx.coroutines.launch
 
 @Composable
-fun ProgressScreen() {
+fun ProgressScreenPreview() {
     val c = Jawhar.colors
     val t = Jawhar.type
     Page {
@@ -438,5 +440,84 @@ fun HelpAboutScreen() {
         }
         JInfoCard("Built on open resources", "CAMeL Tools for morphology, Farasa for syntax, and the Quranic Arabic Corpus for word data.", tone = JTone.Info, icon = JI.Info)
         JListItem("Terms and Privacy", icon = JI.Shield)
+    }
+}
+
+@Composable
+fun ProgressScreen() {
+    val nav = LocalNav.current
+    val api = LocalApi.current
+    val c = Jawhar.colors
+    val t = Jawhar.type
+    if (AppState.galleryEnabled) {
+        ProgressScreenPreview()
+        return
+    }
+    if (!AppState.isLoggedIn()) {
+        AuthWelcomeScreen(nav)
+        return
+    }
+
+    var summary by remember { mutableStateOf<ProgressSummaryDto?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var apiFailed by remember { mutableStateOf(false) }
+    var authFailure by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableStateOf(0) }
+
+    LaunchedEffect(retryTick) {
+        loading = true
+        try {
+            summary = api.progressSummary()
+            apiFailed = false
+            authFailure = false
+        } catch (e: Exception) {
+            apiFailed = true
+            authFailure = e.isAuthError()
+        } finally {
+            loading = false
+        }
+    }
+
+    Page {
+        JText("Progress", t.headlineL, c.onSurface)
+        if (apiFailed) {
+            Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load your progress", if (authFailure) "Please log in to see your progress." else "Jawhar couldn't reach the server. Check your connection and try again.")
+                if (authFailure) {
+                    JButton("Log in", { nav.go(Dest.LogIn) }, Modifier.size(150.dp, 44.dp), height = 44.dp)
+                }
+                JButton("Try again", { apiFailed = false; retryTick++ }, Modifier.size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
+            }
+        } else if (loading || summary == null) {
+            repeat(3) { JSkeleton(Modifier.fillMaxWidth().height(112.dp), radius = 26.dp) }
+        } else {
+            val data = summary!!
+            HeroCard(color = c.primaryContainer, starColor = c.primary, stars = listOf(StarSpec(340.dp, 10.dp, 180.dp, 0.22f)), radius = 34.dp, padding = 20.dp) {
+                JText("YOUR LEVEL", t.labelS, c.onPrimaryContainer.copy(alpha = 0.8f))
+                JText(data.level.replaceFirstChar { it.uppercase() }, t.headlineM, c.onSurface)
+                JText("${data.xp_total} XP earned all time", t.bodyM, c.onPrimaryContainer)
+            }
+            JCard(Modifier.fillMaxWidth(), radius = 34.dp, padding = 20.dp) {
+                JText("This week", t.titleM, c.onSurface)
+                JText("${data.xp_weekly} XP · ${data.active_days} active days", t.labelL, c.onSurfaceVariant)
+                val peak = (data.weekly_xp.maxOfOrNull { it.xp } ?: 0).coerceAtLeast(1)
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp).height(150.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                    data.weekly_xp.forEach { day ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.size(28.dp, (if (day.xp == 0) 4 else (16 + day.xp * 44 / peak)).coerceAtMost(120).dp).clip(CapsuleShape).background(if (day.xp > 0) c.primary else c.bgSurfaceHigh))
+                            JText(day.label, t.labelM, if (day.xp > 0) c.onSurface else c.onSurfaceSubtle)
+                        }
+                    }
+                }
+            }
+            JCard(Modifier.fillMaxWidth(), radius = 34.dp, padding = 20.dp) {
+                JText("Achievements", t.titleM, c.onSurface)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    JStatTile(JI.Flame, "${data.streak_days}", "Day streak", c.accentContainer, c.onAccentContainer, Modifier.weight(1f))
+                    JStatTile(JI.Star, "${data.badges_earned}/${data.badges_total}", "Badges", c.primaryContainer, c.onPrimaryContainer, Modifier.weight(1f))
+                }
+            }
+        }
     }
 }
