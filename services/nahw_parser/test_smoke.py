@@ -86,6 +86,29 @@ def test_health_reports_ok():
     assert response.json()["status"] == "ok"
 
 
+def test_catib_rows_are_normalized_for_learners():
+    from app import _row_to_token
+
+    root_row = (
+        "1",
+        "يدرسون",
+        "درس",
+        "V",
+        "_",
+        "ud=VERB|asp=i|vox=a|per=3|gen=m|num=p",
+        "0",
+        "---",
+    )
+    token = _row_to_token(root_row, 0)
+    assert token["dep_label"] == "ROOT"
+    assert token["pos"] == "VERB"
+    assert token["head"] == 0
+    assert token["sentence_index"] == 0
+
+    subject_row = ("1", "الطلاب", "طالب", "N", "_", "ud=NOUN|gen=m|num=p", "2", "SBJ")
+    assert _row_to_token(subject_row, 0)["dep_label"] == "SBJ"
+
+
 def test_real_parser_smoke():
     vendor = Path(__file__).parent / "vendor" / "camel_parser"
     if not vendor.exists():

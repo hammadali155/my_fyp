@@ -21,6 +21,33 @@ class ParseRequest(BaseModel):
     text: str
 
 
+def _feature_value(features: str, key: str) -> str | None:
+    for part in features.split("|"):
+        name, _, value = part.partition("=")
+        if name == key and value and value not in {"na", "_"}:
+            return value
+    return None
+
+
+def _row_to_token(row, sentence_index: int) -> dict:
+    if len(row) < 8:
+        raise ParserError("CamelParser returned a malformed token row")
+    features = str(row[5])
+    pos = _feature_value(features, "ud") or str(row[4])
+    dep_label = str(row[7])
+    if dep_label in {"---", "--", "_"}:
+        dep_label = "ROOT"
+    return {
+        "surface_form": str(row[1]),
+        "lemma": str(row[2]),
+        "pos": pos,
+        "dep_label": dep_label,
+        "head": int(row[6]),
+        "features": features,
+        "sentence_index": sentence_index,
+    }
+
+
 class NahwParserAdapter:
     parser_name = "camelparser2.0"
 
@@ -87,19 +114,7 @@ class NahwParserAdapter:
         tokens: list[dict] = []
         for sentence_index, sentence in enumerate(trees):
             for row in sentence:
-                if len(row) < 8:
-                    raise ParserError("CamelParser returned a malformed token row")
-                tokens.append(
-                    {
-                        "surface_form": str(row[1]),
-                        "lemma": str(row[2]),
-                        "pos": str(row[4]),
-                        "dep_label": str(row[7]),
-                        "head": int(row[6]),
-                        "features": str(row[5]),
-                        "sentence_index": sentence_index,
-                    }
-                )
+                tokens.append(_row_to_token(row, sentence_index))
         if not tokens:
             raise ParserError("CamelParser returned no tokens")
         return tokens
