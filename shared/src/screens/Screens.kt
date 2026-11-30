@@ -57,6 +57,7 @@ object Screens {
         ScreenSpec("flashBack", "4 · Tutor and flashcards", "36 Flashcard back", real = false) { FlashcardScreen(showBack = true) },
         ScreenSpec(Dest.ReviewDone, "4 · Tutor and flashcards", "37 Review complete") { ReviewCompleteScreen() },
         ScreenSpec(Dest.Vocab, "4 · Tutor and flashcards", "38 Vocabulary library") { VocabularyScreen() },
+        ScreenSpec(Dest.DeckDetail, "4 · Tutor and flashcards", "38a Deck detail") { DeckDetailScreen() },
         ScreenSpec(Dest.Progress, "5 · Progress and profile", "39 Progress") { ProgressScreen() },
         ScreenSpec(Dest.Leaderboard, "5 · Progress and profile", "40 Leaderboard") { LeaderboardScreen() },
         ScreenSpec(Dest.Badges, "5 · Progress and profile", "41 Badges") { BadgesScreen() },

@@ -10,7 +10,8 @@ from app.core.logging import get_logger
 from app.models.deck import Deck
 from app.models.quran import Surah, Verse, Word
 from app.models.srs import SRSCard
-from app.schemas.deck import DeckCreate, DeckResponse, DeckStateCounts
+from app.schemas.deck import DeckCreate, DeckDetailResponse, DeckResponse, DeckStateCounts
+from app.services.srs_service import SRSService, _card_response
 
 logger = get_logger("services.deck")
 
@@ -54,6 +55,27 @@ class DeckService:
         if deck is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Deck not found")
         return deck
+
+    async def get_deck_detail(self, user_id: int, deck_id: int) -> DeckDetailResponse:
+        deck = await self.get_deck(user_id, deck_id)
+        counts = await self._state_counts(user_id, deck.id)
+        cards = list(
+            (
+                await self.db.execute(
+                    select(SRSCard)
+                    .where(SRSCard.user_id == user_id, SRSCard.deck_id == deck.id)
+                    .order_by(SRSCard.created_at.desc(), SRSCard.id.desc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        contexts = await SRSService(self.db)._load_contexts(cards)
+        base = self._to_response(deck, counts)
+        return DeckDetailResponse(
+            **base.model_dump(),
+            cards=[_card_response(card, contexts.get(card.id)) for card in cards],
+        )
 
     async def add_words(self, user_id: int, deck_id: int, word_ids: list[int]) -> tuple[int, int, list[int]]:
         deck = await self.get_deck(user_id, deck_id)

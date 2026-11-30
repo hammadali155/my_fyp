@@ -27,6 +27,9 @@ import com.meher.jawhar.data.LocalApi
 import com.meher.jawhar.data.posLabel
 import com.meher.jawhar.data.api.SrsCardDto
 import com.meher.jawhar.data.api.DeckDto
+import com.meher.jawhar.data.api.DeckDetailResponseDto
+import com.meher.jawhar.data.api.deckDetail
+import com.meher.jawhar.data.api.deleteDeck
 import com.meher.jawhar.data.api.srsDue
 import com.meher.jawhar.data.api.srsReview
 import com.meher.jawhar.data.api.getDecks
@@ -44,10 +47,11 @@ fun FlashcardScreen(showBack: Boolean = false) {
     val c = Jawhar.colors
     val t = Jawhar.type
     val scope = rememberCoroutineScope()
+    val deckId = nav.currentArg as? Int
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(deckId) {
         st.loading = true
-        try { st.enter(api.srsDue(), showBack) } catch (e: Exception) { } finally { st.loading = false }
+        try { st.enter(api.srsDue(deckId), showBack) } catch (_: Exception) { } finally { st.loading = false }
     }
 
     val total = st.queue.size
@@ -189,13 +193,108 @@ fun VocabularyScreen() {
             repeat(3) { JSkeleton(Modifier.fillMaxWidth().height(72.dp), radius = 28.dp) }
         } else {
             decks.forEach { d ->
-                Row(Modifier.fillMaxWidth().clip(SquircleShape(28.dp)).background(c.bgSurfaceVariant).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().clip(SquircleShape(28.dp)).background(c.bgSurfaceVariant).tappable { nav.go(Dest.DeckDetail, d.id) }.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
                     Box(Modifier.size(44.dp).clip(SquircleShape(14.dp)).background(c.primaryContainer), contentAlignment = Alignment.Center) { JIcon(JI.Cards, size = 22.dp, tint = c.onPrimaryContainer) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         JText(d.name, t.titleM, c.onSurface)
                         JText("${d.card_count} cards", t.bodyS, c.onSurfaceVariant)
                     }
                     JTag("${d.due_count} due", background = if (d.due_count == 0) c.successContainer else c.accentContainer, color = if (d.due_count == 0) c.success else c.onAccentContainer, height = 28.dp)
+                }
+            }
+        }
+    }
+}
+ 
+@Composable
+fun DeckDetailScreen() {
+    val nav = LocalNav.current
+    val api = LocalApi.current
+    val c = Jawhar.colors
+    val t = Jawhar.type
+    val deckId = nav.currentArg as? Int
+    val scope = rememberCoroutineScope()
+    var detail by remember { mutableStateOf<DeckDetailResponseDto?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+
+    LaunchedEffect(deckId) {
+        if (deckId == null) {
+            error = "No deck selected."
+            loading = false
+            return@LaunchedEffect
+        }
+        loading = true
+        error = null
+        try {
+            detail = api.deckDetail(deckId)
+        } catch (_: Exception) {
+            error = "Could not load this deck."
+        } finally {
+            loading = false
+        }
+    }
+
+    Page(
+        title = detail?.name ?: "Deck",
+        cta = {
+            if (detail != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    JButton("Review this deck", { nav.go(Dest.FlashFront, detail!!.id) }, enabled = detail!!.total_cards > 0)
+                    JButton(
+                        if (deleting) "Deleting..." else "Delete deck",
+                        {
+                            scope.launch {
+                                deleting = true
+                                try {
+                                    api.deleteDeck(detail!!.id)
+                                    nav.back()
+                                } catch (_: Exception) {
+                                    deleting = false
+                                }
+                            }
+                        },
+                        style = JButtonStyle.Neutral,
+                        enabled = !deleting,
+                    )
+                }
+            }
+        },
+    ) {
+        when {
+            loading -> repeat(4) { JSkeleton(Modifier.fillMaxWidth().height(72.dp), radius = 24.dp) }
+            error != null || detail == null -> {
+                JCenterState(JI.Alert, c.errorContainer, c.error, "Deck unavailable", error ?: "Could not load deck.")
+                JButton("Back", { nav.back() }, Modifier.fillMaxWidth(), JButtonStyle.Tonal)
+            }
+            else -> {
+                val d = detail!!
+                HeroCard(color = c.primaryContainer, starColor = c.primary, stars = listOf(StarSpec(330.dp, 20.dp, 220.dp, 0.2f))) {
+                    JText("${d.total_cards} cards", t.headlineM, c.onSurface)
+                    JText("${d.counts.new} new · ${d.counts.learning} learning · ${d.counts.review} review · ${d.counts.graduated} graduated", t.bodyM, c.onSurfaceVariant)
+                }
+                SectionTitle("Cards")
+                if (d.cards.isEmpty()) {
+                    JText("No cards in this deck yet.", t.bodyM, c.onSurfaceVariant)
+                } else {
+                    d.cards.forEach { card ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(SquircleShape(24.dp)).background(c.bgSurfaceVariant).padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                JText(card.back.ifBlank { card.front }, t.titleS, c.onSurface)
+                                JText(card.front, t.bodyS, c.onSurfaceVariant)
+                            }
+                            JTag(card.state, background = c.bgSurface, color = c.onSurfaceVariant)
+                        }
+                    }
                 }
             }
         }

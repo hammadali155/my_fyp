@@ -87,6 +87,7 @@ object Dest {
     const val FlashFront = "flashFront"
     const val ReviewDone = "reviewDone"
     const val Vocab = "vocab"
+    const val DeckDetail = "deckDetail"
     const val Progress = "progress"
     const val Leaderboard = "leaderboard"
     const val Badges = "badges"

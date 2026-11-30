@@ -230,15 +230,18 @@ suspend fun ApiClient.srsCreateCard(
     back: String,
     hint: String? = null,
     wordId: Int? = null,
+    deckId: Int? = null,
     surahNumber: Int? = null,
     ayahNumber: Int? = null,
 ): SrsCardDto =
-    authorizedPost("$currentBaseUrl/api/v1/srs/cards", SrsCardCreateDto(itemType, front, back, hint, wordId, surahNumber, ayahNumber)).body()
+    authorizedPost("$currentBaseUrl/api/v1/srs/cards", SrsCardCreateDto(itemType, front, back, hint, wordId, deckId, surahNumber, ayahNumber)).body()
 
-suspend fun ApiClient.srsDue(): List<SrsCardDto> =
-    authorizedGet("$currentBaseUrl/api/v1/srs/due").body<SrsDueDto>().cards.map { card ->
+suspend fun ApiClient.srsDue(deckId: Int? = null): List<SrsCardDto> {
+    val q = if (deckId != null) "?deck_id=$deckId" else ""
+    return authorizedGet("$currentBaseUrl/api/v1/srs/due$q").body<SrsDueDto>().cards.map { card ->
         card.copy(new_card = card.state == "new")
     }
+}
 
 suspend fun ApiClient.srsReview(cardId: Int, rating: Int): SrsReviewResponseDto =
     authorizedPost("$currentBaseUrl/api/v1/srs/review", SrsReviewRequestDto(cardId, rating, null)).body()
@@ -253,6 +256,9 @@ suspend fun ApiClient.srsDeleteCard(cardId: Int) =
 
 suspend fun ApiClient.getDecks(): List<DeckDto> =
     authorizedGet("$currentBaseUrl/api/v1/decks").body<DeckListDto>().items
+
+suspend fun ApiClient.deckDetail(deckId: Int): DeckDetailResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/decks/$deckId").body()
 
 suspend fun ApiClient.createDeck(name: String): DeckDto =
     authorizedPost("$currentBaseUrl/api/v1/decks", DeckCreateDto(name)).body()
@@ -368,6 +374,7 @@ data class SrsCardCreateDto(
     val back: String,
     val hint: String? = null,
     val word_id: Int? = null,
+    val deck_id: Int? = null,
     val surah_number: Int? = null,
     val ayah_number: Int? = null,
 )

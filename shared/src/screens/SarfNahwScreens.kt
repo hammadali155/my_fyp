@@ -45,6 +45,8 @@ import com.meher.jawhar.data.SubmitTracker
 import com.meher.jawhar.data.api.MorphologyAnalyzeResponseDto
 import com.meher.jawhar.data.api.WordFamilyResponseDto
 import com.meher.jawhar.data.api.ConjugateResponseDto
+import com.meher.jawhar.data.api.getDecks
+import com.meher.jawhar.data.api.srsCreateCard
 import com.meher.jawhar.data.api.NahwParseResponseDto
 import com.meher.jawhar.data.api.VerseDto
 import com.meher.jawhar.data.api.nahwParse
@@ -71,9 +73,13 @@ fun SarfEngineScreen(timeout: Boolean = false) {
     val api = LocalApi.current
     val c = Jawhar.colors
     val t = Jawhar.type
+    val scope = rememberCoroutineScope()
     var word by remember { mutableStateOf("يَكْتُبُونَ") }
     var failed by remember { mutableStateOf(timeout) }
     var result by remember { mutableStateOf<MorphologyAnalyzeResponseDto?>(null) }
+    var decks by remember { mutableStateOf<List<com.meher.jawhar.data.api.DeckDto>>(emptyList()) }
+    var showDecks by remember { mutableStateOf(false) }
+    var deckMsg by remember { mutableStateOf<String?>(null) }
     val submitTracker = remember { SubmitTracker() }
 
     LaunchedEffect(submitTracker.requestId) {
@@ -174,6 +180,31 @@ fun SarfEngineScreen(timeout: Boolean = false) {
                             }
                         }
                     }
+                }
+                JButton(if (showDecks) "Hide decks" else "Add to deck", {
+                    showDecks = !showDecks
+                    if (showDecks && decks.isEmpty()) scope.launch { try { decks = api.getDecks() } catch (_: Exception) { } }
+                }, style = JButtonStyle.Tonal)
+                if (showDecks) {
+                    decks.forEach { deck ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(SquircleShape(18.dp)).background(c.bgSurfaceVariant).tappable {
+                                scope.launch {
+                                    deckMsg = try {
+                                        api.srsCreateCard("vocabulary", r.word, r.lemma ?: r.word, r.root, deckId = deck.id)
+                                        "Added to ${deck.name}"
+                                    } catch (_: Exception) {
+                                        "Could not add to ${deck.name}"
+                                    }
+                                }
+                            }.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            JText(deck.name, t.titleS, c.onSurface, Modifier.weight(1f))
+                            JText("${deck.card_count} cards", t.bodyS, c.onSurfaceVariant)
+                        }
+                    }
+                    deckMsg?.let { JText(it, t.bodyS, c.onSurfaceVariant) }
                 }
             }
         }

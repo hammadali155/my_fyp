@@ -8,6 +8,7 @@ from app.schemas.deck import (
     AddWordRequest,
     BulkAddWordsRequest,
     DeckCreate,
+    DeckDetailResponse,
     DeckListResponse,
     DeckResponse,
     DeckWordAddResponse,
@@ -38,6 +39,16 @@ async def list_decks(db: DbSession, current_user: CurrentUser) -> DeckListRespon
 async def create_deck(req: DeckCreate, db: DbSession, current_user: CurrentUser) -> DeckResponse:
     service = DeckService(db)
     return await service.create_deck(user_id=current_user.id, req=req)
+
+
+@router.get(
+    "/{deck_id}",
+    response_model=DeckDetailResponse,
+    summary="Get a deck and its cards (owner-scoped)",
+)
+async def get_deck(deck_id: int, db: DbSession, current_user: CurrentUser) -> DeckDetailResponse:
+    service = DeckService(db)
+    return await service.get_deck_detail(user_id=current_user.id, deck_id=deck_id)
 
 
 @router.post(

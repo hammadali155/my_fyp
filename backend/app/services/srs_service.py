@@ -252,17 +252,22 @@ class SRSService:
         self,
         user_id: int,
         limit: int = 20,
+        deck_id: int | None = None,
     ) -> SRSDueQueueResponse:
         now = datetime.now(UTC)
-        logger.debug("Fetching due queue for user_id=%d limit=%d", user_id, limit)
+        logger.debug("Fetching due queue for user_id=%d limit=%d deck_id=%s", user_id, limit, deck_id)
+
+        filters = [
+            SRSCard.user_id == user_id,
+            SRSCard.state != "graduated",
+            SRSCard.due_date <= now,
+        ]
+        if deck_id is not None:
+            filters.append(SRSCard.deck_id == deck_id)
 
         result = await self.db.execute(
             select(SRSCard)
-            .where(
-                SRSCard.user_id == user_id,
-                SRSCard.state != "graduated",
-                SRSCard.due_date <= now,
-            )
+            .where(*filters)
             .order_by(SRSCard.due_date.asc())
             .limit(limit)
         )

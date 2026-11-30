@@ -270,3 +270,39 @@ async def test_create_card_stores_deck_id(
     )
 
     assert card.deck_id == deck.id
+
+
+@pytest.mark.asyncio
+async def test_due_queue_filters_by_deck(client: AsyncClient, auth_headers: dict, seed_quran_data, db_session: AsyncSession):
+    from sqlalchemy import select
+
+    from app.models.quran import Word
+
+    word_ids = [w for (w,) in (await db_session.execute(select(Word.id).limit(2))).all()]
+    assert len(word_ids) >= 2
+
+    d1 = (await client.post("/api/v1/decks", json={"name": "Deck A"}, headers=auth_headers)).json()["id"]
+    d2 = (await client.post("/api/v1/decks", json={"name": "Deck B"}, headers=auth_headers)).json()["id"]
+
+    r1 = await client.post(f"/api/v1/decks/{d1}/words", json={"word_id": word_ids[0]}, headers=auth_headers)
+    r2 = await client.post(f"/api/v1/decks/{d2}/words", json={"word_id": word_ids[1]}, headers=auth_headers)
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+
+    all_due = await client.get("/api/v1/srs/due", headers=auth_headers)
+    assert all_due.status_code == 200
+    all_ids = {c["id"] for c in all_due.json()["cards"]}
+
+    due_d1 = await client.get(f"/api/v1/srs/due?deck_id={d1}", headers=auth_headers)
+    assert due_d1.status_code == 200
+    d1_cards = due_d1.json()["cards"]
+    assert len(d1_cards) == 1
+    assert d1_cards[0]["deck_id"] == d1
+    assert d1_cards[0]["id"] in all_ids
+
+    due_d2 = await client.get(f"/api/v1/srs/due?deck_id={d2}", headers=auth_headers)
+    assert due_d2.status_code == 200
+    d2_cards = due_d2.json()["cards"]
+    assert len(d2_cards) == 1
+    assert d2_cards[0]["deck_id"] == d2
+    assert d1_cards[0]["id"] != d2_cards[0]["id"]

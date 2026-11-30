@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +30,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.meher.jawhar.data.LocalApi
 import com.meher.jawhar.data.posLabel
+import com.meher.jawhar.data.api.addWordToDeck
+import com.meher.jawhar.data.api.getDecks
+import kotlinx.coroutines.launch
 import com.meher.jawhar.data.api.SurahDto
 import com.meher.jawhar.data.api.SearchItemDto
 import com.meher.jawhar.data.api.search
@@ -233,8 +237,14 @@ fun AyahReaderScreen(showPopup: Boolean = false) {
 
 @Composable
 fun WordSheet(word: com.meher.jawhar.data.api.WordDto?, visible: Boolean, onDismiss: () -> Unit, onSarf: () -> Unit) {
+    val api = LocalApi.current
     val c = Jawhar.colors
     val t = Jawhar.type
+    val scope = rememberCoroutineScope()
+    var showDecks by remember { mutableStateOf(false) }
+    var decks by remember { mutableStateOf<List<com.meher.jawhar.data.api.DeckDto>>(emptyList()) }
+    var deckMsg by remember { mutableStateOf<String?>(null) }
+
     JBottomSheet(onDismiss, visible = visible) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -261,7 +271,42 @@ fun WordSheet(word: com.meher.jawhar.data.api.WordDto?, visible: Boolean, onDism
                 JTag(it, background = c.primaryContainer, color = c.onPrimaryContainer)
             }
         }
-        TwoButtons("Add to cards", onDismiss, "Open in Sarf", onSarf)
+        if (showDecks) {
+            JText("Add to deck", t.labelM, c.onSurfaceSubtle)
+            decks.forEach { deck ->
+                Row(
+                    Modifier.fillMaxWidth().clip(SquircleShape(18.dp)).background(c.bgSurfaceVariant).tappable {
+                        val wordId = word?.id ?: return@tappable
+                        scope.launch {
+                            deckMsg = try {
+                                api.addWordToDeck(deck.id, wordId)
+                                "Added to ${deck.name}"
+                            } catch (_: Exception) {
+                                "Already in ${deck.name}"
+                            }
+                        }
+                    }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    JText(deck.name, t.titleS, c.onSurface, Modifier.weight(1f))
+                    JText("${deck.card_count} cards", t.bodyS, c.onSurfaceVariant)
+                }
+            }
+            deckMsg?.let { JText(it, t.bodyS, c.onSurfaceVariant) }
+        }
+        TwoButtons(
+            if (showDecks) "Close" else "Add to deck",
+            {
+                if (showDecks) {
+                    showDecks = false
+                } else {
+                    showDecks = true
+                    scope.launch { try { decks = api.getDecks() } catch (_: Exception) { } }
+                }
+            },
+            "Open in Sarf",
+            onSarf,
+        )
     }
 }
 

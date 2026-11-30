@@ -107,6 +107,7 @@ data class SrsCardDto(
     val back: String,
     val hint: String? = null,
     val word_id: Int? = null,
+    val deck_id: Int? = null,
     val state: String,
     val new_card: Boolean = false,
     val word_root: String? = null,
@@ -154,6 +155,16 @@ data class DeckDto(
 
 @Serializable
 data class DeckListDto(val items: List<DeckDto>, val total: Int)
+
+@Serializable
+data class DeckDetailResponseDto(
+    val id: Int,
+    val name: String,
+    val is_default: Boolean = false,
+    val counts: DeckStateCountsDto = DeckStateCountsDto(),
+    val total_cards: Int = 0,
+    val cards: List<SrsCardDto> = emptyList(),
+)
 
 @Serializable
 data class QuranSearchResponseDto(val query: String, val total: Int, val items: List<SearchItemDto>)

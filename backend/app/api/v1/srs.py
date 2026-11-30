@@ -42,9 +42,10 @@ async def get_due_queue(
     db: DbSession,
     current_user: CurrentUser,
     limit: int = Query(default=20, ge=1, le=100, description="Max cards to return"),
+    deck_id: int | None = Query(default=None, description="Optional deck filter"),
 ) -> SRSDueQueueResponse:
     service = SRSService(db)
-    return await service.get_due_queue(user_id=current_user.id, limit=limit)
+    return await service.get_due_queue(user_id=current_user.id, limit=limit, deck_id=deck_id)
 
 
 @router.post(
