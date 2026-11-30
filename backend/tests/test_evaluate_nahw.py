@@ -171,6 +171,7 @@ def _make_db(path: Path) -> None:
         CREATE TABLE nahw_annotations (
             id INTEGER PRIMARY KEY,
             verse_id INTEGER NOT NULL,
+            word_id INTEGER,
             token_index INTEGER NOT NULL,
             role TEXT,
             dep_type TEXT,
@@ -185,12 +186,12 @@ def _make_db(path: Path) -> None:
         INSERT INTO words (id, verse_id, position, text_uthmani)
             VALUES (1, 1, 1, 'بِسْمِ'), (2, 1, 2, 'ٱللَّهِ'), (3, 2, 1, 'قُلْ'), (4, 2, 2, 'هُوَ');
         INSERT INTO nahw_annotations
-            (id, verse_id, token_index, role, dep_type, head_index,
+            (id, verse_id, word_id, token_index, role, dep_type, head_index,
              head_surah_number, head_ayah_number, irab)
-            VALUES (1, 1, 1, 'مجرور', 'gen', -1, NULL, NULL, 'مجرور'),
-                   (2, 1, 2, 'مضاف إليه', 'Poss', 1, 1, 1, 'مجرور'),
-                   (3, 2, 1, 'فاعل', 'subj', 2, 2, 1, 'مرفوع'),
-                   (4, 2, 2, 'خبر', 'pred', -1, NULL, NULL, 'مرفوع');
+            VALUES (1, 1, 1, 1, 'مجرور', 'gen', -1, NULL, NULL, 'مجرور'),
+                   (2, 1, 2, 2, 'مضاف إليه', 'Poss', 1, 1, 1, 'مجرور'),
+                   (3, 2, 3, 1, 'فاعل', 'subj', 2, 2, 1, 'مرفوع'),
+                   (4, 2, 4, 2, 'خبر', 'pred', -1, NULL, NULL, 'مرفوع');
         """
     )
     conn.close()
@@ -203,7 +204,7 @@ def test_dry_run_validates_seeded_sample_against_corpus(tmp_path: Path) -> None:
     report = evaluate_nahw.dry_run(db, sample=1, seed=42, split="test", heldout=None)
 
     assert report.valid is True
-    assert report.errors == []
+    assert report.errors == ()
     assert len(report.verses) == 1
     assert (report.verses[0].surah_number, report.verses[0].ayah_number) == (2, 1)
     assert [token.position for token in report.verses[0].tokens] == [1, 2]
@@ -216,6 +217,18 @@ def test_dry_run_validates_seeded_sample_against_corpus(tmp_path: Path) -> None:
     broken = evaluate_nahw.dry_run(db, sample=1, seed=42, split="test", heldout=None)
     assert broken.valid is False
     assert any("token_index" in error for error in broken.errors)
+
+
+def test_dry_run_max_chars_caps_the_pool(tmp_path: Path) -> None:
+    db = tmp_path / "corpus.db"
+    _make_db(db)
+
+    report = evaluate_nahw.dry_run(
+        db, sample=10, seed=42, split="all", heldout=None, max_chars=4
+    )
+
+    assert report.valid is True
+    assert report.verses == ()
 
 
 def test_parser_unavailable_fails_closed() -> None:
