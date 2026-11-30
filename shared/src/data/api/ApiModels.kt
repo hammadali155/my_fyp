@@ -110,6 +110,7 @@ data class SrsCardDto(
     val deck_id: Int? = null,
     val state: String,
     val new_card: Boolean = false,
+    val suspended: Boolean = false,
     val word_root: String? = null,
     val word_pattern: String? = null,
     val word_pos_tag: String? = null,
@@ -133,10 +134,43 @@ data class SrsDueDto(
 data class SrsReviewRequestDto(val card_id: Int, val rating: Int, val review_duration_ms: Int? = null)
 
 @Serializable
-data class SrsReviewResponseDto(val card_id: Int, val new_state: String, val new_interval_days: Int, val new_ease_factor: Float, val next_due: String)
+data class SrsReviewResponseDto(
+    val review_log_id: Int = 0,
+    val card_id: Int,
+    val new_state: String,
+    val new_interval_days: Int,
+    val new_ease_factor: Float,
+    val next_due: String,
+)
 
 @Serializable
 data class SrsStatsDto(val total_cards: Int, val new_cards: Int, val learning_cards: Int, val review_cards: Int, val graduated_cards: Int, val reviews_today: Int, val streak_days: Int, val due_now: Int)
+
+@Serializable
+data class SrsUndoResponseDto(
+    val review_log_id: Int,
+    val card_id: Int,
+    val undone: Boolean,
+    val restored_state: String,
+    val restored_due_date: String,
+)
+
+@Serializable
+data class SrsReviewLogDto(
+    val id: Int,
+    val card_id: Int,
+    val rating: Int,
+    val reviewed_at: String,
+    val undone: Boolean,
+    val new_state: String? = null,
+)
+
+@Serializable
+data class SrsCapsDto(
+    val daily_new_cards_limit: Int,
+    val new_cards_seen_today: Int,
+    val new_cards_remaining_today: Int,
+)
 
 @Serializable
 data class DeckStateCountsDto(val new: Int = 0, val learning: Int = 0, val review: Int = 0, val graduated: Int = 0)

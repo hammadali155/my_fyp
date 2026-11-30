@@ -41,6 +41,11 @@ class ReviewState {
         private set
     var back by mutableStateOf(false)
     var loading by mutableStateOf(false)
+    var undoAvailable by mutableStateOf(false)
+    var suspendedCardIds by mutableStateOf<Set<Int>>(emptySet())
+    var capRemainingNew by mutableStateOf<Int?>(null)
+    var capMessage by mutableStateOf<String?>(null)
+    var lastReviewLogId by mutableStateOf<Int?>(null)
 
     val card: SrsCardDto? get() = queue.getOrNull(index)
 
@@ -60,6 +65,20 @@ class ReviewState {
     fun advance() {
         back = false
         index++
+    }
+
+    fun recordReview(reviewLogId: Int?) {
+        lastReviewLogId = reviewLogId
+        undoAvailable = reviewLogId != null
+    }
+
+    fun markUndone() {
+        undoAvailable = false
+        lastReviewLogId = null
+    }
+
+    fun suspendCurrent(cardId: Int) {
+        suspendedCardIds = suspendedCardIds + cardId
     }
 }
 

@@ -71,4 +71,24 @@ class SessionStateTest {
         rv.enter(emptyList(), showBack = false)
         assertNull(rv.card)
     }
+
+    @Test
+    fun reviewStateTracksUndoSuspendAndCaps() {
+        val rv = ReviewState()
+        rv.enter(listOf(card(1)), showBack = false)
+        rv.recordReview(99)
+        assertTrue(rv.undoAvailable)
+        assertEquals(99, rv.lastReviewLogId)
+        rv.markUndone()
+        assertFalse(rv.undoAvailable)
+        assertNull(rv.lastReviewLogId)
+
+        rv.suspendCurrent(1)
+        assertTrue(1 in rv.suspendedCardIds)
+
+        rv.capRemainingNew = 0
+        rv.capMessage = "Daily new cards limit reached"
+        assertEquals(0, rv.capRemainingNew)
+        assertEquals("Daily new cards limit reached", rv.capMessage)
+    }
 }
