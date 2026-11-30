@@ -468,7 +468,9 @@ class MorphologyService:
 
     def conjugate_word(self, root: str, form: int) -> dict[str, Any]:
         logger.info("Conjugating root=%s form=%d", root, form)
-        return conjugate_sound(root, form)
+        from app.services.conjugation_service import conjugate_root
+
+        return conjugate_root(root, form)
 
     async def get_word_family(self, root: str) -> dict[str, Any]:
         clean_root = normalize_arabic(root)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import unicodedata
 from collections import OrderedDict
 from types import SimpleNamespace
 
@@ -358,9 +359,11 @@ async def test_conjugate_sound_root_form_2(client: AsyncClient):
     assert response.status_code == 200
     data = response.json()
     assert data["supported"] is True
-    assert data["past"] == "كَتَّبَ"
-    assert data["present"] == "يُكَتِّبُ"
-    assert data["imperative"] == "كَتِّبْ"  # diacritics per template
+    assert unicodedata.normalize("NFC", data["past"]) == unicodedata.normalize("NFC", "كَتَّبَ")
+    assert unicodedata.normalize("NFC", data["present"]) == unicodedata.normalize("NFC", "يُكَتِّبُ")
+    assert unicodedata.normalize("NFC", data["imperative"]) == unicodedata.normalize("NFC", "كَتِّبْ")
+    assert data["verified"] is False
+    assert len(data["tables"]) == 5
 
 
 @pytest.mark.asyncio
@@ -369,23 +372,29 @@ async def test_conjugate_form1(client: AsyncClient):
     data = response.json()
     assert data["supported"] is True
     assert data["past"] == "كَتَبَ"
-    assert data["present"] == "يَكْتَبُ"
+    assert data["present"] == "يَكْتُبُ"
+    assert data["root_type"] == "sound"
 
 
 @pytest.mark.asyncio
-async def test_conjugate_rejects_weak_and_hamzated_and_doubled(client: AsyncClient):
-    for root, reason in (
-        ("سمو", "weak"),
-        ("قال", "weak"),
-        ("أخذ", "hamzated"),
-        ("ردد", "doubled"),
-    ):
-        response = await client.post("/api/v1/morphology/conjugate", json={"root": root, "form": 1})
-        assert response.status_code == 200
-        data = response.json()
-        assert data["supported"] is False
-        assert reason in data["unsupported_reason"]
-        assert data["past"] is None
+async def test_conjugate_weak_roots_form1_and_unsupported_derived(client: AsyncClient):
+    weak = await client.post("/api/v1/morphology/conjugate", json={"root": "قال", "form": 1})
+    weak_data = weak.json()
+    assert weak_data["supported"] is True
+    assert weak_data["root_type"] == "hollow"
+    assert weak_data["past"] == "قَالَ"
+    assert weak_data["present"] == "يَقُولُ"
+
+    doubled = await client.post("/api/v1/morphology/conjugate", json={"root": "ردد", "form": 1})
+    assert doubled.json()["root_type"] == "doubled"
+    assert doubled.json()["supported"] is True
+
+    unsupported = await client.post("/api/v1/morphology/conjugate", json={"root": "دعو", "form": 2})
+    unsupported_data = unsupported.json()
+    assert unsupported_data["supported"] is False
+    assert "defective" in unsupported_data["unsupported_reason"]
+    assert unsupported_data["past"] is None
+    assert unsupported_data["tables"] == []
 
 
 @pytest.mark.asyncio

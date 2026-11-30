@@ -16,16 +16,34 @@ class ConjugateRequest(BaseModel):
     form: int = Field(..., ge=1, le=10, description="Verb form 1..10")
 
 
+class ConjugationRow(BaseModel):
+    pronoun: str
+    pronoun_en: str
+    form: str
+
+
+class ConjugationTable(BaseModel):
+    tense: str
+    voice: str
+    label: str
+    rows: list[ConjugationRow]
+
+
 class ConjugateResponse(BaseModel):
     root: str
     form: int
     supported: bool
     unsupported_reason: str | None = None
+    root_type: str | None = None
+    verified: bool = False
+    disclaimer: str | None = None
     past: str | None = None
     present: str | None = None
     imperative: str | None = None
     verbal_noun_pattern: str | None = None
     form_name: str | None = None
+    tables: list[ConjugationTable] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
 
 
 class CliticDetail(BaseModel):
