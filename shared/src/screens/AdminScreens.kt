@@ -34,6 +34,10 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.meher.jawhar.data.api.Session
+import com.meher.jawhar.data.api.currentRole
+import com.meher.jawhar.data.api.isAdmin
+import com.meher.jawhar.data.api.role
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.LocalNav
 
@@ -278,5 +282,54 @@ fun AdminContentScreen() {
                 }
             }
         }
+    }
+}
+
+@Composable
+fun AdminLoginLiveScreen() {
+    val nav = LocalNav.current
+    val api = com.meher.jawhar.data.LocalApi.current
+    val emailState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    val passwordState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    val errorState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val loadingState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val requestState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
+
+    androidx.compose.runtime.LaunchedEffect(requestState.value) {
+        if (requestState.value == 0) return@LaunchedEffect
+        errorState.value = null
+        loadingState.value = true
+        try {
+            com.meher.jawhar.data.api.AuthApi.login(
+                api, emailState.value, passwordState.value
+            )
+            val session = com.meher.jawhar.data.api.Session
+            session.role = api.currentRole()
+            if (!session.isAdmin) {
+                session.role = null
+                session.clear()
+                errorState.value = "Administrator access required."
+            } else {
+                nav.reset(com.meher.jawhar.nav.Dest.AdminOverview)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorState.value = "Could not sign in with an admin account."
+        } finally {
+            loadingState.value = false
+        }
+    }
+
+    Page {
+        BigTitle("Admin sign in", "Only administrator accounts can continue.")
+        val error = errorState.value
+        if (error != null) JBanner(JBannerKind.Error, "Admin sign in failed", error)
+        JTextField(emailState.value, { emailState.value = it }, "Email",
+            placeholder = "admin@example.com", isError = error != null, trailing = JI.Mail)
+        JTextField(passwordState.value, { passwordState.value = it }, "Password",
+            isError = error != null, password = true)
+        JButton("Sign in", { requestState.value++ },
+            enabled = !loadingState.value && emailState.value.isNotBlank() && passwordState.value.isNotBlank())
     }
 }

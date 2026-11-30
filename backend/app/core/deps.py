@@ -57,5 +57,12 @@ async def get_current_user(
     return user
 
 
+async def require_admin(current_user: CurrentUser) -> User:
+    if current_user.role != "admin":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Administrator access required")
+    return current_user
+
+
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
+AdminUser = Annotated[User, Depends(require_admin)]

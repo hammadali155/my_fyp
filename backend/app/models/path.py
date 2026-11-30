@@ -16,6 +16,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -49,6 +50,9 @@ class Lesson(TimestampMixin, Base):
     content_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     est_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=15)
     root: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
+    visible: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=true()
+    )
 
     def __repr__(self) -> str:
         return f"<Lesson id={self.id} root={self.root!r} level={self.level!r}>"

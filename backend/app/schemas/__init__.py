@@ -1,5 +1,14 @@
 from __future__ import annotations
 
+from app.schemas.admin import (
+    AdminAuditItem,
+    AdminAuditList,
+    AdminLessonItem,
+    AdminLessonList,
+    AdminUserItem,
+    AdminUserList,
+    LessonVisibilityRequest,
+)
 from app.schemas.auth import (
     LoginRequest,
     RefreshTokenRequest,
@@ -91,6 +100,13 @@ from app.schemas.tutor import (
 )
 
 __all__ = [
+    "AdminAuditItem",
+    "AdminAuditList",
+    "AdminLessonItem",
+    "AdminLessonList",
+    "AdminUserItem",
+    "AdminUserList",
+    "LessonVisibilityRequest",
     "MessageResponse",
     "PaginatedParams",
     "PaginatedResponse",

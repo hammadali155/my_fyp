@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from app.models.admin_audit import AdminAudit
 from app.models.badge import Badge, UserBadge
 from app.models.bookmark import Bookmark
 from app.models.chat import ChatMessage, ChatSession
@@ -19,6 +20,7 @@ from app.models.user import RefreshToken, User
 from app.models.xp_event import XPEvent
 
 __all__ = [
+    "AdminAudit",
     "User",
     "RefreshToken",
     "Surah",

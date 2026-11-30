@@ -382,3 +382,40 @@ data class SrsCardCreateDto(
     val surah_number: Int? = null,
     val ayah_number: Int? = null,
 )
+
+private object AdminSessionState {
+    var role: String? = null
+}
+
+var Session.role: String?
+    get() = AdminSessionState.role
+    set(value) {
+        AdminSessionState.role = value
+    }
+
+val Session.isAdmin: Boolean get() = role == "admin"
+
+fun Session.clearRole() {
+    AdminSessionState.role = null
+}
+
+suspend fun ApiClient.adminUsers(limit: Int = 50, offset: Int = 0): AdminUserListDto =
+    authorizedGet("$currentBaseUrl/api/v1/admin/users?limit=$limit&offset=$offset").body()
+
+suspend fun ApiClient.adminLessons(limit: Int = 50, offset: Int = 0): AdminLessonListDto =
+    authorizedGet("$currentBaseUrl/api/v1/admin/content/lessons?limit=$limit&offset=$offset").body()
+
+suspend fun ApiClient.adminAudit(limit: Int = 50, offset: Int = 0): AdminAuditListDto =
+    authorizedGet("$currentBaseUrl/api/v1/admin/audit?limit=$limit&offset=$offset").body()
+
+suspend fun ApiClient.adminSetLessonVisibility(
+    lessonId: Int,
+    visible: Boolean,
+): AdminLessonItemDto =
+    authorizedPatch(
+        "$currentBaseUrl/api/v1/admin/content/lessons/$lessonId/visibility",
+        LessonVisibilityRequestDto(visible),
+    ).body()
+
+suspend fun ApiClient.currentRole(): String =
+    authorizedGet("$currentBaseUrl/api/v1/auth/me").body<RoleOnlyDto>().role

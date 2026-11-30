@@ -96,6 +96,10 @@ object Dest {
     const val Appearance = "appearance"
     const val NotifSettings = "notifSettings"
     const val Help = "help"
+    const val AdminLogin = "adminLogin"
+    const val AdminOverview = "adminOverview"
+    const val AdminUsers = "adminUsers"
+    const val AdminContent = "adminContent"
 
     val TabDestinations = setOf(Home, Learn, Quran, TutorStart, Profile)
 }
