@@ -5,8 +5,10 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
+from httpx import AsyncClient
 
-from app.core.cache import CacheClient, cached_json
+from app.core.cache import CacheClient, cached_json, get_cache
+from app.main import app
 
 
 class FakeBackend:
@@ -131,3 +133,53 @@ async def test_cached_json_reuses_serialized_result() -> None:
     assert first == second == {"items": [" Faith "], "total": 1}
     assert calls == 1
     assert backend.store == {"jawhar:quran:roots": '{"items": [" Faith "], "total": 1}'}
+
+
+async def test_quran_surahs_cache_hit_returns_identical_response(
+    client: AsyncClient,
+    seed_quran_data: None,
+) -> None:
+    backend = FakeBackend()
+    app.dependency_overrides[get_cache] = lambda: make_cache(backend)
+
+    first = await client.get("/api/v1/quran/surahs")
+    second = await client.get("/api/v1/quran/surahs")
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json() == second.json()
+    assert [call[:2] for call in backend.calls] == [
+        ("get", "jawhar:quran:surahs"),
+        ("set", "jawhar:quran:surahs"),
+        ("get", "jawhar:quran:surahs"),
+    ]
+    assert backend.calls[1][3] == 60
+
+
+async def test_quran_roots_and_verses_cache_keys_include_query_string(
+    client: AsyncClient,
+    seed_quran_data: None,
+) -> None:
+    backend = FakeBackend()
+    app.dependency_overrides[get_cache] = lambda: make_cache(backend)
+
+    await client.get("/api/v1/quran/roots?limit=1")
+    await client.get("/api/v1/quran/roots?limit=2")
+    await client.get("/api/v1/quran/verses?surah_id=1&page_size=2")
+
+    keys = [call[1] for call in backend.calls if call[0] in {"get", "set"}]
+    assert "jawhar:quran:roots?limit=1" in keys
+    assert "jawhar:quran:roots?limit=2" in keys
+    assert "jawhar:quran:verses?page_size=2&surah_id=1" in keys
+
+
+async def test_cache_failure_does_not_break_quran_endpoint(
+    client: AsyncClient,
+    seed_quran_data: None,
+) -> None:
+    app.dependency_overrides[get_cache] = lambda: make_cache(FakeBackend(fail=True))
+
+    response = await client.get("/api/v1/quran/surahs")
+
+    assert response.status_code == 200
+    assert response.json()["total"] == 1
