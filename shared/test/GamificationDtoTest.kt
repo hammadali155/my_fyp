@@ -24,4 +24,14 @@ class GamificationDtoTest {
         val dto = json.decodeFromString<ProgressSummaryDto>("""{"level":"beginner","xp_total":0,"xp_weekly":0,"streak_days":0,"active_days":0,"badges_earned":0,"badges_total":0}""")
         assertTrue(dto.weekly_xp.isEmpty())
     }
+
+    @Test
+    fun parsesLeaderboard() {
+        val raw = """{"period":"weekly","week_start":"2026-11-30","entries":[{"rank":1,"user_id":2,"name":"Alice","xp":120,"is_current_user":false}],"current_user":{"rank":4,"user_id":1,"name":"Demo Learner","xp":40,"is_current_user":true}}"""
+        val dto = json.decodeFromString<LeaderboardResponseDto>(raw)
+        assertEquals("weekly", dto.period)
+        assertEquals("2026-11-30", dto.week_start)
+        assertEquals(1, dto.entries[0].rank)
+        assertEquals(4, dto.current_user?.rank)
+    }
 }

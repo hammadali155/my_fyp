@@ -35,3 +35,18 @@ class ProgressSummaryResponse(BaseModel):
     badges_earned: int
     badges_total: int
     weekly_xp: list[ProgressDay]
+
+
+class LeaderboardEntry(BaseModel):
+    rank: int
+    user_id: int
+    name: str
+    xp: int
+    is_current_user: bool
+
+
+class LeaderboardResponse(BaseModel):
+    period: str
+    week_start: date | None = None
+    entries: list[LeaderboardEntry]
+    current_user: LeaderboardEntry | None = None

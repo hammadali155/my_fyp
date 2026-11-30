@@ -385,3 +385,6 @@ data class SrsCardCreateDto(
 
 suspend fun ApiClient.progressSummary(): ProgressSummaryDto =
     authorizedGet("$currentBaseUrl/api/v1/progress/summary").body()
+
+suspend fun ApiClient.leaderboard(period: String = "weekly", limit: Int = 20): LeaderboardResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/progress/leaderboard?period=$period&limit=$limit").body()

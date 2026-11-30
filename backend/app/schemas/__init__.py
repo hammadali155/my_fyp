@@ -62,6 +62,8 @@ from app.schemas.path import (
 from app.schemas.progress import (
     BadgeItem,
     BadgeListResponse,
+    LeaderboardEntry,
+    LeaderboardResponse,
     ProgressDay,
     ProgressSummaryResponse,
 )
@@ -135,6 +137,8 @@ __all__ = [
     "BadgeListResponse",
     "ProgressDay",
     "ProgressSummaryResponse",
+    "LeaderboardEntry",
+    "LeaderboardResponse",
     "LessonCard",
     "LessonCompleteResponse",
     "LessonDetailResponse",

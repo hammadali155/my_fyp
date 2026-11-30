@@ -1,14 +1,18 @@
 from __future__ import annotations
 
-from fastapi import APIRouter
+from typing import Literal
+
+from fastapi import APIRouter, Query
 
 from app.core.deps import CurrentUser, DbSession
 from app.core.logging import get_logger
 from app.schemas.progress import (
     BadgeItem,
     BadgeListResponse,
+    LeaderboardResponse,
     ProgressSummaryResponse,
 )
+from app.services.leaderboard_service import LeaderboardService
 from app.services.progress_service import ProgressService
 
 router = APIRouter(prefix="/progress", tags=["Progress"])
@@ -22,6 +26,22 @@ logger = get_logger("api.progress")
 )
 async def progress_summary(db: DbSession, current_user: CurrentUser) -> ProgressSummaryResponse:
     return await ProgressService(db).get_summary(user_id=current_user.id)
+
+
+@router.get(
+    "/leaderboard",
+    response_model=LeaderboardResponse,
+    summary="Rank active learners by weekly or all-time XP",
+)
+async def leaderboard(
+    db: DbSession,
+    current_user: CurrentUser,
+    period: Literal["weekly", "all"] = "weekly",
+    limit: int = Query(20, ge=1, le=100),
+) -> LeaderboardResponse:
+    return await LeaderboardService(db).get_leaderboard(
+        period=period, user_id=current_user.id, limit=limit
+    )
 
 
 @router.get(

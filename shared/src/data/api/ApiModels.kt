@@ -716,3 +716,20 @@ data class ProgressSummaryDto(
     val badges_total: Int,
     val weekly_xp: List<ProgressDayDto> = emptyList(),
 )
+
+@Serializable
+data class LeaderboardEntryDto(
+    val rank: Int,
+    val user_id: Int,
+    val name: String,
+    val xp: Int,
+    val is_current_user: Boolean,
+)
+
+@Serializable
+data class LeaderboardResponseDto(
+    val period: String,
+    val week_start: String? = null,
+    val entries: List<LeaderboardEntryDto> = emptyList(),
+    val current_user: LeaderboardEntryDto? = null,
+)

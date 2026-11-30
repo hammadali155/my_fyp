@@ -32,6 +32,8 @@ import com.meher.jawhar.data.api.UserDto
 import com.meher.jawhar.data.api.UserUpdateRequestDto
 import com.meher.jawhar.data.api.me
 import com.meher.jawhar.data.api.ProgressSummaryDto
+import com.meher.jawhar.data.api.LeaderboardResponseDto
+import com.meher.jawhar.data.api.leaderboard
 import com.meher.jawhar.data.api.progressSummary
 import com.meher.jawhar.data.api.badges
 import com.meher.jawhar.data.api.updateProfile
@@ -82,7 +84,7 @@ fun ProgressScreenPreview() {
 }
 
 @Composable
-fun LeaderboardScreen() {
+fun LeaderboardScreenPreview() {
     val c = Jawhar.colors
     val t = Jawhar.type
     Page(
@@ -516,6 +518,108 @@ fun ProgressScreen() {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     JStatTile(JI.Flame, "${data.streak_days}", "Day streak", c.accentContainer, c.onAccentContainer, Modifier.weight(1f))
                     JStatTile(JI.Star, "${data.badges_earned}/${data.badges_total}", "Badges", c.primaryContainer, c.onPrimaryContainer, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LeaderboardScreen() {
+    val nav = LocalNav.current
+    val api = LocalApi.current
+    val c = Jawhar.colors
+    val t = Jawhar.type
+    if (AppState.galleryEnabled) {
+        LeaderboardScreenPreview()
+        return
+    }
+    if (!AppState.isLoggedIn()) {
+        AuthWelcomeScreen(nav)
+        return
+    }
+
+    var periodIndex by remember { mutableStateOf(0) }
+    var board by remember { mutableStateOf<LeaderboardResponseDto?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var apiFailed by remember { mutableStateOf(false) }
+    var authFailure by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableStateOf(0) }
+
+    LaunchedEffect(periodIndex, retryTick) {
+        loading = true
+        try {
+            board = api.leaderboard(if (periodIndex == 0) "weekly" else "all")
+            apiFailed = false
+            authFailure = false
+        } catch (e: Exception) {
+            apiFailed = true
+            authFailure = e.isAuthError()
+        } finally {
+            loading = false
+        }
+    }
+
+    fun initials(name: String): String =
+        name.split(" ").take(2).joinToString("") { it.take(1) }.uppercase()
+
+    val current = board?.current_user
+    Page(
+        cta = {
+            if (current != null) {
+                Row(
+                    Modifier.fillMaxWidth().softShadow(SquircleShape(28.dp), 14.dp, 0.3f).clip(SquircleShape(28.dp)).background(c.primaryContainer).padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    JText("${current.rank}", t.titleM, c.onPrimaryContainer, Modifier.size(32.dp), TextAlign.Center)
+                    JAvatar(initials(current.name), size = 40.dp)
+                    JText("You", t.titleS, c.onSurface, Modifier.weight(1f))
+                    JText("${current.xp} XP", t.labelL, c.onPrimaryContainer)
+                }
+            }
+        },
+    ) {
+        JText("Leaderboard", t.headlineL, c.onSurface)
+        JTag(if (periodIndex == 0) "Resets Monday" else "All time", background = c.accentContainer, color = c.onAccentContainer, icon = JI.Clock, height = 36.dp)
+        JSegmented(listOf("This week", "All time"), periodIndex, { periodIndex = it })
+        if (apiFailed) {
+            Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load the leaderboard", if (authFailure) "Please log in to see rankings." else "Jawhar couldn't reach the server. Check your connection and try again.")
+                if (authFailure) {
+                    JButton("Log in", { nav.go(Dest.LogIn) }, Modifier.size(150.dp, 44.dp), height = 44.dp)
+                }
+                JButton("Try again", { apiFailed = false; retryTick++ }, Modifier.size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
+            }
+        } else if (loading || board == null) {
+            repeat(4) { JSkeleton(Modifier.fillMaxWidth().height(64.dp), radius = 24.dp) }
+        } else {
+            val entries = board!!.entries
+            if (entries.isEmpty()) {
+                JCenterState(JI.Trophy, c.bgSurfaceVariant, c.onSurfaceVariant, "No rankings yet", "Earn XP to appear on the leaderboard.")
+            } else {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
+                    entries.take(3).forEach { entry ->
+                        val size = if (entry.rank == 1) 72.dp else 56.dp
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(bottom = if (entry.rank == 1) 24.dp else 0.dp)) {
+                            Box {
+                                JAvatar(initials(entry.name), size = size)
+                                Box(Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape).background(if (entry.rank == 1) c.accent else c.bgSurfaceHigh), contentAlignment = Alignment.Center) {
+                                    JText("${entry.rank}", t.labelM, c.onSurface)
+                                }
+                            }
+                            JText(entry.name, t.titleS, c.onSurface)
+                            JText("${entry.xp} XP", t.labelM, c.onSurfaceVariant)
+                        }
+                    }
+                }
+                entries.drop(3).forEach { entry ->
+                    Row(Modifier.fillMaxWidth().clip(SquircleShape(24.dp)).background(c.bgSurfaceVariant).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        JText("${entry.rank}", t.titleM, c.onSurfaceVariant, Modifier.size(32.dp), TextAlign.Center)
+                        JAvatar(initials(entry.name), size = 40.dp)
+                        JText(entry.name, t.titleS, c.onSurface, Modifier.weight(1f))
+                        JText("${entry.xp} XP", t.labelL, c.onSurfaceVariant)
+                    }
                 }
             }
         }
