@@ -69,6 +69,13 @@ async def test_undo_restores_exact_card_state_and_reverses_xp(
     assert card.repetitions == before["repetitions"]
     assert card.lapses == before["lapses"]
     assert review_log.undone is True
+    assert review_log.previous_state == before["state"]
+    log_due = review_log.previous_due_date.replace(tzinfo=UTC) if review_log.previous_due_date.tzinfo is None else review_log.previous_due_date
+    assert log_due == want_due
+    assert review_log.previous_interval_days == before["interval_days"]
+    assert review_log.previous_ease_factor == pytest.approx(before["ease_factor"])
+    assert review_log.previous_repetitions == before["repetitions"]
+    assert review_log.previous_lapses == before["lapses"]
     assert user.xp == 100
     # recomputed from remaining activity - no remaining reviews means streak reset per compute_streak_update(None,...)
     assert user.streak_days == 0

@@ -111,9 +111,9 @@ class SRSReviewLog(TimestampMixin, Base):
     rating: Mapped[int] = mapped_column(Integer, nullable=False)  # 1=Again, 2=Hard, 3=Good, 4=Easy
     review_duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
-    previous_interval_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    previous_interval_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     new_interval_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    previous_ease_factor: Mapped[float] = mapped_column(Float, nullable=False, default=2.50)
+    previous_ease_factor: Mapped[float | None] = mapped_column(Float, nullable=True)
     new_ease_factor: Mapped[float] = mapped_column(Float, nullable=False, default=2.50)
     undone: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     previous_state: Mapped[str | None] = mapped_column(String(20), nullable=True)

@@ -28,6 +28,8 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("previous_due_date", sa.DateTime(timezone=True), nullable=True))
         batch_op.add_column(sa.Column("previous_repetitions", sa.Integer(), nullable=True))
         batch_op.add_column(sa.Column("previous_lapses", sa.Integer(), nullable=True))
+        batch_op.alter_column("previous_interval_days", existing_type=sa.Integer(), nullable=True)
+        batch_op.alter_column("previous_ease_factor", existing_type=sa.Float(), nullable=True)
 
     with op.batch_alter_table("srs_cards") as batch_op:
         batch_op.alter_column("suspended", server_default=None)
@@ -37,6 +39,18 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     with op.batch_alter_table("srs_review_logs") as batch_op:
+        batch_op.alter_column(
+            "previous_ease_factor",
+            existing_type=sa.Float(),
+            nullable=False,
+            server_default="2.5",
+        )
+        batch_op.alter_column(
+            "previous_interval_days",
+            existing_type=sa.Integer(),
+            nullable=False,
+            server_default="0",
+        )
         batch_op.drop_column("previous_lapses")
         batch_op.drop_column("previous_repetitions")
         batch_op.drop_column("previous_due_date")

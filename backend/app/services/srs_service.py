@@ -482,15 +482,22 @@ class SRSService:
         log, card = row
         if log.undone:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Review already undone")
-        if log.previous_state is None or log.previous_due_date is None:
+        if (
+            log.previous_state is None
+            or log.previous_due_date is None
+            or log.previous_interval_days is None
+            or log.previous_ease_factor is None
+            or log.previous_repetitions is None
+            or log.previous_lapses is None
+        ):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Review cannot be undone")
 
         card.state = log.previous_state
         card.due_date = log.previous_due_date
         card.interval_days = log.previous_interval_days
         card.ease_factor = log.previous_ease_factor
-        card.repetitions = log.previous_repetitions if log.previous_repetitions is not None else card.repetitions
-        card.lapses = log.previous_lapses if log.previous_lapses is not None else card.lapses
+        card.repetitions = log.previous_repetitions
+        card.lapses = log.previous_lapses
         log.undone = True
 
         xp_amount = XP_BY_RATING.get(log.rating, 0)
