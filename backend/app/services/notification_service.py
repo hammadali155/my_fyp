@@ -122,6 +122,43 @@ class NotificationService:
         await self.db.delete(notification)
         await self.db.commit()
 
+    async def queue_badge_notification(self, user_id: int, badge_id: int) -> None:
+        settings = (
+            await self.db.execute(
+                select(NotificationSettings).where(NotificationSettings.user_id == user_id)
+            )
+        ).scalar_one_or_none()
+        if settings is not None and not settings.in_app_enabled:
+            return
+        badge = (
+            await self.db.execute(select(Badge).where(Badge.id == badge_id))
+        ).scalar_one_or_none()
+        if badge is None:
+            logger.warning("Badge id=%d not found for notification", badge_id)
+            return
+        existing = (
+            await self.db.execute(
+                select(Notification.id).where(
+                    Notification.user_id == user_id,
+                    Notification.type == "badge_earned",
+                    Notification.related_id == badge_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            return
+        self.db.add(
+            Notification(
+                user_id=user_id,
+                type="badge_earned",
+                title="Badge unlocked",
+                body=f"You earned the {badge.label} badge.",
+                data_json={"badge_id": badge_id, "badge_slug": badge.slug},
+                related_id=badge_id,
+            )
+        )
+        logger.info("Queued badge notification user_id=%d badge_id=%d", user_id, badge_id)
+
     async def notify_badge_earned(
         self, user_id: int, badge_id: int
     ) -> NotificationResponse | None:

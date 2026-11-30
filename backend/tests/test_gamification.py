@@ -111,7 +111,7 @@ async def test_summary_badges_are_earned_once_and_idempotent(
     ).scalars().all()
     assert len(events) == 1
     assert events[0].amount == 15
-    assert events[0].reason == "review"
+    assert events[0].reason == "srs_review"
 
 
 @pytest.mark.asyncio

@@ -308,6 +308,7 @@ class ProgressService:
             "challenge_3": challenge_count >= 3,
         }
         awarded: list[str] = []
+        awarded_badge_ids: list[int] = []
         for slug, met in conditions.items():
             if not met:
                 continue
@@ -320,7 +321,14 @@ class ProgressService:
             if exists is None:
                 self.db.add(UserBadge(user_id=user_id, badge_id=badge.id))
                 awarded.append(slug)
+                awarded_badge_ids.append(badge.id)
                 logger.info("Awarded badge %s to user_id=%d", slug, user_id)
+        if awarded_badge_ids:
+            from app.services.notification_service import NotificationService
+
+            notifications = NotificationService(self.db)
+            for badge_id in awarded_badge_ids:
+                await notifications.queue_badge_notification(user_id, badge_id)
         return awarded
 
     async def _ensure_catalog(self) -> None:

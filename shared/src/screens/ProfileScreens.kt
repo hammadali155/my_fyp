@@ -37,6 +37,8 @@ import com.meher.jawhar.data.api.leaderboard
 import com.meher.jawhar.data.api.progressSummary
 import com.meher.jawhar.data.api.badges
 import com.meher.jawhar.data.api.updateProfile
+import com.meher.jawhar.data.api.notificationSettings
+import com.meher.jawhar.data.api.updateNotificationSettings
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
 import com.meher.jawhar.nav.LocalNav

@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query, Request
 
+from app.core.cache import CacheClient, cached_json, get_cache, make_request_cache_key
 from app.core.deps import CurrentUser, DbSession
 from app.core.logging import get_logger
 from app.schemas.progress import (
@@ -29,8 +30,20 @@ logger = get_logger("api.progress")
     response_model=ProgressSummaryResponse,
     summary="Show the current user's real XP, streak and badge summary",
 )
-async def progress_summary(db: DbSession, current_user: CurrentUser) -> ProgressSummaryResponse:
-    return await ProgressService(db).get_summary(user_id=current_user.id)
+async def progress_summary(
+    request: Request,
+    db: DbSession,
+    current_user: CurrentUser,
+    cache: CacheClient = Depends(get_cache),
+) -> ProgressSummaryResponse:
+    async def build() -> ProgressSummaryResponse:
+        return await ProgressService(db).get_summary(user_id=current_user.id)
+
+    return await cached_json(
+        cache,
+        make_request_cache_key(f"progress:summary:{current_user.id}", request),
+        build,
+    )
 
 
 @router.get(
@@ -39,13 +52,22 @@ async def progress_summary(db: DbSession, current_user: CurrentUser) -> Progress
     summary="Rank active learners by weekly or all-time XP",
 )
 async def leaderboard(
+    request: Request,
     db: DbSession,
     current_user: CurrentUser,
     period: Literal["weekly", "all"] = "weekly",
     limit: int = Query(20, ge=1, le=100),
+    cache: CacheClient = Depends(get_cache),
 ) -> LeaderboardResponse:
-    return await LeaderboardService(db).get_leaderboard(
-        period=period, user_id=current_user.id, limit=limit
+    async def build() -> LeaderboardResponse:
+        return await LeaderboardService(db).get_leaderboard(
+            period=period, user_id=current_user.id, limit=limit
+        )
+
+    return await cached_json(
+        cache,
+        make_request_cache_key(f"progress:leaderboard:{current_user.id}", request),
+        build,
     )
 
 

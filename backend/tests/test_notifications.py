@@ -205,3 +205,70 @@ async def test_settings_reject_invalid_values(client: AsyncClient, auth_headers)
 
     r = await client.get("/api/v1/notifications?limit=0", headers=auth_headers)
     assert r.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_badge_award_queues_in_app_notification(
+    client: AsyncClient, auth_headers, seed_quran_data, db_session: AsyncSession
+):
+    from sqlalchemy import select
+
+    from app.models.quran import Word
+
+    word_id = (await db_session.execute(select(Word.id).limit(1))).scalar_one()
+    created = await client.post(
+        "/api/v1/srs/cards",
+        json={"item_type": "vocabulary", "front": "f", "back": "b", "word_id": word_id},
+        headers=auth_headers,
+    )
+    assert created.status_code == 201
+    card_id = created.json()["id"]
+    review = await client.post(
+        "/api/v1/srs/review",
+        json={"card_id": card_id, "rating": 4, "review_duration_ms": 1000},
+        headers=auth_headers,
+    )
+    assert review.status_code == 200
+
+    inbox = await client.get("/api/v1/notifications", headers=auth_headers)
+    assert inbox.status_code == 200
+    body = inbox.json()
+    assert body["total"] >= 1
+    badge_items = [item for item in body["items"] if item["type"] == "badge_earned"]
+    assert len(badge_items) == 1
+    assert badge_items[0]["title"] == "Badge unlocked"
+    assert badge_items[0]["data_json"]["badge_slug"] == "first_review"
+
+
+@pytest.mark.asyncio
+async def test_badge_award_respects_in_app_opt_out(
+    client: AsyncClient, auth_headers, seed_quran_data, db_session: AsyncSession
+):
+    from sqlalchemy import select
+
+    from app.models.quran import Word
+
+    opt_out = await client.patch(
+        "/api/v1/notifications/settings",
+        json={"in_app_enabled": False},
+        headers=auth_headers,
+    )
+    assert opt_out.status_code == 200
+
+    word_id = (await db_session.execute(select(Word.id).limit(1))).scalar_one()
+    created = await client.post(
+        "/api/v1/srs/cards",
+        json={"item_type": "vocabulary", "front": "f", "back": "b", "word_id": word_id},
+        headers=auth_headers,
+    )
+    assert created.status_code == 201
+    review = await client.post(
+        "/api/v1/srs/review",
+        json={"card_id": created.json()["id"], "rating": 4, "review_duration_ms": 1000},
+        headers=auth_headers,
+    )
+    assert review.status_code == 200
+
+    inbox = await client.get("/api/v1/notifications", headers=auth_headers)
+    assert inbox.status_code == 200
+    assert inbox.json()["total"] == 0
