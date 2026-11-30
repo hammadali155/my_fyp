@@ -8,17 +8,25 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.models.quran import Surah, Verse, Word
 from app.models.srs import SRSCard, SRSReviewLog
 from app.models.user import User
+from app.models.xp_event import XPEvent
 from app.schemas.srs import (
+    SRSCapsResponse,
     SRSCardCreate,
     SRSCardResponse,
     SRSDueQueueResponse,
+    SRSReviewLogResponse,
     SRSReviewResponse,
     SRSStatsResponse,
+    SRSUndoResponse,
 )
+from app.services.progress_service import XP_BY_RATING, ProgressService
+
+settings = get_settings()
 
 logger = get_logger("services.srs")
 
@@ -84,6 +92,7 @@ def _card_response(card: SRSCard, context: _CorpusContext | None = None) -> SRSC
         lapses=card.lapses,
         due_date=card.due_date,
         last_reviewed_at=card.last_reviewed_at,
+        suspended=card.suspended,
         word_root=context.word_root,
         word_pattern=context.word_pattern,
         word_pos_tag=context.word_pos_tag,
@@ -260,18 +269,31 @@ class SRSService:
         filters = [
             SRSCard.user_id == user_id,
             SRSCard.state != "graduated",
+            SRSCard.suspended.is_(False),
             SRSCard.due_date <= now,
         ]
         if deck_id is not None:
             filters.append(SRSCard.deck_id == deck_id)
 
         result = await self.db.execute(
-            select(SRSCard)
-            .where(*filters)
-            .order_by(SRSCard.due_date.asc())
-            .limit(limit)
+            select(SRSCard).where(*filters).order_by(SRSCard.due_date.asc()).limit(max(limit * 5, limit))
         )
-        card_rows = list(result.scalars().all())
+        candidate_rows = list(result.scalars().all())
+
+        cap = settings.srs_daily_new_cards_limit
+        seen_today = await self._new_cards_seen_today(user_id, now)
+        remaining_new = max(0, cap - seen_today)
+        card_rows: list[SRSCard] = []
+        new_in_queue = 0
+        for card in candidate_rows:
+            if card.state == "new":
+                if new_in_queue >= remaining_new:
+                    continue
+                new_in_queue += 1
+            card_rows.append(card)
+            if len(card_rows) >= limit:
+                break
+
         contexts = await self._load_contexts(card_rows)
 
         new_count = sum(1 for c in card_rows if c.state == "new")
@@ -310,8 +332,12 @@ class SRSService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found")
 
         now = datetime.now(UTC)
+        prev_state = card.state
+        prev_due = card.due_date
         prev_interval = card.interval_days
         prev_ef = card.ease_factor
+        prev_reps = card.repetitions
+        prev_lapses = card.lapses
 
         new_state, new_interval, new_ef, new_due = _sm2_schedule(card, rating, now)
 
@@ -333,13 +359,20 @@ class SRSService:
             new_interval_days=new_interval,
             previous_ease_factor=prev_ef,
             new_ease_factor=new_ef,
+            undone=False,
+            previous_state=prev_state,
+            new_state=new_state,
+            previous_due_date=prev_due,
+            previous_repetitions=prev_reps,
+            previous_lapses=prev_lapses,
             reviewed_at=now,
         )
         self.db.add(log)
+        await self.db.flush()
 
-        from app.services.progress_service import ProgressService
-
-        await ProgressService(self.db).apply_review_progress(user_id, rating, now.date())
+        await ProgressService(self.db).apply_review_progress(
+            user_id, rating, now.date(), review_log_id=log.id
+        )
 
         await self.db.commit()
         await self.db.refresh(card)
@@ -353,6 +386,7 @@ class SRSService:
             new_due.isoformat(),
         )
         return SRSReviewResponse(
+            review_log_id=log.id,
             card_id=card.id,
             new_state=new_state,
             new_interval_days=new_interval,
@@ -376,6 +410,7 @@ class SRSService:
             select(func.count(SRSCard.id)).where(
                 SRSCard.user_id == user_id,
                 SRSCard.state != "graduated",
+                SRSCard.suspended.is_(False),
                 SRSCard.due_date <= now,
             )
         )
@@ -414,3 +449,138 @@ class SRSService:
         await self.db.delete(card)
         await self.db.commit()
         logger.info("Deleted SRS card id=%d for user_id=%d", card_id, user_id)
+
+    async def suspend_card(self, user_id: int, card_id: int) -> SRSCardResponse:
+        card = await self._get_owned_card(user_id, card_id)
+        if not card.suspended:
+            card.suspended = True
+            card.suspended_at = datetime.now(UTC)
+            await self.db.commit()
+            await self.db.refresh(card)
+        context = await self._load_contexts([card])
+        return _card_response(card, context.get(card.id))
+
+    async def unsuspend_card(self, user_id: int, card_id: int) -> SRSCardResponse:
+        card = await self._get_owned_card(user_id, card_id)
+        if card.suspended:
+            card.suspended = False
+            card.suspended_at = None
+            await self.db.commit()
+            await self.db.refresh(card)
+        context = await self._load_contexts([card])
+        return _card_response(card, context.get(card.id))
+
+    async def undo_review(self, user_id: int, review_log_id: int) -> SRSUndoResponse:
+        row = (
+            await self.db.execute(
+                select(SRSReviewLog, SRSCard)
+                .join(SRSCard, SRSCard.id == SRSReviewLog.card_id)
+                .where(SRSReviewLog.id == review_log_id, SRSReviewLog.user_id == user_id)
+            )
+        ).first()
+        if row is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found")
+        log, card = row
+        if log.undone:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Review already undone")
+        if (
+            log.previous_state is None
+            or log.previous_due_date is None
+            or log.previous_interval_days is None
+            or log.previous_ease_factor is None
+            or log.previous_repetitions is None
+            or log.previous_lapses is None
+        ):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Review cannot be undone")
+
+        card.state = log.previous_state
+        card.due_date = log.previous_due_date
+        card.interval_days = log.previous_interval_days
+        card.ease_factor = log.previous_ease_factor
+        card.repetitions = log.previous_repetitions
+        card.lapses = log.previous_lapses
+        log.undone = True
+
+        xp_amount = XP_BY_RATING.get(log.rating, 0)
+        user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one()
+        user.xp = max(0, user.xp - xp_amount)
+        self.db.add(
+            XPEvent(
+                user_id=user_id,
+                amount=-xp_amount,
+                reason="srs_review_undo",
+                related_id=log.id,
+            )
+        )
+        await ProgressService(self.db).recompute_user_streak(user_id)
+
+        await self.db.commit()
+        await self.db.refresh(card)
+        await self.db.refresh(log)
+        return SRSUndoResponse(
+            review_log_id=log.id,
+            card_id=card.id,
+            undone=True,
+            restored_state=card.state,
+            restored_due_date=card.due_date,
+        )
+
+    async def get_review_log(
+        self, user_id: int, card_id: int | None = None, limit: int = 20
+    ) -> list[SRSReviewLogResponse]:
+        filters = [SRSReviewLog.user_id == user_id]
+        if card_id is not None:
+            await self._get_owned_card(user_id, card_id)
+            filters.append(SRSReviewLog.card_id == card_id)
+        rows = (
+            await self.db.execute(
+                select(SRSReviewLog)
+                .where(*filters)
+                .order_by(SRSReviewLog.reviewed_at.desc(), SRSReviewLog.id.desc())
+                .limit(limit)
+            )
+        ).scalars().all()
+        return [
+            SRSReviewLogResponse(
+                id=r.id,
+                card_id=r.card_id,
+                rating=r.rating,
+                reviewed_at=r.reviewed_at,
+                undone=r.undone,
+                new_state=None if r.undone else r.new_state,
+            )
+            for r in rows
+        ]
+
+    async def get_caps(self, user_id: int) -> SRSCapsResponse:
+        now = datetime.now(UTC)
+        seen = await self._new_cards_seen_today(user_id, now)
+        limit = settings.srs_daily_new_cards_limit
+        return SRSCapsResponse(
+            daily_new_cards_limit=limit,
+            new_cards_seen_today=seen,
+            new_cards_remaining_today=max(0, limit - seen),
+        )
+
+    async def _get_owned_card(self, user_id: int, card_id: int) -> SRSCard:
+        result = await self.db.execute(
+            select(SRSCard).where(SRSCard.id == card_id, SRSCard.user_id == user_id)
+        )
+        card = result.scalar_one_or_none()
+        if card is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found")
+        return card
+
+    async def _new_cards_seen_today(self, user_id: int, now: datetime) -> int:
+        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        result = await self.db.execute(
+            select(func.count(SRSReviewLog.id))
+            .join(SRSCard, SRSCard.id == SRSReviewLog.card_id)
+            .where(
+                SRSReviewLog.user_id == user_id,
+                SRSReviewLog.undone.is_(False),
+                SRSReviewLog.reviewed_at >= today_start,
+                SRSReviewLog.previous_state == "new",
+            )
+        )
+        return int(result.scalar_one() or 0)

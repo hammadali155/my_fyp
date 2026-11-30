@@ -30,9 +30,12 @@ import com.meher.jawhar.data.api.DeckDto
 import com.meher.jawhar.data.api.DeckDetailResponseDto
 import com.meher.jawhar.data.api.deckDetail
 import com.meher.jawhar.data.api.deleteDeck
+import com.meher.jawhar.data.api.getDecks
+import com.meher.jawhar.data.api.srsCaps
 import com.meher.jawhar.data.api.srsDue
 import com.meher.jawhar.data.api.srsReview
-import com.meher.jawhar.data.api.getDecks
+import com.meher.jawhar.data.api.srsSuspend
+import com.meher.jawhar.data.api.srsUndo
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
 import com.meher.jawhar.nav.LocalNav
@@ -51,7 +54,15 @@ fun FlashcardScreen(showBack: Boolean = false) {
 
     LaunchedEffect(deckId) {
         st.loading = true
-        try { st.enter(api.srsDue(deckId), showBack) } catch (_: Exception) { } finally { st.loading = false }
+        try {
+            st.enter(api.srsDue(deckId), showBack)
+            val caps = api.srsCaps()
+            st.capRemainingNew = caps.new_cards_remaining_today
+            st.capMessage = if (caps.new_cards_remaining_today <= 0) "Daily new cards limit reached. Review cards are still available." else null
+        } catch (_: Exception) {
+        } finally {
+            st.loading = false
+        }
     }
 
     val total = st.queue.size
@@ -66,21 +77,66 @@ fun FlashcardScreen(showBack: Boolean = false) {
             when {
                 st.loading -> JSkeleton(Modifier.fillMaxWidth().height(56.dp), radius = 30.dp)
                 card == null -> JButton("Done", { nav.reset(Dest.Home) })
-                !st.back -> JButton("Show answer", { st.reveal() })
-                else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    JRating.values().forEach { r ->
-                        JRatingButton(r, {
-                            val cardId = card.id
-                            val rating = r.ordinal + 1
-                            if (st.index + 1 >= total) {
-                                nav.go(Dest.ReviewDone)
-                            } else {
-                                st.advance()
-                            }
-                            scope.launch {
-                                try { api.srsReview(cardId, rating) } catch (e: Exception) { }
-                            }
-                        }, Modifier.weight(1f))
+                !st.back -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    st.capMessage?.let { JText(it, t.bodyS, c.onSurfaceVariant) }
+                    JButton("Show answer", { st.reveal() })
+                }
+                else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        JRating.values().forEach { r ->
+                            JRatingButton(r, {
+                                val cardId = card.id
+                                val rating = r.ordinal + 1
+                                if (st.index + 1 >= total) {
+                                    nav.go(Dest.ReviewDone)
+                                } else {
+                                    st.advance()
+                                }
+                                scope.launch {
+                                    try {
+                                        val res = api.srsReview(cardId, rating)
+                                        st.recordReview(res.review_log_id)
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                            }, Modifier.weight(1f))
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        JButton(
+                            "Undo last review",
+                            {
+                                val reviewId = st.lastReviewLogId ?: return@JButton
+                                scope.launch {
+                                    try {
+                                        api.srsUndo(reviewId)
+                                        st.markUndone()
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                            },
+                            Modifier.weight(1f),
+                            JButtonStyle.Tonal,
+                            enabled = st.undoAvailable && st.lastReviewLogId != null,
+                            height = 44.dp,
+                        )
+                        JButton(
+                            "Suspend card",
+                            {
+                                val cardId = card.id
+                                scope.launch {
+                                    try {
+                                        api.srsSuspend(cardId)
+                                        st.suspendCurrent(cardId)
+                                        if (st.index + 1 >= total) nav.go(Dest.ReviewDone) else st.advance()
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                            },
+                            Modifier.weight(1f),
+                            JButtonStyle.Neutral,
+                            height = 44.dp,
+                        )
                     }
                 }
             }

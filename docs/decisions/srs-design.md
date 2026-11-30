@@ -36,6 +36,30 @@ but the single-table SM-2 scheduler, ratings 1–4, and `graduated` state are un
 The `/srs/cards`, `/srs/due`, `/srs/review`, `/srs/stats` endpoints keep their
 existing shapes; new deck endpoints live under `/decks`.
 
+## Addendum 2026-11-30 — SRS deferral closure
+
+Phase 2 closes high-value SRS management gaps while keeping audio and FSRS out of scope.
+
+### Newly implemented
+
+| Behaviour | Status | Where / decision | Client today |
+|---|---|---|---|
+| Suspend/unsuspend cards; suspended cards excluded from due but counted in stats | Implemented | `srs_cards.suspended/suspended_at`, `POST /srs/cards/{id}/suspend|unsuspend` | Yes — Flashcard actions |
+| Undo last review with exact card snapshot restore | Implemented | `srs_review_logs.undone` + snapshot columns, `POST /srs/reviews/{id}/undo`; restores state/due/interval/EF/repetitions/lapses | Yes — Flashcard undo action |
+| Review XP ledger + undo reversal | Implemented | `xp_events` ledger (`reason=srs_review`/`srs_review_undo`) plus `users.xp`; undo recomputes streak from remaining activity | Indirectly — XP/streak surfaces |
+| Daily new-card cap (reviews never blocked) | Implemented | `SRS_DAILY_NEW_CARDS_LIMIT` default 20, `GET /srs/caps`, due queue new-card gating by reviews of previously-new cards today | Yes — Flashcard cap message |
+| Review history and caps endpoints | Implemented | `GET /srs/review-log`, `GET /srs/caps` | No dedicated screen yet |
+| Retention evaluation scaffold | Implemented | `scripts/evaluate_srs.py` (`--db --min-days 30 --target 0.80 --out-dir`), `backend/tests/test_evaluate_srs.py`; mature = previous_interval_days >= 21 | No |
+
+### Still deferred
+
+| Behaviour | Decision | Reason |
+|---|---|---|
+| Audio on flashcards | Deferred | No verified audio asset/source; no invented audio URL |
+| FSRS scheduler | Deferred | Contract remains SM-2 variant; would need real review data and spec change |
+| Offline cached review queue | Deferred | No offline cache/reconciliation path |
+| Retention >=80% at 30 days claim | Deferred research claim | Script exists, but no longitudinal study data/pass claim is made |
+
 ## Addendum 2026-11-24 — L6 SRS completion audit
 
 Nothing in the SRS design or API specs is left implicit. Items marked **deferred**
@@ -62,17 +86,16 @@ reads or could read the behaviour.
 | Behaviour | Decision | Reason / current substitute | Client today |
 |---|---|---|---|
 | Audio on each flashcard | Deferred | No audio asset, player or field exists; PRD FR-SRS-02 remains only partially met | No audio UI |
-| Review-history read endpoint / session summary | Deferred | `srs_review_logs` stores previous/new interval and EF, but there is no read route; `ReviewCompleteScreen` is still mock | Yes — would need a real summary |
+| Review session summary screen | Deferred | `GET /srs/review-log` exists, but `ReviewCompleteScreen` is still mock and not wired to real session summary data | Yes — would need wiring |
 | Deck rename/edit/archive, list cards in a deck, move/remove card between decks | Deferred | `/decks` is intentionally partial; no deck-management screen or route exists | No |
-| Deck-scoped due queue / stats | Deferred under Option A | Due queue is user-scoped; `VocabularyScreen` shows per-deck counts but starts a global queue | Partial |
-| Daily new-card limits, forgetting-threshold priority, ≤15 min / 50 cards acceptance | Deferred | Queue is `due_date ASC` with a limit; priority scoring and retention measurement need study data | No cap/priority UI |
-| Suspend a card | Deferred | No column, state or endpoint; would need a schema change and a UI control | No |
-| Undo last review | Deferred | Review log has no previous state/due/repetitions snapshot and undo would also have to reverse XP/streak | No |
+| Deck-scoped due queue / stats | Deferred under Option A | Due queue accepts optional `deck_id`, but broader deck-scoped stats/management remain partial | Partial |
+| Forgetting-threshold priority, ≤15 min / 50 cards acceptance | Deferred | Queue remains `due_date ASC` with cap gating; priority scoring and timed-session acceptance need study data | No priority UI |
+| Edit card meaning/example overrides | Deferred | No update endpoint; custom `front`/`back` supplied at creation remain authoritative | No |
 | Edit card meaning/example overrides | Deferred | No update endpoint; custom `front`/`back` supplied at creation remain authoritative | No |
 | Single-card duplicate add returns the existing card | Deferred | Bulk add skips duplicates; single create still returns the new card or 409 when a unique constraint applies | No screen calls create today |
 | Full `decks`/`cards`/`card_reviews` schema, ratings 1–5, `/srs/decks`, `mastered` label | Not applicable — Option A rejected it | `graduated` is the terminal mastered state; the new `/decks` router is the agreed partial step | N/A |
 | Redis hot queue `srs:due:{user_id}` | Deferred | Redis is optional and not deployed; SQLite/Postgres is canonical | No |
 | Weak-area remedial injection into SRS | Deferred | Needs learning-path weak-area tracking and a corpus-grounded card generator | No |
-| Retention ≥80% at 30 days / evaluation scaffold | Deferred research task | Cannot be measured before longitudinal usage data; no pass rate is claimed | No |
+| Retention ≥80% at 30 days claim | Deferred research claim | `scripts/evaluate_srs.py` reports mature retention honestly; no 30-day longitudinal pass rate is claimed yet | No |
 | Offline cached review queue | Deferred | Ktor client fetches live; no offline cache/reconciliation path exists | No |
 | FSRS scheduler | Deferred | Would change the SM-2 contract in FR-SRS-01; needs real review data | No |

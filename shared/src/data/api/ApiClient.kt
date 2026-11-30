@@ -252,6 +252,26 @@ suspend fun ApiClient.srsStats(): SrsStatsDto =
 suspend fun ApiClient.srsDeleteCard(cardId: Int) =
     authorizedDelete("$currentBaseUrl/api/v1/srs/cards/$cardId")
 
+suspend fun ApiClient.srsSuspend(cardId: Int): SrsCardDto =
+    authorizedPost("$currentBaseUrl/api/v1/srs/cards/$cardId/suspend", JsonObject(emptyMap())).body()
+
+suspend fun ApiClient.srsUnsuspend(cardId: Int): SrsCardDto =
+    authorizedPost("$currentBaseUrl/api/v1/srs/cards/$cardId/unsuspend", JsonObject(emptyMap())).body()
+
+suspend fun ApiClient.srsUndo(reviewLogId: Int): SrsUndoResponseDto =
+    authorizedPost("$currentBaseUrl/api/v1/srs/reviews/$reviewLogId/undo", JsonObject(emptyMap())).body()
+
+suspend fun ApiClient.srsReviewLog(cardId: Int? = null, limit: Int = 20): List<SrsReviewLogDto> {
+    val params = buildList {
+        if (cardId != null) add("card_id=$cardId")
+        add("limit=$limit")
+    }.joinToString("&")
+    return authorizedGet("$currentBaseUrl/api/v1/srs/review-log?$params").body()
+}
+
+suspend fun ApiClient.srsCaps(): SrsCapsDto =
+    authorizedGet("$currentBaseUrl/api/v1/srs/caps").body()
+
 // ---------- Decks ----------
 
 suspend fun ApiClient.getDecks(): List<DeckDto> =
