@@ -76,10 +76,12 @@ class MorphologyAnalyzeResponse(BaseModel):
     root: str | None = None
     lemma: str | None = None
     pos_tag: str | None = None
+    pos_label: str | None = None
     detected_form: VerbFormInfo | None = None
     is_quranic: bool
     source: str = Field(default="rules", description="corpus | camel | rules")
     pattern: str | None = None
+    feature_labels: list[str] = Field(default_factory=list)
     features_json: dict[str, Any] | None = None
 
 

@@ -40,8 +40,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.meher.jawhar.data.LocalApi
+import com.meher.jawhar.data.posLabel
 import com.meher.jawhar.data.SubmitTracker
-import com.meher.jawhar.data.api.AnalyzeResponseDto
+import com.meher.jawhar.data.api.MorphologyAnalyzeResponseDto
 import com.meher.jawhar.data.api.WordFamilyResponseDto
 import com.meher.jawhar.data.api.ConjugateResponseDto
 import com.meher.jawhar.data.api.NahwParseResponseDto
@@ -72,7 +73,7 @@ fun SarfEngineScreen(timeout: Boolean = false) {
     val t = Jawhar.type
     var word by remember { mutableStateOf("يَكْتُبُونَ") }
     var failed by remember { mutableStateOf(timeout) }
-    var result by remember { mutableStateOf<AnalyzeResponseDto?>(null) }
+    var result by remember { mutableStateOf<MorphologyAnalyzeResponseDto?>(null) }
     val submitTracker = remember { SubmitTracker() }
 
     LaunchedEffect(submitTracker.requestId) {
@@ -80,7 +81,7 @@ fun SarfEngineScreen(timeout: Boolean = false) {
         failed = false
         result = null
         try {
-            result = api.analyze(word)
+            result = api.analyzeFull(word)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -98,7 +99,15 @@ fun SarfEngineScreen(timeout: Boolean = false) {
         right = JI.More,
         cta = {
             if (failed) JButton("Back", { nav.back() }, style = JButtonStyle.Neutral)
-            else if (showResult) TwoButtons("Word family", { nav.go(Dest.WordFamily) }, "Conjugation", { nav.go(Dest.Conjugation) })
+            else if (showResult) {
+                val r = result
+                TwoButtons(
+                    "Word family",
+                    { nav.go(Dest.WordFamily, r?.root) },
+                    "Conjugation",
+                    { nav.go(Dest.Conjugation, ConjugationNavArg(root = r?.root ?: "كتب", form = r?.detected_form?.form_number ?: 1, lemma = r?.lemma)) },
+                )
+            }
         },
     ) {
         JCard(Modifier.fillMaxWidth(), radius = 30.dp, padding = 20.dp) {
@@ -125,21 +134,38 @@ fun SarfEngineScreen(timeout: Boolean = false) {
             }
             showResult -> {
                 val r = result!!
+                val rootLetters = (r.root ?: "—").let { root ->
+                    if (root.contains(" ")) root.split(" ").filter { it.isNotBlank() }.take(3)
+                    else root.toList().map { it.toString() }.take(3)
+                }
                 HeroCard(color = c.primaryContainer, starColor = c.primary, stars = listOf(StarSpec(330.dp, 20.dp, 220.dp, 0.2f))) {
                     JText("ROOT", t.labelS, c.onPrimaryContainer)
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            (r.root ?: "—").split(" ").take(3).forEach { l ->
+                            rootLetters.forEach { l ->
                                 Box(Modifier.size(56.dp).clip(CircleShape).background(c.bgSurface), contentAlignment = Alignment.Center) { JArabic(l, t.arabicHeading, c.onPrimaryContainer) }
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) { JText("Pattern", t.labelM, c.onPrimaryContainer.copy(alpha = 0.8f)); JText(r.pattern ?: "—", t.titleM, c.onSurface) }
                         Column(Modifier.weight(1f)) { JText("Lemma", t.labelM, c.onPrimaryContainer.copy(alpha = 0.8f)); JText(r.lemma ?: "—", t.titleM, c.onSurface) }
                     }
+                    r.detected_form?.let { form ->
+                        JText("Form ${form.form_number}: ${form.name}", t.labelM, c.onPrimaryContainer.copy(alpha = 0.9f))
+                    }
                 }
-                listOf("POS" to (r.pos_tag ?: "—"), "Source" to (r.source ?: "—"), "In corpus" to if (r.is_quranic == true) "Yes" else "No").chunked(2).forEach { pair ->
+                if (r.feature_labels.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        r.feature_labels.forEach { label -> JTag(label) }
+                    }
+                }
+                listOf(
+                    "Part of speech" to (r.pos_label ?: posLabel(r.pos_tag) ?: "—"),
+                    "Pattern" to (r.pattern ?: "—"),
+                    "Source" to (r.source ?: "—"),
+                    "In corpus" to if (r.is_quranic == true) "Yes" else "No",
+                ).chunked(2).forEach { pair ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         pair.forEach { (a, b) ->
                             Column(Modifier.weight(1f).clip(SquircleShape(22.dp)).background(c.bgSurfaceVariant).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -156,21 +182,24 @@ fun SarfEngineScreen(timeout: Boolean = false) {
 
 @Composable
 fun WordFamilyScreen() {
+    val nav = LocalNav.current
     val api = LocalApi.current
     val c = Jawhar.colors
     val t = Jawhar.type
+    val root = (nav.currentArg as? String)?.takeIf { it.isNotBlank() } ?: "كتب"
     var filter by remember { mutableStateOf(0) }
     var family by remember { mutableStateOf<WordFamilyResponseDto?>(null) }
     var loading by remember { mutableStateOf(true) }
 
-    LaunchedEffect(Unit) {
-        try { family = api.wordFamily("كتب") } catch (e: Exception) { } finally { loading = false }
+    LaunchedEffect(root) {
+        loading = true
+        try { family = api.wordFamily(root) } catch (_: Exception) { family = null } finally { loading = false }
     }
 
     val groups = family?.groups ?: emptyList()
     val allColors = listOf(c.primaryContainer, c.accentContainer, c.infoContainer, c.successContainer, c.errorContainer)
     val nodes = groups.take(5).mapIndexed { i, g ->
-        Triple(g.lemma ?: g.pos_tag ?: "?", allColors[i % allColors.size], -90.0 + i * 72.0)
+        Triple(g.lemma ?: posLabel(g.pos_tag) ?: "?", allColors[i % allColors.size], -90.0 + i * 72.0)
     }
 
     Page(title = "Word family", right = JI.More) {
@@ -210,7 +239,7 @@ fun WordFamilyScreen() {
                 Row(Modifier.fillMaxWidth().clip(SquircleShape(26.dp)).background(c.bgSurfaceVariant).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         JText(g.lemma ?: "—", t.titleM, c.onSurface)
-                        JText("${g.pos_tag ?: "—"} · ${g.count} occurrences", t.bodyS, c.onSurfaceVariant)
+                        JText("${posLabel(g.pos_tag) ?: "—"} · ${g.count} occurrences", t.bodyS, c.onSurfaceVariant)
                     }
                     if (g.lemma != null) JArabic(g.lemma, t.arabicHeading, c.onSurface)
                 }
@@ -219,60 +248,100 @@ fun WordFamilyScreen() {
     }
 }
 
+data class ConjugationNavArg(val root: String, val form: Int = 1, val lemma: String? = null)
+
 @Composable
 fun ConjugationScreen() {
+    val nav = LocalNav.current
     val api = LocalApi.current
     val c = Jawhar.colors
     val t = Jawhar.type
+    val arg = nav.currentArg as? ConjugationNavArg
+    val root = arg?.root?.takeIf { it.isNotBlank() } ?: "كتب"
     var tense by remember { mutableStateOf(0) }
     var voice by remember { mutableStateOf(0) }
-    var formIdx by remember { mutableStateOf(0) }
+    var formIdx by remember { mutableStateOf(((arg?.form ?: 1) - 1).coerceIn(0, 9)) }
     val formNumber = formIdx + 1
     var conjugation by remember { mutableStateOf<ConjugateResponseDto?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(formNumber) {
+    LaunchedEffect(root, formNumber) {
         loading = true
-        try { conjugation = api.conjugate("كتب", formNumber) } catch (e: Exception) { } finally { loading = false }
+        loadError = null
+        try {
+            conjugation = api.conjugate(root, formNumber)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            loadError = e.message ?: "Could not load conjugation"
+            conjugation = null
+        } finally {
+            loading = false
+        }
     }
+
+    val tenseKey = when (tense) { 1 -> "present"; 2 -> "imperative"; else -> "past" }
+    val voiceKey = if (voice == 1) "passive" else "active"
+    val selectedTable = conjugation?.tables?.firstOrNull { it.tense == tenseKey && it.voice == voiceKey }
 
     Page(title = "Conjugation", right = JI.More) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                JText("to write", t.titleL, c.onSurface)
-                JText("Form $formNumber · Root ك ت ب", t.bodyM, c.onSurfaceVariant)
+                JText(conjugation?.form_name ?: "Verb form", t.titleL, c.onSurface)
+                JText("Form $formNumber · Root ${root.toList().joinToString(" ")}", t.bodyM, c.onSurfaceVariant)
+                if (arg?.lemma != null) JText(arg.lemma, t.bodyS, c.onSurfaceSubtle)
             }
-            JArabic(conjugation?.past ?: "كَتَبَ", t.arabicWordL, c.onSurface)
+            JArabic(conjugation?.past ?: root, t.arabicWordL, c.onSurface)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Past", "Present", "Command").forEachIndexed { i, l -> JChip(l, tense == i, { tense = i }) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Past", "Present", "Command").forEachIndexed { i, l -> JChip(l, tense == i, { tense = i }) }
+        }
         JSegmented(listOf("Active", "Passive"), voice, { voice = it })
         if (loading) {
-            repeat(5) { JSkeleton(Modifier.fillMaxWidth().height(52.dp), radius = 18.dp) }
+            repeat(6) { JSkeleton(Modifier.fillMaxWidth().height(52.dp), radius = 18.dp) }
+        } else if (loadError != null) {
+            JInfoCard(loadError ?: "Could not load conjugation", "Check your connection and try again.", tone = JTone.Neutral, icon = JI.Alert)
         } else if (conjugation?.supported == false) {
-            JInfoCard(conjugation?.unsupported_reason ?: "This root pattern is not yet supported.", "", tone = JTone.Neutral, icon = JI.Info)
+            JInfoCard(
+                conjugation?.unsupported_reason ?: "This root pattern is not yet supported.",
+                "Generated grammar table — not corpus-verified.",
+                tone = JTone.Neutral,
+                icon = JI.Info,
+            )
         } else {
-            Row(Modifier.fillMaxWidth()) {
-                Spacer(Modifier.width(58.dp))
-                listOf("Singular", "Dual", "Plural").forEach { JText(it, t.labelM, c.onSurfaceSubtle, Modifier.weight(1f), TextAlign.Center) }
+            conjugation?.disclaimer?.let {
+                JInfoCard(it, "", tone = JTone.Neutral, icon = JI.Info)
             }
-            val selected = when (tense) { 1 -> conjugation?.present; 2 -> conjugation?.imperative; else -> conjugation?.past }
-            Mock.conjugation.forEachIndexed { r, row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    JText(row.label, t.labelM, c.onSurfaceVariant, Modifier.width(52.dp))
-                    row.forms.forEachIndexed { cIdx, f ->
-                        Box(
-                            Modifier.weight(1f).height(52.dp).clip(SquircleShape(18.dp)).background(if (r == 0 && cIdx == 0) c.primaryContainer else c.bgSurfaceVariant),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            val display = if (r == 0 && cIdx == 0) selected ?: f else f
-                            if (display == "—") JText(display, t.bodyM, c.onSurfaceSubtle) else JArabic(display, t.arabicTitle, c.onSurface)
+            if (selectedTable == null) {
+                JInfoCard("No table for this combination", "Try a different tense or voice.", tone = JTone.Neutral, icon = JI.Info)
+            } else {
+                selectedTable.rows.forEach { row ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(SquircleShape(18.dp)).background(c.bgSurfaceVariant).padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            JText(row.pronoun_en, t.labelM, c.onSurfaceSubtle)
+                            JArabic(row.pronoun, t.arabicTitle, c.onSurfaceVariant)
                         }
+                        if (row.form == "—") JText("—", t.bodyM, c.onSurfaceSubtle)
+                        else JArabic(row.form, t.arabicTitle, c.onSurface)
                     }
+                }
+            }
+            if (!conjugation?.notes.isNullOrEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    conjugation!!.notes.forEach { note -> JText("• $note", t.bodyS, c.onSurfaceVariant) }
                 }
             }
         }
         JText("Verb form", t.labelM, c.onSurfaceSubtle)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("I", "II", "III", "IV", "V", "VI").forEachIndexed { i, l -> JChip(l, formIdx == i, { formIdx = i }) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X").forEachIndexed { i, l ->
+                JChip(l, formIdx == i, { formIdx = i })
+            }
+        }
     }
 }
 

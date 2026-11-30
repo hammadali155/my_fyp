@@ -62,7 +62,10 @@ data class AnalyzeResponseDto(
     val root: String? = null,
     val lemma: String? = null,
     val pos_tag: String? = null,
+    val pos_label: String? = null,
     val pattern: String? = null,
+    val feature_labels: List<String> = emptyList(),
+    val detected_form: VerbFormDto? = null,
     val source: String? = null,
     val is_quranic: Boolean? = null,
 )
@@ -172,16 +175,36 @@ data class RootRankResponseDto(val items: List<RootRankItemDto>, val total: Int)
 data class RootRankItemDto(val root: String, val occurrence_count: Int)
 
 @Serializable
+data class ConjugationRowDto(
+    val pronoun: String,
+    val pronoun_en: String,
+    val form: String,
+)
+
+@Serializable
+data class ConjugationTableDto(
+    val tense: String,
+    val voice: String,
+    val label: String,
+    val rows: List<ConjugationRowDto> = emptyList(),
+)
+
+@Serializable
 data class ConjugateResponseDto(
     val root: String,
     val form: Int,
     val supported: Boolean,
     val unsupported_reason: String? = null,
+    val root_type: String? = null,
+    val verified: Boolean = false,
+    val disclaimer: String? = null,
     val past: String? = null,
     val present: String? = null,
     val imperative: String? = null,
     val verbal_noun_pattern: String? = null,
     val form_name: String? = null,
+    val tables: List<ConjugationTableDto> = emptyList(),
+    val notes: List<String> = emptyList(),
 )
 
 @Serializable
@@ -302,10 +325,12 @@ data class MorphologyAnalyzeResponseDto(
     val root: String?,
     val lemma: String?,
     val pos_tag: String?,
+    val pos_label: String? = null,
     val detected_form: VerbFormDto?,
     val is_quranic: Boolean,
     val source: String?,
     val pattern: String?,
+    val feature_labels: List<String> = emptyList(),
     val features_json: Map<String, JsonElement>?,
 )
 

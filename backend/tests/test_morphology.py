@@ -60,6 +60,54 @@ async def test_analyze_word_quranic(client: AsyncClient, seed_quran_data: None):
     assert data["lemma"] == "رَحْمَن"
 
 
+def test_derive_pattern_replaces_root_letters():
+    from app.services.morphology_service import derive_pattern
+
+    assert derive_pattern("كِتَاب", "كتب") == "فِعَال"
+    assert derive_pattern("مَكْتَب", "كتب") == "مَفْعَل"
+    assert derive_pattern("دَعَا", "دعو") == "فَعَل"
+    assert derive_pattern("رَمَى", "رمي") == "فَعَل"
+    assert derive_pattern("اسْم", "سمو") is None
+    assert derive_pattern(None, "كتب") is None
+
+
+@pytest.mark.asyncio
+async def test_analyze_word_returns_learner_labels(client: AsyncClient, seed_quran_data: None, db_session):
+    from app.models.quran import Word
+
+    db_session.add(
+        Word(
+            verse_id=1,
+            position=20,
+            text_uthmani="قَرَأَ",
+            text_imlaei="قرا",
+            translation_en="he read",
+            root="قرا",
+            lemma="قَرَأَ",
+            pos_tag="V",
+            tense="past",
+            voice="active",
+            gender="M",
+            number="S",
+            person="3",
+        )
+    )
+    await db_session.commit()
+
+    response = await client.post("/api/v1/morphology/analyze", json={"word": "قَرَأَ"})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["pos_label"] == "Verb"
+    assert data["pattern"] == "فَعَلَ"
+    assert data["feature_labels"] == [
+        "Past tense",
+        "Active voice",
+        "3rd person",
+        "Masculine",
+        "Singular",
+    ]
+
+
 @pytest.mark.asyncio
 async def test_analyze_word_prefers_exact_match_over_stem_collision(client: AsyncClient, seed_quran_data: None, db_session):
     from app.models.quran import Verse, Word
@@ -168,7 +216,7 @@ async def test_analyze_word_camel_source_when_not_in_corpus(client: AsyncClient,
     assert data["root"] == "كتب"
     assert data["lemma"] == "كَتَبَ"
     assert data["pos_tag"] == "verb"
-    assert data["pattern"] == "1َ2َ3َ"
+    assert data["pattern"] == "فَعَلَ"
     assert data["is_quranic"] is False
 
 

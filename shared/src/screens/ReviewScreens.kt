@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.meher.jawhar.data.LocalApi
+import com.meher.jawhar.data.posLabel
 import com.meher.jawhar.data.api.SrsCardDto
 import com.meher.jawhar.data.api.DeckDto
 import com.meher.jawhar.data.api.srsDue
@@ -94,7 +95,7 @@ fun FlashcardScreen(showBack: Boolean = false) {
                 if (!st.back) {
                     Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         JTag(if (card.new_card) "New word" else "Review")
-                        if (card.word_pos_tag != null) JTag(card.word_pos_tag)
+                        if (card.word_pos_tag != null) JTag(posLabel(card.word_pos_tag) ?: "—")
                     }
                     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         JArabic(card.front, t.arabicWordXL, c.onPrimaryContainer)

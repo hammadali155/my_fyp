@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.meher.jawhar.data.LocalApi
+import com.meher.jawhar.data.posLabel
 import com.meher.jawhar.data.api.SurahDto
 import com.meher.jawhar.data.api.SearchItemDto
 import com.meher.jawhar.data.api.search
@@ -246,7 +247,7 @@ fun WordSheet(word: com.meher.jawhar.data.api.WordDto?, visible: Boolean, onDism
             listOf(
                 "Root" to (word?.root ?: "\u2014"),
                 "Pattern" to (word?.pattern ?: "\u2014"),
-                "Part of speech" to (word?.pos_tag ?: "\u2014"),
+                "Part of speech" to (posLabel(word?.pos_tag) ?: "\u2014"),
                 "Lemma" to (word?.lemma ?: "\u2014"),
             ).forEach { (a, b) ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
