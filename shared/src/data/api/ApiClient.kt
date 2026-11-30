@@ -473,3 +473,20 @@ suspend fun ApiClient.markNotificationRead(notificationId: Int): NotificationDto
 
 suspend fun ApiClient.deleteNotification(notificationId: Int) =
     authorizedDelete("$currentBaseUrl/api/v1/notifications/$notificationId")
+suspend fun ApiClient.progressSummary(): ProgressSummaryDto =
+    authorizedGet("$currentBaseUrl/api/v1/progress/summary").body()
+
+suspend fun ApiClient.leaderboard(period: String = "weekly", limit: Int = 20): LeaderboardResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/progress/leaderboard?period=$period&limit=$limit").body()
+
+suspend fun ApiClient.dailyChallenge(): DailyChallengeResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/challenges/daily").body()
+
+suspend fun ApiClient.completeDailyChallenge(
+    challengeKey: String,
+    optionId: String,
+): DailyChallengeCompleteResponseDto =
+    authorizedPost(
+        "$currentBaseUrl/api/v1/challenges/daily/complete",
+        DailyChallengeCompleteRequestDto(challengeKey, optionId),
+    ).body()

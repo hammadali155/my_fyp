@@ -43,7 +43,7 @@ Deliver a working MVP (Month 4), Beta (Month 5), and Release Candidate (Month 6)
 | 4 | Auth: register/login/refresh/logout + JWT + bcrypt | 3 | 2d | me |
 | 5 | Quran ingestion script (verses, words, annotations) | 3 | 2d | me |
 | 6 | Quran read endpoints (surahs, verses, words, search) | 5 | 1d | me |
-| 7 | Redis wiring + rate limiting middleware | 2 | 1d | me |
+| 7 | Redis cache client + best-effort read caching (rate limiting deferred) | 2 | 1d | me |
 | 8 | KMP client scaffold (shared `client/` Compose Multiplatform: androidApp / iosApp / desktopApp / web target) | 1 | 1d | me |
 | 9 | Auth screens + token handling (shared client) | 4 | 2d | me |
 | 10 | CI (ruff, mypy, pytest, build) | 2 | 1d | me |

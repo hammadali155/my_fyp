@@ -266,9 +266,10 @@ Base URL: `/api/v1`
 
 > Note: per decision `docs/decisions/srs-design.md` (Option A), SRS uses a single
 > `srs_cards` table + `srs_review_logs`, ratings 1–4 and terminal state `graduated`.
-> Decks are a partial step with their own `/decks` router; deck-scoped due queues,
-> suspension, undo, daily new-card limits and Redis hot queues are deferred.
-> FSRS is deferred. See the L6 coverage tables in the decision memo.
+> Decks have their own `/decks` router. Suspend/unsuspend, exact undo, daily
+> new-card limits (`SRS_DAILY_NEW_CARDS_LIMIT`) and review history with `new_state`
+> are implemented (migration `c4d8e1f2a3b5`). Redis hot queues, audio, FSRS and
+> retention evaluation remain deferred. See `docs/decisions/srs-design.md`.
 
 ### 4.7 Learning Path
 | Method | Route | Description |
@@ -465,22 +466,35 @@ Script: `scripts/ingest_quran.py`
 
 ## 9. Rate Limiting & Caching
 
-### 9.1 Rate Limits (Redis counters)
-| Endpoint group | Limit |
-|----------------|-------|
+### 9.1 Rate Limits
+Rate limiting is **out of scope** for the current build. No Redis counters,
+`rl:*` keys or middleware are implemented; the table below remains a future
+design note, not a live contract.
+
+| Endpoint group | Planned limit |
+|----------------|---------------|
 | Auth | 20 req/min/IP |
 | Sarf/Nahw | 30 req/min/user |
 | Tutor chat | 60 req/min/user |
 | Quran lookup | 300 req/min/user |
 | Global API | 1000 req/min/IP |
 
-### 9.2 Cache Strategy
-| Key | TTL | Purpose |
-|-----|-----|---------|
-| `quran:verse:{id}` | 24h | Verse + words JSON |
-| `sarf:{word}` | 24h | Morphology analysis result |
-| `nahw:{text-hash}` | 24h | Parse result |
-| `srs:due:{user_id}` | 30s | Hot review queue snapshot |
+### 9.2 Cache Strategy (implemented, cache-only)
+`app/core/cache.py::CacheClient` is disabled by default (`CACHE_ENABLED=false`)
+and degrades to a no-op on any Redis failure with one warning. Keys are prefixed
+with `CACHE_KEY_PREFIX` (default `jawhar:`) and expire after `CACHE_TTL_SECONDS`
+(default 300). Only read endpoints are cached; there are no session, SRS hot-queue
+or rate-limit keys.
+
+| Key pattern | TTL | Purpose |
+|-------------|-----|---------|
+| `quran:surahs[?query]` | `CACHE_TTL_SECONDS` | Surah list JSON, keyed by sorted query params |
+| `quran:roots[?query]` | `CACHE_TTL_SECONDS` | Ranked roots JSON, keyed by sorted query params |
+| `quran:verses[?query]` | `CACHE_TTL_SECONDS` | Verse list JSON, keyed by sorted query params |
+| `quran:verse:{id}` | planned 24h | Verse + words JSON (not yet wired) |
+| `sarf:{word}` | planned 24h | Morphology analysis result (not yet wired) |
+| `nahw:{text-hash}` | planned 24h | Parse result (not yet wired) |
+| `srs:due:{user_id}` | planned 30s | Hot review queue snapshot (deferred) |
 
 ---
 
@@ -493,9 +507,11 @@ Script: `scripts/ingest_quran.py`
 - JWT claims: `sub` (user id), `iat`, `exp`, `type`
 
 ### 10.2 Authorization
-- Role check middleware: `user` vs `admin`
-- Resource ownership checks on all user-specific routes (SRS, chat, path)
-- Admin-only: content management, user lookup
+- `require_admin` dependency enforces `user` vs `admin` on every `/admin` route.
+- Resource ownership checks on all user-specific routes (SRS, chat, path, decks, notifications).
+- Admin-only: read-only user/content/audit overview and lesson visibility toggles.
+- Registration ignores any client-supplied `role`; `scripts/create_admin.py` is the
+  only supported way to create/promote an admin and refuses remote/prod URLs.
 
 ### 10.3 Input Validation
 - Pydantic models for all request bodies
@@ -524,9 +540,10 @@ Script: `scripts/ingest_quran.py`
 - Redis cache invalidation
 
 ### 11.3 Evaluation Scripts
-- `evaluate_sarf.py`: 500-word sample vs corpus.quran.com → accuracy/precision/recall
-- `evaluate_tutor.py`: 50 conversation samples → expert Likert scores
-- `evaluate_srs.py`: retention at 7/30-day vs control
+- `evaluate_sarf.py`: seeded split-sample root accuracy with honest weak-`#` accounting
+- `evaluate_tutor.py`: 30 fixed questions with DB anchors; no pass rate claimed without a real Gemini run
+- `evaluate_srs.py`: retention/coverage evidence for the deferral decisions
+- `evaluate_nahw.py`: role_key, raw dep label and head accuracy vs EQTB gold; calls sidecars directly so corpus-first mapping cannot leak gold. Both real baselines are currently `NOT MEASURED` (see `docs/evaluation/nahw-baseline.md`).
 
 ### 11.4 E2E
 - Shared UI flow tests: Compose UI tests in `commonTest` + Android instrumented tests (auth → sarf → srs → tutor)

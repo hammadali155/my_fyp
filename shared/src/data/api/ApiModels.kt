@@ -810,3 +810,78 @@ data class NotificationListDto(
     val total: Int,
     val unread_count: Int,
 )
+
+@Serializable
+data class ProgressDayDto(
+    val date: String,
+    val label: String,
+    val xp: Int,
+)
+
+@Serializable
+data class ProgressSummaryDto(
+    val level: String,
+    val xp_total: Int,
+    val xp_weekly: Int,
+    val streak_days: Int,
+    val active_days: Int,
+    val badges_earned: Int,
+    val badges_total: Int,
+    val weekly_xp: List<ProgressDayDto> = emptyList(),
+)
+
+@Serializable
+data class LeaderboardEntryDto(
+    val rank: Int,
+    val user_id: Int,
+    val name: String,
+    val xp: Int,
+    val is_current_user: Boolean,
+)
+
+@Serializable
+data class LeaderboardResponseDto(
+    val period: String,
+    val week_start: String? = null,
+    val entries: List<LeaderboardEntryDto> = emptyList(),
+    val current_user: LeaderboardEntryDto? = null,
+)
+
+@Serializable
+data class DailyChallengeOptionDto(
+    val id: String,
+    val text: String,
+)
+
+@Serializable
+data class DailyChallengeResponseDto(
+    val challenge_date: String,
+    val challenge_key: String,
+    val prompt: String,
+    val word_id: Int,
+    val word_text: String,
+    val verse_id: Int,
+    val surah_number: Int,
+    val ayah_number: Int,
+    val verse_text_uthmani: String,
+    val options: List<DailyChallengeOptionDto> = emptyList(),
+    val completed: Boolean = false,
+    val best_score: Int? = null,
+)
+
+@Serializable
+data class DailyChallengeCompleteRequestDto(
+    val challenge_key: String,
+    val option_id: String,
+)
+
+@Serializable
+data class DailyChallengeCompleteResponseDto(
+    val challenge_date: String,
+    val challenge_key: String,
+    val correct: Boolean,
+    val score: Int,
+    val correct_option_id: String,
+    val xp_awarded: Int,
+    val already_completed: Boolean,
+)

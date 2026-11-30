@@ -491,15 +491,22 @@ the due queue and from `due_now`.
 
 ## 7. Redis Keys
 
-| Key | Type | TTL | Purpose |
-|-----|------|-----|---------|
-| `session:{jti}` | string (user_id JSON) | 15m | access-token session |
-| `srs:due:{user_id}` | set | 30s | hot due-card ids snapshot |
-| `sarf:{word}` | string JSON | 24h | analysis cache |
-| `nahw:{hash(text)}` | string JSON | 24h | parse cache |
-| `quran:verse:{verse_id}` | string JSON | 24h | verse+words+annotation bundle |
-| `rl:{route}:{user_id}` | counter | window | rate limiting |
-| `tutor:{session_id}:ctx` | string JSON | 15m | compact context for Gemini |
+Redis is an optional, best-effort read cache; PostgreSQL remains the only source
+of truth. The client is disabled by default (`CACHE_ENABLED=false`), prefixes all
+keys with `CACHE_KEY_PREFIX` (default `jawhar:`), and uses `CACHE_TTL_SECONDS`
+(default 300). Any connection/command failure disables caching for the process
+with a single warning. No session, hot-queue, context or rate-limit keys exist.
+
+| Key pattern | Type | TTL | Status | Purpose |
+|-------------|------|-----|--------|---------|
+| `quran:surahs[?query]` | string JSON | `CACHE_TTL_SECONDS` | implemented | Surah list, keyed by sorted query params |
+| `quran:roots[?query]` | string JSON | `CACHE_TTL_SECONDS` | implemented | Ranked roots, keyed by sorted query params |
+| `quran:verses[?query]` | string JSON | `CACHE_TTL_SECONDS` | implemented | Verse list, keyed by sorted query params |
+| `quran:verse:{verse_id}` | string JSON | planned 24h | deferred | Verse + words + annotation bundle |
+| `sarf:{word}` | string JSON | planned 24h | deferred | Morphology result |
+| `nahw:{hash(text)}` | string JSON | planned 24h | deferred | Parse result |
+| `srs:due:{user_id}` | set | planned 30s | deferred | Hot due-card ids |
+| `rl:{route}:{user_id}` | counter | window | out of scope | Rate limiting |
 
 ---
 

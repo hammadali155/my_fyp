@@ -32,6 +32,7 @@ from app.db.session import async_session_factory, engine  # noqa: E402
 from app.models.badge import Badge, UserBadge  # noqa: E402
 from app.models.bookmark import Bookmark  # noqa: E402
 from app.models.chat import ChatMessage, ChatSession  # noqa: E402
+from app.models.challenge import DailyChallengeCompletion  # noqa: E402
 from app.models.deck import Deck  # noqa: E402
 from app.models.notification import Notification, NotificationSettings  # noqa: E402
 from app.models.path import (  # noqa: E402
@@ -44,8 +45,10 @@ from app.models.path import (  # noqa: E402
 from app.models.quran import Word  # noqa: E402
 from app.models.srs import SRSCard, SRSReviewLog  # noqa: E402
 from app.models.user import RefreshToken, User  # noqa: E402
+from app.models.xp_event import XPEvent  # noqa: E402
 from app.schemas.deck import DeckCreate  # noqa: E402
 from app.schemas.path import QuizAnswerRequest  # noqa: E402
+from app.services.challenge_service import challenge_key_for_date  # noqa: E402
 from app.services.deck_service import DeckService  # noqa: E402
 from app.services.frequency_service import PLACEHOLDER_ROOT  # noqa: E402
 from app.services.lesson_seed import seed_lessons  # noqa: E402
@@ -173,6 +176,12 @@ async def _clear_demo_data(db: AsyncSession, user_id: int) -> None:
         delete(RefreshToken).where(RefreshToken.user_id == user_id)
     )
     await db.execute(delete(Deck).where(Deck.user_id == user_id))
+    await db.execute(
+        delete(DailyChallengeCompletion).where(
+            DailyChallengeCompletion.user_id == user_id
+        )
+    )
+    await db.execute(delete(XPEvent).where(XPEvent.user_id == user_id))
     await db.commit()
 
 
@@ -439,10 +448,76 @@ async def _finalize_user(
     review_xp = sum(XP_BY_RATING[log.rating] for log in logs)
     quiz_xp = sum(scores) * XP_PER_CORRECT
     lesson_xp = lessons_completed * LESSON_COMPLETE_XP
-    user.xp = lesson_xp + quiz_xp + review_xp
+    challenge_xp = 20 * 3
+    user.xp = lesson_xp + quiz_xp + review_xp + challenge_xp
     user.streak_days = TARGET_STREAK
     user.last_review_date = now.date()
     user.last_activity_date = now.date()
+
+    events = [
+        XPEvent(
+            user_id=user.id,
+            amount=XP_BY_RATING[log.rating],
+            reason="review",
+            created_at=log.reviewed_at,
+        )
+        for log in logs
+    ]
+    attempts = (
+        await db.execute(
+            select(QuizAttempt).where(
+                QuizAttempt.user_id == user.id,
+                QuizAttempt.status == "submitted",
+            )
+        )
+    ).scalars().all()
+    for attempt in attempts:
+        events.append(
+            XPEvent(
+                user_id=user.id,
+                amount=(attempt.score or 0) * XP_PER_CORRECT,
+                reason="quiz",
+                created_at=attempt.completed_at or now,
+                related_id=attempt.id,
+            )
+        )
+    completed_lessons = (
+        await db.execute(
+            select(UserLesson).where(
+                UserLesson.user_id == user.id,
+                UserLesson.status == "completed",
+            )
+        )
+    ).scalars().all()
+    for row in completed_lessons:
+        events.append(
+            XPEvent(
+                user_id=user.id,
+                amount=LESSON_COMPLETE_XP,
+                reason="lesson",
+                created_at=row.completed_at or now,
+                related_id=row.lesson_id,
+            )
+        )
+    for offset in range(3):
+        challenge_date = now.date() - timedelta(days=offset)
+        events.append(
+            XPEvent(
+                user_id=user.id,
+                amount=20,
+                reason="challenge",
+                created_at=now - timedelta(days=offset),
+            )
+        )
+        db.add(
+            DailyChallengeCompletion(
+                user_id=user.id,
+                challenge_date=challenge_date,
+                challenge_key=challenge_key_for_date(challenge_date),
+                score=1,
+            )
+        )
+    db.add_all(events)
     await db.flush()
     await ProgressService(db).check_and_award_badges(user.id)
     await db.commit()

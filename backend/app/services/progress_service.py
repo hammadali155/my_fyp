@@ -1,20 +1,31 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
 from app.models.badge import Badge, UserBadge
+from app.models.challenge import DailyChallengeCompletion
 from app.models.deck import Deck
+from app.models.path import QuizAttempt, UserLesson
 from app.models.srs import SRSCard, SRSReviewLog
 from app.models.user import User
 from app.models.xp_event import XPEvent
+from app.schemas.progress import ProgressDay, ProgressSummaryResponse
 
 logger = get_logger("services.progress")
 
 XP_BY_RATING = {1: 2, 2: 5, 3: 10, 4: 15}
+WEEKDAY_LABELS = ("M", "T", "W", "T", "F", "S", "S")
+
+
+def utc_week_start(now: datetime | None = None) -> datetime:
+    moment = now or datetime.now(UTC)
+    return (moment - timedelta(days=moment.weekday())).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
 
 BADGE_CATALOG: list[dict[str, object]] = [
     {"slug": "first_review", "label": "First Review", "icon": "star", "criteria": {"type": "reviews", "value": 1}},
@@ -22,6 +33,10 @@ BADGE_CATALOG: list[dict[str, object]] = [
     {"slug": "reviews_100", "label": "100 Reviews", "icon": "hundred", "criteria": {"type": "reviews", "value": 100}},
     {"slug": "cards_mastered_50", "label": "50 Cards Mastered", "icon": "trophy", "criteria": {"type": "mastered", "value": 50}},
     {"slug": "first_custom_deck", "label": "First Custom Deck", "icon": "layers", "criteria": {"type": "custom_deck", "value": 1}},
+    {"slug": "first_lesson", "label": "First Lesson", "icon": "book", "criteria": {"type": "lessons", "value": 1}},
+    {"slug": "perfect_quiz", "label": "Perfect Quiz", "icon": "target", "criteria": {"type": "perfect_quiz", "value": 1}},
+    {"slug": "weekly_xp_100", "label": "100 XP in a Week", "icon": "bolt", "criteria": {"type": "weekly_xp", "value": 100}},
+    {"slug": "challenge_3", "label": "Challenge Streak", "icon": "calendar", "criteria": {"type": "challenges", "value": 3}},
 ]
 
 
@@ -60,23 +75,28 @@ class ProgressService:
         user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one()
         self._apply_activity_to_user(user, on)
 
-    async def apply_review_progress(
-        self, user_id: int, rating: int, reviewed_on: date, *, review_log_id: int | None = None
+    def add_xp_event(
+        self, user_id: int, amount: int, reason: str, related_id: int | None = None
     ) -> None:
-        user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one()
-        amount = xp_for_rating(rating)
-        user.xp += amount
-        self._apply_activity_to_user(user, reviewed_on)
-        user.last_review_date = reviewed_on
-        if review_log_id is not None:
+        if amount:
             self.db.add(
                 XPEvent(
                     user_id=user_id,
                     amount=amount,
-                    reason="srs_review",
-                    related_id=review_log_id,
+                    reason=reason,
+                    related_id=related_id,
                 )
             )
+
+    async def apply_review_progress(
+        self, user_id: int, rating: int, reviewed_on: date, *, review_log_id: int | None = None
+    ) -> None:
+        user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one()
+        gained = xp_for_rating(rating)
+        user.xp += gained
+        self._apply_activity_to_user(user, reviewed_on)
+        user.last_review_date = reviewed_on
+        self.add_xp_event(user_id, gained, "srs_review", review_log_id)
         await self.check_and_award_badges(user_id)
 
     async def recompute_user_streak(self, user_id: int) -> None:
@@ -162,6 +182,45 @@ class ProgressService:
         user.streak_days = streak
         user.last_activity_date = last
 
+    async def get_summary(self, user_id: int) -> ProgressSummaryResponse:
+        user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one()
+        badges = await self.get_badges(user_id)
+        start = utc_week_start()
+        rows = (
+            await self.db.execute(
+                select(XPEvent.created_at, XPEvent.amount).where(
+                    XPEvent.user_id == user_id,
+                    XPEvent.created_at >= start,
+                )
+            )
+        ).all()
+        daily = [0] * 7
+        for created_at, amount in rows:
+            moment = created_at
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=UTC)
+            offset = (moment.astimezone(UTC).date() - start.date()).days
+            if 0 <= offset < 7:
+                daily[offset] += amount
+        weekly_xp = [
+            ProgressDay(
+                date=start.date() + timedelta(days=index),
+                label=WEEKDAY_LABELS[index],
+                xp=daily[index],
+            )
+            for index in range(7)
+        ]
+        return ProgressSummaryResponse(
+            level=user.level,
+            xp_total=user.xp,
+            xp_weekly=sum(daily),
+            streak_days=user.streak_days,
+            active_days=sum(1 for value in daily if value > 0),
+            badges_earned=sum(1 for badge in badges if badge["earned"]),
+            badges_total=len(badges),
+            weekly_xp=weekly_xp,
+        )
+
     async def get_badges(self, user_id: int) -> list[dict[str, object]]:
         await self._ensure_catalog()
         rows = (
@@ -203,6 +262,39 @@ class ProgressService:
                 select(func.count()).select_from(Deck).where(Deck.user_id == user_id, Deck.is_default.is_(False))
             )
         ).scalar_one()
+        completed_lesson_count = (
+            await self.db.execute(
+                select(func.count())
+                .select_from(UserLesson)
+                .where(UserLesson.user_id == user_id, UserLesson.status == "completed")
+            )
+        ).scalar_one()
+        perfect_quiz_count = (
+            await self.db.execute(
+                select(func.count())
+                .select_from(QuizAttempt)
+                .where(
+                    QuizAttempt.user_id == user_id,
+                    QuizAttempt.status == "submitted",
+                    QuizAttempt.score == QuizAttempt.total,
+                )
+            )
+        ).scalar_one()
+        weekly_xp = (
+            await self.db.execute(
+                select(func.coalesce(func.sum(XPEvent.amount), 0)).where(
+                    XPEvent.user_id == user_id,
+                    XPEvent.created_at >= utc_week_start(),
+                )
+            )
+        ).scalar_one()
+        challenge_count = (
+            await self.db.execute(
+                select(func.count())
+                .select_from(DailyChallengeCompletion)
+                .where(DailyChallengeCompletion.user_id == user_id)
+            )
+        ).scalar_one()
 
         conditions = {
             "first_review": review_count >= 1,
@@ -210,6 +302,10 @@ class ProgressService:
             "reviews_100": review_count >= 100,
             "cards_mastered_50": mastered_count >= 50,
             "first_custom_deck": custom_deck_count >= 1,
+            "first_lesson": completed_lesson_count >= 1,
+            "perfect_quiz": perfect_quiz_count >= 1,
+            "weekly_xp_100": weekly_xp >= 100,
+            "challenge_3": challenge_count >= 3,
         }
         awarded: list[str] = []
         for slug, met in conditions.items():
