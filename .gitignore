@@ -87,3 +87,9 @@ Thumbs.db
 /data/
 .opencode/
 secrets/
+
+# Nahw parser sidecar (large local install artifacts)
+services/nahw_parser/.venv/
+services/nahw_parser/vendor/
+services/nahw_parser/__pycache__/
+services/nahw_parser/.pytest_cache/

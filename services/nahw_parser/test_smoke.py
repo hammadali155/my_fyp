@@ -1,0 +1,100 @@
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+from app import ParserError, create_app  # noqa: E402
+
+
+class FakeAdapter:
+    parser_name = "fake"
+
+    def __init__(self, result=None, error=None):
+        self.result = result
+        self.error = error
+
+    def parse(self, text):
+        if self.error:
+            raise ParserError(self.error)
+        return self.result
+
+
+def make_client(adapter):
+    from fastapi.testclient import TestClient
+
+    return TestClient(create_app(adapter=adapter, warmup=False))
+
+
+def test_parse_endpoint_returns_tokens():
+    adapter = FakeAdapter(
+        result=[
+            {
+                "surface_form": "الطلاب",
+                "lemma": "طالب",
+                "pos": "NOM",
+                "dep_label": "SBJ",
+                "head": 2,
+                "features": "_",
+            },
+            {
+                "surface_form": "يدرسون",
+                "lemma": "درس",
+                "pos": "VRB",
+                "dep_label": "ROOT",
+                "head": 0,
+                "features": "_",
+            },
+        ]
+    )
+    response = make_client(adapter).post("/parse", json={"text": "الطلاب يدرسون"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["parser"] == "fake"
+    assert [t["dep_label"] for t in payload["tokens"]] == ["SBJ", "ROOT"]
+    assert payload["tokens"][0]["lemma"] == "طالب"
+
+
+def test_empty_text_is_rejected():
+    response = make_client(FakeAdapter(result=[])).post("/parse", json={"text": "   "})
+    assert response.status_code == 422
+
+
+def test_oversized_text_is_rejected():
+    response = make_client(FakeAdapter(result=[])).post("/parse", json={"text": "ا" * 501})
+    assert response.status_code == 422
+
+
+def test_parser_failure_returns_502():
+    response = make_client(FakeAdapter(error="model exploded")).post(
+        "/parse", json={"text": "الطلاب يدرسون"}
+    )
+    assert response.status_code == 502
+
+
+def test_empty_parse_returns_502():
+    response = make_client(FakeAdapter(result=[])).post("/parse", json={"text": "الطلاب يدرسون"})
+    assert response.status_code == 502
+
+
+def test_health_reports_ok():
+    response = make_client(FakeAdapter(result=[])).get("/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_real_parser_smoke():
+    vendor = Path(__file__).parent / "vendor" / "camel_parser"
+    if not vendor.exists():
+        pytest.skip("CamelParser vendor checkout not installed; run setup.sh")
+
+    from app import NahwParserAdapter
+
+    tokens = NahwParserAdapter().parse("الطلابُ يدرسون")
+    assert len(tokens) >= 2
+    assert any(t["surface_form"].startswith("الطلاب") for t in tokens)
+    assert any(t["dep_label"] == "SBJ" for t in tokens)
+    assert any(t["dep_label"] in {"ROOT", "PRD"} for t in tokens)
