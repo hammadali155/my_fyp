@@ -21,9 +21,11 @@ _OTHER = NahwRole("غير محدد", "other", "Other")
 # the TRD 7.2 guidance (SUBJ->فاعل, OBJ->مفعول به, copulars->مبتدأ/خبر,
 # modifiers->نعت, circumstantial->حال).
 #
-# CATiB labels (CamelParser2.0's dependency tagset) are the upper-case keys at the
-# end: SBJ/OBJ/PRD/TPC/MOD/IDF are the six CATiB relations, plus ROOT and a few
-# defensive variants. `normalize_dep_label` lowercases before lookup.
+# CATiB labels are the upper-case keys at the end: SBJ/OBJ/PRD/TPC/MOD/IDF/TMZ
+# are the CATiB relations (CamelParser2.0 emits the six-tag subset;
+# Farasa/ArabicRBGParser CoNLL-X output uses the full CATiB set), plus ROOT
+# (CamelParser emits `---` for the sentence root) and a few defensive variants.
+# `normalize_dep_label` lowercases before lookup.
 _DEP_TO_ROLE: dict[str, NahwRole] = {
     "subj": NahwRole("فاعل", "subject", "Subject"),
     "subjac": NahwRole("فاعل", "subject", "Subject"),
@@ -44,6 +46,7 @@ _DEP_TO_ROLE: dict[str, NahwRole] = {
     "tpc": NahwRole("مبتدأ", "mubtada", "Mubtada"),
     "mod": NahwRole("معدّل", "modifier", "Modifier"),
     "idf": NahwRole("مضاف إليه", "mudaf_ilayhi", "Mudaf ilayhi (possessor)"),
+    "tmz": NahwRole("تمييز", "specifier", "Specifier"),
     "root": NahwRole("root", "root", "Sentence root"),
     "adv": NahwRole("ظرف", "adverb", "Adverb"),
     "tmp": NahwRole("ظرف زمان", "adverb", "Adverb of time"),
@@ -76,6 +79,8 @@ def dep_label_to_role(label: str | None) -> NahwRole:
     """
     if not label or not label.strip():
         return _OTHER
+    if label.strip() == "---":
+        return _DEP_TO_ROLE["root"]
     key = normalize_dep_label(label)
     role = _DEP_TO_ROLE.get(key)
     if role is not None:

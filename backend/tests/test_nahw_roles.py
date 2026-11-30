@@ -106,6 +106,27 @@ def test_catib_dependency_labels_map_to_learner_roles(label: str, key: str):
 
 
 @pytest.mark.parametrize(
+    ("label", "key"),
+    [
+        ("SBJ", "subject"),
+        ("OBJ", "object"),
+        ("---", "root"),
+        ("MOD", "modifier"),
+        ("IDF", "mudaf_ilayhi"),
+        ("TMZ", "specifier"),
+        ("TPC", "mubtada"),
+        ("PRD", "khabar"),
+    ],
+)
+def test_farasa_rbg_labels_map_to_learner_roles(label: str, key: str):
+    assert dep_label_to_role(label).role_key == key
+
+
+def test_unknown_farasa_label_maps_to_other():
+    assert dep_label_to_role("NOT_A_REAL_FARASA_LABEL").role_key == "other"
+
+
+@pytest.mark.parametrize(
     "key",
     [key for _, key, _ in ROLE_DEFINITIONS]
     + [key for key, _ in ROLE_EXACT.values()]
