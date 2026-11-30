@@ -93,3 +93,16 @@ services/nahw_parser/.venv/
 services/nahw_parser/vendor/
 services/nahw_parser/__pycache__/
 services/nahw_parser/.pytest_cache/
+
+# Farasa Nahw parser sidecar (large local artifacts; QCRI research-only license; never vendor jars/models)
+services/farasa_nahw_parser/dist/RBGParserWrapper.jar
+services/farasa_nahw_parser/dist/lib/*.jar
+services/farasa_nahw_parser/src/data/*.model*
+services/farasa_nahw_parser/**/*.jar
+services/farasa_nahw_parser/**/*.model*
+services/farasa_nahw_parser/.venv/
+services/farasa_nahw_parser/venv/
+services/farasa_nahw_parser/vendor/
+services/farasa_nahw_parser/__pycache__/
+services/farasa_nahw_parser/.pytest_cache/
+services/farasa_nahw_parser/logs.txt
