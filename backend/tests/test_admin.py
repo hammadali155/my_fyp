@@ -153,7 +153,7 @@ def test_role_migration_preserves_existing_users(monkeypatch, tmp_path):
             "SELECT sql FROM sqlite_master WHERE name='users'"
         ).fetchone()[0]
 
-    command.downgrade(config, "-1")
+    command.downgrade(config, "c4d8e1f2a3b5")
     with sqlite3.connect(db_path) as conn:
         assert "admin_audit" not in {
             row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
