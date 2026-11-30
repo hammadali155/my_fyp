@@ -305,10 +305,14 @@ suspend fun ApiClient.deleteBookmark(bookmarkId: Int) =
 suspend fun ApiClient.nahwVerse(surah: Int, ayah: Int): NahwVerseResponseDto =
     http.get("$currentBaseUrl/api/v1/nahw/verse/$surah/$ayah").body()
 
-suspend fun ApiClient.nahwParse(text: String, isQuranic: Boolean = false): NahwParseResponseDto =
+suspend fun ApiClient.nahwParse(
+    text: String,
+    isQuranic: Boolean = false,
+    parser: String? = null,
+): NahwParseResponseDto =
     http.post("$currentBaseUrl/api/v1/nahw/parse") {
         contentType(ContentType.Application.Json)
-        setBody(NahwParseRequestDto(text, isQuranic))
+        setBody(NahwParseRequestDto(text, isQuranic, parser))
     }.body()
 
 suspend fun ApiClient.nahwExplain(wordId: Int): NahwExplainResponseDto =

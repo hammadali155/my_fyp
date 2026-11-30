@@ -399,7 +399,11 @@ data class NahwVerseResponseDto(
 )
 
 @Serializable
-data class NahwParseRequestDto(val text: String, val is_quranic: Boolean = false)
+data class NahwParseRequestDto(
+    val text: String,
+    val is_quranic: Boolean = false,
+    val parser: String? = null,
+)
 
 @Serializable
 data class NahwParseResponseDto(val source: String, val tokens: List<NahwTokenDto>)

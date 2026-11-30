@@ -1,8 +1,10 @@
 package com.meher.jawhar.data.api
 
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class ApiModelsTest {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -56,5 +58,18 @@ class ApiModelsTest {
         assertEquals(4, dto.tokens.size)
         assertEquals("mudaf_ilayhi", dto.tokens[3].role_key)
         assertEquals(3, dto.tokens[3].head_index)
+    }
+
+    @Test
+    fun nahwParseRequestDefaultsParserToNull() {
+        val dto = NahwParseRequestDto(text = "x")
+        assertEquals(false, dto.is_quranic)
+        assertEquals(null, dto.parser)
+    }
+
+    @Test
+    fun nahwParseRequestSerializesParserSelection() {
+        val raw = apiJson.encodeToString(NahwParseRequestDto(text = "x", parser = "farasa"))
+        assertTrue(raw.contains("\"parser\":\"farasa\""))
     }
 }

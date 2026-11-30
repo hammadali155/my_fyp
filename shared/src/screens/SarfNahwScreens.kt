@@ -67,6 +67,24 @@ private val NAHW_EXAMPLE_REFS = listOf(
     "Al-Baqarah 2:255" to (2 to 255),
 )
 
+const val NAHW_PARSER_CAMELPARSER = "camelparser2.0"
+const val NAHW_PARSER_FARASA = "farasa"
+
+private val NAHW_PARSER_OPTIONS = listOf(
+    "CamelParser 2.0" to NAHW_PARSER_CAMELPARSER,
+    "Farasa" to NAHW_PARSER_FARASA,
+)
+
+fun humanizeNahwParser(source: String): String = when (source.trim().lowercase()) {
+    NAHW_PARSER_CAMELPARSER -> "CamelParser 2.0"
+    NAHW_PARSER_FARASA -> "Farasa"
+    else -> source
+}
+
+fun nahwResultLabel(source: String): String =
+    if (source == "corpus") "Verified corpus annotation"
+    else "Machine-parsed by ${humanizeNahwParser(source)} — may contain errors"
+
 @Composable
 fun SarfEngineScreen(timeout: Boolean = false) {
     val nav = LocalNav.current
@@ -389,6 +407,7 @@ fun NahwInputScreen() {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
+    var selectedParser by remember { mutableStateOf("camelparser2.0") }
 
     LaunchedEffect(Unit) {
         val loaded = NAHW_EXAMPLE_REFS.mapNotNull { (ref, reference) ->
@@ -414,7 +433,7 @@ fun NahwInputScreen() {
                     loading = true
                     error = false
                     try {
-                        val result = api.nahwParse(text)
+                        val result = api.nahwParse(text, parser = selectedParser)
                         nav.go(Dest.NahwResult, result)
                     } catch (e: CancellationException) {
                         throw e
@@ -436,6 +455,12 @@ fun NahwInputScreen() {
                 icon = JI.Alert,
             )
         }
+        SectionTitle("Parser")
+        JSegmented(
+            options = NAHW_PARSER_OPTIONS.map { it.first },
+            selected = NAHW_PARSER_OPTIONS.indexOfFirst { it.second == selectedParser }.coerceAtLeast(0),
+            onSelect = { selectedParser = NAHW_PARSER_OPTIONS[it].second },
+        )
         JCard(Modifier.fillMaxWidth(), radius = 34.dp, padding = 20.dp) {
             JText("ARABIC SENTENCE", t.labelS, c.onSurfaceSubtle)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -586,9 +611,14 @@ fun NahwResultScreen() {
         } else {
             val isCorpus = parseResult.source == "corpus"
             if (isCorpus) {
-                JTag("Verified corpus annotation · ${tokens.size} words", background = c.successContainer, color = c.onSurface)
+                JTag(nahwResultLabel(parseResult.source), background = c.successContainer, color = c.onSurface)
             } else {
-                JInfoCard("Machine-parsed — may contain errors", "This sentence was parsed automatically. Verify important grammar before relying on it.", tone = JTone.Neutral, icon = JI.Info)
+                JInfoCard(
+                    nahwResultLabel(parseResult.source),
+                    "This sentence was parsed automatically by ${humanizeNahwParser(parseResult.source)}. Verify important grammar before relying on it.",
+                    tone = JTone.Neutral,
+                    icon = JI.Info,
+                )
             }
             JCard(Modifier.fillMaxWidth(), radius = 34.dp, padding = 16.dp) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
