@@ -566,6 +566,27 @@ data class TutorSessionSummaryDto(
 @Serializable
 data class TutorSessionListDto(val sessions: List<TutorSessionSummaryDto>)
 
+@Serializable
+data class TutorMessageDto(
+    val id: Int,
+    val role: String,
+    val content: String,
+    val citations: List<TutorCitationOutDto> = emptyList(),
+    val model: String? = null,
+    val incomplete: Boolean = false,
+    val created_at: String,
+)
+
+@Serializable
+data class TutorSessionDetailDto(
+    val id: Int,
+    val title: String,
+    val message_count: Int,
+    val created_at: String,
+    val updated_at: String,
+    val messages: List<TutorMessageDto> = emptyList(),
+)
+
 // ---------- Health ----------
 
 @Serializable

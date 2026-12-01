@@ -358,6 +358,9 @@ suspend fun ApiClient.tutorSessions(): TutorSessionListDto =
 suspend fun ApiClient.tutorDeleteSession(sessionId: Int) =
     authorizedDelete("$currentBaseUrl/api/v1/tutor/sessions/$sessionId")
 
+suspend fun ApiClient.tutorSession(sessionId: Int): TutorSessionDetailDto =
+    authorizedGet("$currentBaseUrl/api/v1/tutor/sessions/$sessionId").body()
+
 // ---------- Learning Path ----------
 
 suspend fun ApiClient.pathPlan(): PathPlanResponseDto =

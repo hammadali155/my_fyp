@@ -8,7 +8,12 @@ from fastapi.responses import StreamingResponse
 
 from app.core.deps import CurrentUser, DbSession
 from app.core.logging import get_logger
-from app.schemas.tutor import TutorChatRequest, TutorChatResponse, TutorSessionList
+from app.schemas.tutor import (
+    TutorChatRequest,
+    TutorChatResponse,
+    TutorSessionDetail,
+    TutorSessionList,
+)
 from app.services.llm_client import LLMClientDep
 from app.services.tutor_service import PreparedChat, TutorService, TutorStreamEvent
 
@@ -78,6 +83,18 @@ async def chat_stream(
 async def list_sessions(db: DbSession, current_user: CurrentUser) -> TutorSessionList:
     service = TutorService(db)
     return await service.list_sessions(user_id=current_user.id)
+
+
+@router.get(
+    "/sessions/{session_id}",
+    response_model=TutorSessionDetail,
+    summary="Get one of the authenticated user's tutor conversations with messages",
+)
+async def get_session(
+    session_id: int, db: DbSession, current_user: CurrentUser
+) -> TutorSessionDetail:
+    service = TutorService(db)
+    return await service.get_session_detail(user_id=current_user.id, session_id=session_id)
 
 
 @router.delete(
