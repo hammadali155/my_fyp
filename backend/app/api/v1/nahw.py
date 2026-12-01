@@ -8,6 +8,7 @@ from app.schemas.nahw import (
     NahwExplainResponse,
     NahwParseRequest,
     NahwParseResponse,
+    NahwParsersResponse,
     NahwVerseResponse,
 )
 from app.services.llm_client import LLMClientDep
@@ -18,18 +19,32 @@ router = APIRouter(prefix="/nahw", tags=["Nahw (Syntax)"])
 logger = get_logger("api.nahw")
 
 
+@router.get(
+    "/parsers",
+    response_model=NahwParsersResponse,
+    summary="Report which Nahw parser sidecars are available",
+)
+async def list_parsers(db: DbSession) -> NahwParsersResponse:
+    """Probe each configured sidecar's health endpoint. A sidecar that is not
+    running (or still loading) is reported unavailable with a short reason so
+    the client can disable it before submitting text."""
+    service = NahwService(db)
+    return NahwParsersResponse(parsers=await service.list_parsers())
+
+
 @router.post(
     "/parse",
     response_model=NahwParseResponse,
-    summary="Parse free text with the corpus treebank or the Farasa sidecar",
+    summary="Parse free text with the corpus treebank or the Nahw parser sidecar",
 )
 async def parse_text(
     req: NahwParseRequest, db: DbSession
 ) -> NahwParseResponse:
     """Parse free text: exact corpus match returns gold annotations (source=corpus);
-    otherwise the Farasa sidecar is called (source=farasa). 503 if unreachable."""
+    otherwise the Nahw parser sidecar is called and its parser name is returned as
+    the source (e.g. camelparser2.0). 503 when the sidecar is unreachable."""
     service = NahwService(db)
-    source, tokens = await service.parse_text(req.text, req.is_quranic)
+    source, tokens = await service.parse_text(req.text, req.is_quranic, req.parser)
     return NahwParseResponse(source=source, tokens=tokens)
 
 

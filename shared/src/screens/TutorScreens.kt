@@ -32,11 +32,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import io.ktor.client.statement.bodyAsText
 import com.meher.jawhar.data.LocalApi
 import com.meher.jawhar.data.api.TutorReferenceDto
 import com.meher.jawhar.data.api.TutorSessionSummaryDto
 import com.meher.jawhar.data.api.tutorChat
 import com.meher.jawhar.data.api.tutorDeleteSession
+import com.meher.jawhar.data.api.tutorSession
 import com.meher.jawhar.data.api.tutorSessions
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
@@ -79,6 +81,12 @@ fun BoxScope.Composer(value: String, onValueChange: (String) -> Unit) {
     }
 }
 
+data class TutorChatArg(
+    val reference: TutorReferenceDto? = null,
+    val initialMessage: String? = null,
+    val sessionId: Int? = null,
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TutorChatScreen() {
@@ -93,31 +101,31 @@ fun TutorChatScreen() {
     var errorMessage by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf<List<Pair<String, Boolean>>>(emptyList()) }
     var sessionId by remember { mutableStateOf<Int?>(null) }
+    var lastSent by remember { mutableStateOf<String?>(null) }
 
-    val reference = nav.currentArg as? TutorReferenceDto
+    val arg = nav.currentArg
+    val reference = when (arg) {
+        is TutorChatArg -> arg.reference
+        is TutorReferenceDto -> arg
+        else -> null
+    }
+    val initialMessage = (arg as? TutorChatArg)?.initialMessage
+    val resumeSessionId = (arg as? TutorChatArg)?.sessionId
 
-    LaunchedEffect(reference) {
-        if (reference != null && messages.isEmpty()) {
-            scope.launch {
-                loading = true
-                try {
-                    val res = api.tutorChat(
-                        "Explain this word and its grammar in the Quran",
-                        sessionId,
-                        reference,
-                    )
-                    sessionId = res.session_id
-                    messages = messages + listOf(
-                        "Tell me about this word" to true,
-                        res.reply to false,
-                    )
-                } catch (e: Exception) {
-                    error = true
-                    errorMessage = e.message ?: "Could not load tutor response"
-                } finally {
-                    loading = false
-                }
-            }
+    suspend fun sendInternal(msg: String, appendUser: Boolean, ref: TutorReferenceDto?) {
+        if (appendUser) messages = messages + (msg to true)
+        lastSent = msg
+        loading = true
+        error = false
+        try {
+            val res = api.tutorChat(msg, sessionId, ref)
+            sessionId = res.session_id
+            messages = messages + (res.reply to false)
+        } catch (e: Exception) {
+            error = true
+            errorMessage = tutorErrorDetail(e)
+        } finally {
+            loading = false
         }
     }
 
@@ -125,20 +133,45 @@ fun TutorChatScreen() {
         val msg = draft.trim()
         if (msg.isEmpty() || loading) return
         draft = ""
-        val userMsg = msg to true
-        messages = messages + userMsg
-        scope.launch {
-            loading = true
-            try {
-                val res = api.tutorChat(msg, sessionId, null)
-                sessionId = res.session_id
-                messages = messages + (res.reply to false)
-            } catch (e: Exception) {
-                error = true
-                errorMessage = e.message ?: "The tutor did not respond"
-            } finally {
-                loading = false
+        scope.launch { sendInternal(msg, appendUser = true, ref = null) }
+    }
+
+    fun retryLast() {
+        val msg = lastSent ?: return
+        if (loading) return
+        scope.launch { sendInternal(msg, appendUser = false, ref = null) }
+    }
+
+    fun newChat() {
+        error = false
+        messages = emptyList()
+        sessionId = null
+        lastSent = null
+        loading = false
+        draft = ""
+    }
+
+    LaunchedEffect(arg) {
+        if (messages.isNotEmpty() || loading) return@LaunchedEffect
+        when {
+            resumeSessionId != null -> {
+                loading = true
+                try {
+                    val detail = api.tutorSession(resumeSessionId)
+                    sessionId = detail.id
+                    messages = detail.messages.map { it.content to (it.role == "user") }
+                } catch (e: Exception) {
+                    error = true
+                    errorMessage = tutorErrorDetail(e)
+                } finally {
+                    loading = false
+                }
             }
+            initialMessage != null -> {
+                val msg = initialMessage.trim()
+                if (msg.isNotEmpty()) sendInternal(msg, appendUser = true, ref = null)
+            }
+            reference != null -> sendInternal("Explain this word and its grammar in the Quran", appendUser = true, ref = reference)
         }
     }
 
@@ -151,11 +184,13 @@ fun TutorChatScreen() {
     ) {
         if (error) {
             Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                StateScreen(JI.Alert, c.errorContainer, c.error, "Could not connect to tutor", errorMessage, "Try again", onPrimary = { loading = true; error = false }, back = true)
+                StateScreen(JI.Alert, c.errorContainer, c.error, "Could not connect to tutor", errorMessage, "Try again", onPrimary = { retryLast() }, back = true)
+                if (lastSent != null) JButton("Try again", { retryLast() }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), style = JButtonStyle.Tonal, height = 44.dp)
+                JButton("New chat", { newChat() }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), style = JButtonStyle.Neutral, height = 44.dp)
             }
         } else if (messages.isEmpty() && !loading) {
             Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                StateScreen(JI.Tutor, c.infoContainer, c.info, "Start a conversation", "Ask anything about the Quran, Arabic grammar, or word meanings.", "New chat", onPrimary = { }, back = false)
+                StateScreen(JI.Tutor, c.infoContainer, c.info, "Start a conversation", "Ask anything about the Quran, Arabic grammar, or word meanings.", "New chat", onPrimary = { newChat() }, back = false)
             }
         } else {
             Column(
@@ -176,15 +211,25 @@ fun TutorChatScreen() {
                         }
                     }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    JChip("Show the word family", false, {})
-                    JChip("Quiz me", false, {})
-                }
                 Spacer(Modifier.height(100.dp))
             }
         }
         TutorInputBar(draft = draft, onValueChange = { draft = it }, onSend = ::onSend, loading = loading, c = c, t = t)
     }
+}
+
+suspend fun tutorErrorDetail(e: Throwable): String {
+    if (e is io.ktor.client.plugins.ResponseException) {
+        val raw = runCatching { e.response.bodyAsText() }.getOrNull().orEmpty()
+        val detail = runCatching {
+            kotlinx.serialization.json.Json.parseToJsonElement(raw)
+                .let { it as? kotlinx.serialization.json.JsonObject }
+                ?.get("detail")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+        }.getOrNull()
+        if (!detail.isNullOrBlank()) return detail
+        if (raw.isNotBlank()) return raw.take(300)
+    }
+    return e.message ?: "The tutor did not respond"
 }
 
 @Composable
@@ -212,7 +257,7 @@ fun TutorInputBar(
             singleLine = true,
             textStyle = t.bodyM.copy(color = c.onSurface),
             cursorBrush = SolidColor(c.primary),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.weight(1f),
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (draft.isEmpty()) JText("Ask the tutor anything", t.bodyM, c.onSurfaceSubtle)
@@ -236,7 +281,25 @@ fun TutorStartScreen() {
     val c = Jawhar.colors
     val t = Jawhar.type
     var draft by remember { mutableStateOf("") }
-    Page(back = false, tab = JTab.Tutor, title = "AI Tutor", right = JI.More, overlay = { Composer(draft) { draft = it } }) {
+    Page(
+        back = false,
+        tab = JTab.Tutor,
+        title = "AI Tutor",
+        right = JI.More,
+        overlay = {
+            TutorInputBar(
+                draft = draft,
+                onValueChange = { draft = it },
+                onSend = {
+                    val msg = draft.trim()
+                    if (msg.isNotEmpty()) nav.go(Dest.TutorChat, TutorChatArg(initialMessage = msg))
+                },
+                loading = false,
+                c = c,
+                t = t,
+            )
+        },
+    ) {
         Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(88.dp).softShadow(CircleShape, 12.dp, 0.3f).clip(CircleShape).background(c.primary), contentAlignment = Alignment.Center) { JIcon(JI.Spark, size = 44.dp, tint = c.onPrimary) }
             Spacer(Modifier.height(8.dp))
@@ -312,7 +375,7 @@ fun TutorHistoryScreen() {
                     s.title,
                     subtitle = "${s.message_count} messages · ${s.updated_at.take(5)}",
                     icon = JI.Tutor,
-                    onClick = { nav.go(Dest.TutorChat) },
+                    onClick = { nav.go(Dest.TutorChat, TutorChatArg(sessionId = s.id)) },
                     trailing = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle)

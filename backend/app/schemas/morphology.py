@@ -16,16 +16,34 @@ class ConjugateRequest(BaseModel):
     form: int = Field(..., ge=1, le=10, description="Verb form 1..10")
 
 
+class ConjugationRow(BaseModel):
+    pronoun: str
+    pronoun_en: str
+    form: str
+
+
+class ConjugationTable(BaseModel):
+    tense: str
+    voice: str
+    label: str
+    rows: list[ConjugationRow]
+
+
 class ConjugateResponse(BaseModel):
     root: str
     form: int
     supported: bool
     unsupported_reason: str | None = None
+    root_type: str | None = None
+    verified: bool = False
+    disclaimer: str | None = None
     past: str | None = None
     present: str | None = None
     imperative: str | None = None
     verbal_noun_pattern: str | None = None
     form_name: str | None = None
+    tables: list[ConjugationTable] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
 
 
 class CliticDetail(BaseModel):
@@ -58,10 +76,12 @@ class MorphologyAnalyzeResponse(BaseModel):
     root: str | None = None
     lemma: str | None = None
     pos_tag: str | None = None
+    pos_label: str | None = None
     detected_form: VerbFormInfo | None = None
     is_quranic: bool
     source: str = Field(default="rules", description="corpus | camel | rules")
     pattern: str | None = None
+    feature_labels: list[str] = Field(default_factory=list)
     features_json: dict[str, Any] | None = None
 
 

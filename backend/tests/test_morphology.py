@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import unicodedata
 from collections import OrderedDict
 from types import SimpleNamespace
 
@@ -57,6 +58,54 @@ async def test_analyze_word_quranic(client: AsyncClient, seed_quran_data: None):
     assert data["root"] == "رحم"
     assert data["is_quranic"] is True
     assert data["lemma"] == "رَحْمَن"
+
+
+def test_derive_pattern_replaces_root_letters():
+    from app.services.morphology_service import derive_pattern
+
+    assert derive_pattern("كِتَاب", "كتب") == "فِعَال"
+    assert derive_pattern("مَكْتَب", "كتب") == "مَفْعَل"
+    assert derive_pattern("دَعَا", "دعو") == "فَعَل"
+    assert derive_pattern("رَمَى", "رمي") == "فَعَل"
+    assert derive_pattern("اسْم", "سمو") is None
+    assert derive_pattern(None, "كتب") is None
+
+
+@pytest.mark.asyncio
+async def test_analyze_word_returns_learner_labels(client: AsyncClient, seed_quran_data: None, db_session):
+    from app.models.quran import Word
+
+    db_session.add(
+        Word(
+            verse_id=1,
+            position=20,
+            text_uthmani="قَرَأَ",
+            text_imlaei="قرا",
+            translation_en="he read",
+            root="قرا",
+            lemma="قَرَأَ",
+            pos_tag="V",
+            tense="past",
+            voice="active",
+            gender="M",
+            number="S",
+            person="3",
+        )
+    )
+    await db_session.commit()
+
+    response = await client.post("/api/v1/morphology/analyze", json={"word": "قَرَأَ"})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["pos_label"] == "Verb"
+    assert data["pattern"] == "فَعَلَ"
+    assert data["feature_labels"] == [
+        "Past tense",
+        "Active voice",
+        "3rd person",
+        "Masculine",
+        "Singular",
+    ]
 
 
 @pytest.mark.asyncio
@@ -167,7 +216,7 @@ async def test_analyze_word_camel_source_when_not_in_corpus(client: AsyncClient,
     assert data["root"] == "كتب"
     assert data["lemma"] == "كَتَبَ"
     assert data["pos_tag"] == "verb"
-    assert data["pattern"] == "1َ2َ3َ"
+    assert data["pattern"] == "فَعَلَ"
     assert data["is_quranic"] is False
 
 
@@ -358,9 +407,11 @@ async def test_conjugate_sound_root_form_2(client: AsyncClient):
     assert response.status_code == 200
     data = response.json()
     assert data["supported"] is True
-    assert data["past"] == "كَتَّبَ"
-    assert data["present"] == "يُكَتِّبُ"
-    assert data["imperative"] == "كَتِّبْ"  # diacritics per template
+    assert unicodedata.normalize("NFC", data["past"]) == unicodedata.normalize("NFC", "كَتَّبَ")
+    assert unicodedata.normalize("NFC", data["present"]) == unicodedata.normalize("NFC", "يُكَتِّبُ")
+    assert unicodedata.normalize("NFC", data["imperative"]) == unicodedata.normalize("NFC", "كَتِّبْ")
+    assert data["verified"] is False
+    assert len(data["tables"]) == 5
 
 
 @pytest.mark.asyncio
@@ -369,23 +420,29 @@ async def test_conjugate_form1(client: AsyncClient):
     data = response.json()
     assert data["supported"] is True
     assert data["past"] == "كَتَبَ"
-    assert data["present"] == "يَكْتَبُ"
+    assert data["present"] == "يَكْتُبُ"
+    assert data["root_type"] == "sound"
 
 
 @pytest.mark.asyncio
-async def test_conjugate_rejects_weak_and_hamzated_and_doubled(client: AsyncClient):
-    for root, reason in (
-        ("سمو", "weak"),
-        ("قال", "weak"),
-        ("أخذ", "hamzated"),
-        ("ردد", "doubled"),
-    ):
-        response = await client.post("/api/v1/morphology/conjugate", json={"root": root, "form": 1})
-        assert response.status_code == 200
-        data = response.json()
-        assert data["supported"] is False
-        assert reason in data["unsupported_reason"]
-        assert data["past"] is None
+async def test_conjugate_weak_roots_form1_and_unsupported_derived(client: AsyncClient):
+    weak = await client.post("/api/v1/morphology/conjugate", json={"root": "قال", "form": 1})
+    weak_data = weak.json()
+    assert weak_data["supported"] is True
+    assert weak_data["root_type"] == "hollow"
+    assert weak_data["past"] == "قَالَ"
+    assert weak_data["present"] == "يَقُولُ"
+
+    doubled = await client.post("/api/v1/morphology/conjugate", json={"root": "ردد", "form": 1})
+    assert doubled.json()["root_type"] == "doubled"
+    assert doubled.json()["supported"] is True
+
+    unsupported = await client.post("/api/v1/morphology/conjugate", json={"root": "دعو", "form": 2})
+    unsupported_data = unsupported.json()
+    assert unsupported_data["supported"] is False
+    assert "defective" in unsupported_data["unsupported_reason"]
+    assert unsupported_data["past"] is None
+    assert unsupported_data["tables"] == []
 
 
 @pytest.mark.asyncio
@@ -452,11 +509,16 @@ from app.services.nahw_mapping import (  # noqa: E402
     ("CIRC", "circumstantial", "حال"),
     ("preposition", "preposition", "حرف جر"),
     ("zarf", "adverb", "ظرف"),
-    ("gen", "other", "غير محدد"),
+    ("gen", "genitive", "مجرور"),
     ("link", "other", "غير محدد"),
-    ("root", "other", "غير محدد"),
+    ("root", "root", "root"),
     ("NonRel", "other", "غير محدد"),
-    ("conj", "other", "غير محدد"),
+    ("conj", "conjoined", "معطوف"),
+    ("SBJ", "subject", "فاعل"),
+    ("PRD", "khabar", "خبر"),
+    ("TPC", "mubtada", "مبتدأ"),
+    ("MOD", "modifier", "معدّل"),
+    ("IDF", "mudaf_ilayhi", "مضاف إليه"),
     ("", "other", "غير محدد"),
     (None, "other", "غير محدد"),
     ("whatever", "other", "غير محدد"),
@@ -469,9 +531,8 @@ def test_dep_label_to_role(label, key, role_ar):
 
 def test_dep_label_mapping_table_is_consistent():
     for _key, role in _DEP_TO_ROLE.items():
-        assert role.role_key in (
-            "subject", "object", "mubtada", "khabar", "adjective", "preposition", "adverb", "circumstantial", "other"
-        )
+        assert role.role_key == role.role_key.lower()
+        assert " " not in role.role_key and "-" not in role.role_key
         assert role.role_en
         assert role.role_ar
 

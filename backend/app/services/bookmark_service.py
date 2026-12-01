@@ -68,4 +68,6 @@ class BookmarkService:
             updated_at=bookmark.updated_at,
             surah_number=row[1].number if row else None,
             ayah_number=row[0].ayah_number if row else None,
+            text_uthmani=row[0].text_uthmani if row else None,
+            translation_en=row[0].translation_en if row else None,
         )

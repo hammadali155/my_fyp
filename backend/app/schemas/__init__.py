@@ -1,5 +1,14 @@
 from __future__ import annotations
 
+from app.schemas.admin import (
+    AdminAuditItem,
+    AdminAuditList,
+    AdminLessonItem,
+    AdminLessonList,
+    AdminUserItem,
+    AdminUserList,
+    LessonVisibilityRequest,
+)
 from app.schemas.auth import (
     LoginRequest,
     RefreshTokenRequest,
@@ -28,10 +37,17 @@ from app.schemas.nahw import (
     NahwExplainResponse,
     NahwParseRequest,
     NahwParseResponse,
+    NahwParserName,
     NahwToken,
     NahwVerseResponse,
     TreebankRelation,
     WordMorphology,
+)
+from app.schemas.notification import (
+    NotificationListResponse,
+    NotificationResponse,
+    NotificationSettingsResponse,
+    NotificationSettingsUpdate,
 )
 from app.schemas.path import (
     AssessmentResponse,
@@ -58,7 +74,18 @@ from app.schemas.path import (
     QuizType,
     RecentQuiz,
 )
-from app.schemas.progress import BadgeItem, BadgeListResponse
+from app.schemas.progress import (
+    BadgeItem,
+    BadgeListResponse,
+    DailyChallengeCompleteRequest,
+    DailyChallengeCompleteResponse,
+    DailyChallengeOption,
+    DailyChallengeResponse,
+    LeaderboardEntry,
+    LeaderboardResponse,
+    ProgressDay,
+    ProgressSummaryResponse,
+)
 from app.schemas.quran import (
     QuranSearchResponse,
     RootRankItem,
@@ -72,12 +99,15 @@ from app.schemas.quran import (
     WordResponse,
 )
 from app.schemas.srs import (
+    SRSCapsResponse,
     SRSCardCreate,
     SRSCardResponse,
     SRSDueQueueResponse,
+    SRSReviewLogResponse,
     SRSReviewRequest,
     SRSReviewResponse,
     SRSStatsResponse,
+    SRSUndoResponse,
 )
 from app.schemas.tutor import (
     TutorChatRequest,
@@ -90,6 +120,13 @@ from app.schemas.tutor import (
 )
 
 __all__ = [
+    "AdminAuditItem",
+    "AdminAuditList",
+    "AdminLessonItem",
+    "AdminLessonList",
+    "AdminUserItem",
+    "AdminUserList",
+    "LessonVisibilityRequest",
     "MessageResponse",
     "PaginatedParams",
     "PaginatedResponse",
@@ -109,12 +146,15 @@ __all__ = [
     "QuranSearchResponse",
     "RootRankItem",
     "RootRankResponse",
+    "SRSCapsResponse",
     "SRSCardCreate",
     "SRSCardResponse",
     "SRSDueQueueResponse",
+    "SRSReviewLogResponse",
     "SRSReviewRequest",
     "SRSReviewResponse",
     "SRSStatsResponse",
+    "SRSUndoResponse",
     "BookmarkCreate",
     "BookmarkResponse",
     "BookmarkListResponse",
@@ -127,6 +167,14 @@ __all__ = [
     "DeckWordAddResponse",
     "BadgeItem",
     "BadgeListResponse",
+    "ProgressDay",
+    "ProgressSummaryResponse",
+    "LeaderboardEntry",
+    "LeaderboardResponse",
+    "DailyChallengeOption",
+    "DailyChallengeResponse",
+    "DailyChallengeCompleteRequest",
+    "DailyChallengeCompleteResponse",
     "LessonCard",
     "LessonCompleteResponse",
     "LessonDetailResponse",
@@ -154,10 +202,15 @@ __all__ = [
     "NahwVerseResponse",
     "NahwParseRequest",
     "NahwParseResponse",
+    "NahwParserName",
     "WordMorphology",
     "TreebankRelation",
     "ExplainGrounding",
     "NahwExplainResponse",
+    "NotificationSettingsResponse",
+    "NotificationSettingsUpdate",
+    "NotificationResponse",
+    "NotificationListResponse",
     "TutorReference",
     "TutorChatRequest",
     "TutorCitationOut",

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import time
 from typing import NoReturn
 
+import httpx
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,12 +13,15 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.models.quran import NahwAnnotation, Surah, Verse
-from app.schemas.nahw import NahwToken
+from app.schemas.nahw import NahwParserInfo, NahwParserName, NahwToken
 from app.services.nahw_mapping import dep_label_to_role
 
 logger = get_logger("services.nahw")
 
 _MAX_AMBIGUOUS_CANDIDATES = 20
+_PROBE_TIMEOUT_SECONDS = 1.5
+_PROBE_TTL_SECONDS = 30.0
+_PROBE_CACHE: dict[str, tuple[float, tuple[bool, str | None]]] = {}
 
 ROLE_DEFINITIONS: list[tuple[str, str, str]] = [
     ("جواب الشرط", "condition_answer", "Answer to a condition"),
@@ -48,6 +53,8 @@ ROLE_DEFINITIONS: list[tuple[str, str, str]] = [
     ("نفي", "negation", "Negation"),
     ("تسوية", "equalization", "Equalization"),
     ("مركب", "compound", "Compound"),
+    ("معدّل", "modifier", "Modifier"),
+    ("حرف", "particle", "Particle"),
     ("root", "root", "Sentence root"),
 ]
 
@@ -83,6 +90,46 @@ _ISM_PREFIX = "اسم "
 
 _ROLE_MARKERS = sorted(ROLE_DEFINITIONS, key=lambda item: len(item[0]), reverse=True)
 
+SUPPORTED_PARSERS = {"camelparser2.0", "farasa"}
+
+_PARSER_LABELS: dict[NahwParserName, str] = {
+    "camelparser2.0": "CamelParser 2.0 (CATiB)",
+    "farasa": "Farasa / ArabicRBGParser",
+}
+
+
+async def _probe_sidecar(url: str) -> tuple[bool, str | None]:
+    """Return (available, detail) for one sidecar, cached briefly.
+
+    A sidecar is available only when its ``/health`` payload says
+    ``loaded: true``. Connection failures and malformed payloads are reported
+    as unavailable with a short reason; they never raise.
+    """
+    now = time.monotonic()
+    cached = _PROBE_CACHE.get(url)
+    if cached is not None and cached[0] > now:
+        return cached[1]
+
+    result: tuple[bool, str | None]
+    try:
+        async with httpx.AsyncClient(timeout=_PROBE_TIMEOUT_SECONDS) as client:
+            response = await client.get(f"{url}/health")
+            response.raise_for_status()
+            payload = response.json()
+        if isinstance(payload, dict) and payload.get("loaded") is True:
+            result = (True, None)
+        else:
+            error = payload.get("error") if isinstance(payload, dict) else None
+            result = (
+                False,
+                error if isinstance(error, str) and error.strip() else "parser sidecar is not ready",
+            )
+    except (httpx.HTTPError, ValueError):
+        result = (False, "parser sidecar is not running")
+
+    _PROBE_CACHE[url] = (now + _PROBE_TTL_SECONDS, result)
+    return result
+
 
 def role_info(role_ar: str | None) -> tuple[str, str]:
     """Map an Arabic Nahw role to (role_key, English gloss) from the UI legend.
@@ -116,6 +163,25 @@ def role_info(role_ar: str | None) -> tuple[str, str]:
 class NahwService:
     def __init__(self, db: AsyncSession):
         self.db = db
+
+    async def list_parsers(self) -> list[NahwParserInfo]:
+        settings = get_settings()
+        urls: dict[NahwParserName, str] = {
+            "camelparser2.0": settings.nahw_parser_url,
+            "farasa": settings.nahw_farasa_parser_url,
+        }
+        infos: list[NahwParserInfo] = []
+        for parser_id, label in _PARSER_LABELS.items():
+            available, detail = await _probe_sidecar(urls[parser_id])
+            infos.append(
+                NahwParserInfo(
+                    id=parser_id,
+                    label=label,
+                    available=available,
+                    detail=detail,
+                )
+            )
+        return infos
 
     async def get_verse_annotations(self, surah_number: int, ayah_number: int) -> list[NahwToken]:
         logger.debug("Fetching Nahw annotations for %d:%d", surah_number, ayah_number)
@@ -158,18 +224,25 @@ class NahwService:
                     head_surah_number=ann.head_surah_number,
                     head_ayah_number=ann.head_ayah_number,
                     sentence_index=ann.sentence_index,
+                    pos_tag=ann.word.pos_tag if ann.word else None,
+                    lemma=ann.word.lemma if ann.word else None,
                 )
             )
         return tokens
 
-    async def parse_text(self, text: str, is_quranic: bool = False) -> tuple[str, list[NahwToken]]:
-        """Parse free text: corpus match first, else the Farasa sidecar.
+    async def parse_text(
+        self, text: str, is_quranic: bool = False, parser: str | None = None
+    ) -> tuple[str, list[NahwToken]]:
+        """Parse free text: corpus match first, else the Nahw parser sidecar.
 
-        Returns (source, tokens) where source is "corpus" or "farasa".
-        Raises 404 when the caller claims the text is Quranic but the corpus does
-        not contain it, 409 when several verses share the text, 502 when the
-        sidecar answers with a payload that cannot be used, and 503 when the
-        sidecar is unreachable.
+        Returns (source, tokens) where source is "corpus" or the parser name the
+        sidecar reports (e.g. "camelparser2.0", "farasa"). ``parser`` selects
+        which machine parser sidecar is called (default
+        ``settings.nahw_default_parser``); corpus matching always wins. Raises
+        404 when the caller claims the text is Quranic but the corpus does not
+        contain it, 409 when several verses share the text, 422 when the
+        requested parser is unknown, 502 when the sidecar answers with a
+        payload that cannot be used, and 503 when the sidecar is unreachable.
         """
         verse = await self._find_corpus_verse(text)
         if verse is not None:
@@ -181,46 +254,69 @@ class NahwService:
                 detail="Text declared Quranic was not found in the corpus; refusing to parse it",
             )
 
+        settings = get_settings()
+        selected = parser or settings.nahw_default_parser
+        if selected not in SUPPORTED_PARSERS:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Unknown Nahw parser '{selected}'; supported parsers: {sorted(SUPPORTED_PARSERS)}",
+            )
+
         import httpx
 
-        settings = get_settings()
         try:
-            async with httpx.AsyncClient(timeout=settings.farasa_timeout_seconds) as client:
-                resp = await client.post(f"{settings.farasa_url}/parse", json={"text": text})
+            async with httpx.AsyncClient() as client:
+                client.timeout = httpx.Timeout(settings.nahw_parser_timeout_seconds)
+                resp = await client.post(f"{self._parser_url(selected)}/parse", json={"text": text})
                 resp.raise_for_status()
                 payload = resp.json()
         except httpx.HTTPStatusError as exc:
-            logger.warning("Farasa sidecar returned %s", exc.response.status_code)
+            logger.warning("Nahw parser sidecar returned %s", exc.response.status_code)
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail=f"Nahw parsing service returned an error ({exc.response.status_code})",
             ) from exc
         except httpx.HTTPError as exc:
-            logger.warning("Farasa sidecar unreachable: %s", exc)
+            logger.warning("Nahw parser sidecar unreachable: %s", exc)
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Nahw parsing service (Farasa sidecar) is unreachable; try again later",
+                detail="Nahw parsing service is unreachable; try again later",
             ) from exc
 
-        return "farasa", self._farasa_tokens(payload)
+        source = "nahw_parser"
+        if isinstance(payload, dict):
+            parser_name = payload.get("parser")
+            if isinstance(parser_name, str) and parser_name.strip():
+                source = parser_name.strip()
+        return source, self._parser_tokens(payload)
 
-    def _farasa_tokens(self, payload: object) -> list[NahwToken]:
+    def _parser_url(self, parser: str) -> str:
+        settings = get_settings()
+        if parser == "farasa":
+            return settings.nahw_farasa_parser_url
+        return settings.nahw_parser_url
+
+    def _parser_tokens(self, payload: object) -> list[NahwToken]:
         if not isinstance(payload, dict):
-            self._raise_malformed_farasa()
+            self._raise_malformed_parser()
         raw_tokens = payload.get("tokens")
         if not isinstance(raw_tokens, list) or not raw_tokens:
-            self._raise_malformed_farasa()
+            self._raise_malformed_parser()
 
         tokens: list[NahwToken] = []
         for position, token in enumerate(raw_tokens, start=1):
             if not isinstance(token, dict):
-                self._raise_malformed_farasa()
+                self._raise_malformed_parser()
             surface = token.get("surface_form") or token.get("form") or token.get("text")
             if not isinstance(surface, str) or not surface.strip():
-                self._raise_malformed_farasa()
+                self._raise_malformed_parser()
             dep = token.get("dep_label") or token.get("dep") or ""
             role = dep_label_to_role(dep if isinstance(dep, str) else "")
             head = token.get("head")
+            pos = token.get("pos") or token.get("pos_tag")
+            lemma = token.get("lemma")
+            features = token.get("features")
+            sentence_index = token.get("sentence_index")
             tokens.append(
                 NahwToken(
                     position=position,
@@ -228,14 +324,19 @@ class NahwService:
                     role_ar=role.role_ar,
                     role_en=role.role_en,
                     role_key=role.role_key,
+                    dep_type=dep if isinstance(dep, str) and dep else None,
                     irab=None,
                     head_index=head if isinstance(head, int) else None,
+                    sentence_index=sentence_index if isinstance(sentence_index, int) else None,
+                    pos_tag=pos if isinstance(pos, str) else None,
+                    lemma=lemma if isinstance(lemma, str) else None,
+                    features=features if isinstance(features, str) else None,
                 )
             )
         return tokens
 
-    def _raise_malformed_farasa(self) -> NoReturn:
-        logger.warning("Farasa sidecar returned a malformed payload")
+    def _raise_malformed_parser(self) -> NoReturn:
+        logger.warning("Nahw parser sidecar returned a malformed payload")
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Nahw parsing service returned a malformed response",
@@ -309,6 +410,8 @@ class NahwService:
                     head_surah_number=ann.head_surah_number,
                     head_ayah_number=ann.head_ayah_number,
                     sentence_index=ann.sentence_index,
+                    pos_tag=ann.word.pos_tag if ann.word else None,
+                    lemma=ann.word.lemma if ann.word else None,
                 )
             )
         return tokens

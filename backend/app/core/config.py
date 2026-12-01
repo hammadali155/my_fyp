@@ -3,6 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,7 +28,7 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["*"]
 
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-2.0-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     gemini_timeout_seconds: float = 20.0
     gemini_max_retries: int = 2
     gemini_retry_backoff_seconds: float = 0.5
@@ -35,9 +36,17 @@ class Settings(BaseSettings):
     tutor_context_max_chars: int = 6000
     tutor_daily_message_limit: int = 40
     tutor_history_max_tokens: int = 2000
+    srs_daily_new_cards_limit: int = 20
 
-    farasa_url: str = "http://localhost:8765"
-    farasa_timeout_seconds: float = 10.0
+    nahw_parser_url: str = "http://localhost:8765"
+    nahw_farasa_parser_url: str = "http://localhost:8766"
+    nahw_default_parser: str = "camelparser2.0"
+    nahw_parser_timeout_seconds: float = 30.0
+
+    redis_url: str = "redis://localhost:6379/0"
+    cache_enabled: bool = False
+    cache_key_prefix: str = "jawhar:"
+    cache_ttl_seconds: int = Field(default=300, ge=1)
 
     log_level: str = "INFO"
     log_json: bool = False

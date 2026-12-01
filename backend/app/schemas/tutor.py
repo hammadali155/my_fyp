@@ -60,3 +60,17 @@ class TutorSessionSummary(BaseModel):
 
 class TutorSessionList(BaseModel):
     sessions: list[TutorSessionSummary]
+
+
+class TutorMessageOut(BaseModel):
+    id: int
+    role: str
+    content: str
+    citations: list[TutorCitationOut] = Field(default_factory=list)
+    model: str | None = None
+    incomplete: bool = False
+    created_at: datetime
+
+
+class TutorSessionDetail(TutorSessionSummary):
+    messages: list[TutorMessageOut]

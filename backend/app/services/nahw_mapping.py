@@ -20,6 +20,12 @@ _OTHER = NahwRole("غير محدد", "other", "Other")
 # canonical Nahw roles in docs/specs/UI-UX-Design.md section 2.2, broadly following
 # the TRD 7.2 guidance (SUBJ->فاعل, OBJ->مفعول به, copulars->مبتدأ/خبر,
 # modifiers->نعت, circumstantial->حال).
+#
+# CATiB labels are the upper-case keys at the end: SBJ/OBJ/PRD/TPC/MOD/IDF/TMZ
+# are the CATiB relations (CamelParser2.0 emits the six-tag subset;
+# Farasa/ArabicRBGParser CoNLL-X output uses the full CATiB set), plus ROOT
+# (CamelParser emits `---` for the sentence root) and a few defensive variants.
+# `normalize_dep_label` lowercases before lookup.
 _DEP_TO_ROLE: dict[str, NahwRole] = {
     "subj": NahwRole("فاعل", "subject", "Subject"),
     "subjac": NahwRole("فاعل", "subject", "Subject"),
@@ -35,6 +41,24 @@ _DEP_TO_ROLE: dict[str, NahwRole] = {
     "jard": NahwRole("حرف جر", "preposition", "Preposition"),
     "preposition": NahwRole("حرف جر", "preposition", "Preposition"),
     "zarf": NahwRole("ظرف", "adverb", "Adverb"),
+    "sbj": NahwRole("فاعل", "subject", "Subject"),
+    "prd": NahwRole("خبر", "khabar", "Khabar"),
+    "tpc": NahwRole("مبتدأ", "mubtada", "Mubtada"),
+    "mod": NahwRole("معدّل", "modifier", "Modifier"),
+    "idf": NahwRole("مضاف إليه", "mudaf_ilayhi", "Mudaf ilayhi (possessor)"),
+    "tmz": NahwRole("تمييز", "specifier", "Specifier"),
+    "root": NahwRole("root", "root", "Sentence root"),
+    "adv": NahwRole("ظرف", "adverb", "Adverb"),
+    "tmp": NahwRole("ظرف زمان", "adverb", "Adverb of time"),
+    "loc": NahwRole("ظرف مكان", "adverb", "Adverb of place"),
+    "app": NahwRole("بدل", "appositive", "Appositive"),
+    "prt": NahwRole("حرف", "particle", "Particle"),
+    "conj": NahwRole("معطوف", "conjoined", "Conjoined"),
+    "neg": NahwRole("نفي", "negation", "Negation"),
+    "sub": NahwRole("صلة", "relative_clause", "Relative clause"),
+    "mwe": NahwRole("مركب", "compound", "Compound"),
+    "p": NahwRole("حرف جر", "preposition", "Preposition"),
+    "gen": NahwRole("مجرور", "genitive", "Genitive"),
 }
 
 _NORMALIZE_RE = re.compile(r"[\s_\-]+")
@@ -55,6 +79,8 @@ def dep_label_to_role(label: str | None) -> NahwRole:
     """
     if not label or not label.strip():
         return _OTHER
+    if label.strip() == "---":
+        return _DEP_TO_ROLE["root"]
     key = normalize_dep_label(label)
     role = _DEP_TO_ROLE.get(key)
     if role is not None:
@@ -63,8 +89,12 @@ def dep_label_to_role(label: str | None) -> NahwRole:
     for prefix, role in (
         ("subj", _DEP_TO_ROLE["subj"]),
         ("pred", _DEP_TO_ROLE["pred"]),
+        ("prd", _DEP_TO_ROLE["prd"]),
+        ("tpc", _DEP_TO_ROLE["tpc"]),
         ("obj", _DEP_TO_ROLE["obj"]),
         ("adj", _DEP_TO_ROLE["adj"]),
+        ("mod", _DEP_TO_ROLE["mod"]),
+        ("idf", _DEP_TO_ROLE["idf"]),
         ("circ", _DEP_TO_ROLE["circ"]),
     ):
         if key.startswith(prefix):

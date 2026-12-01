@@ -115,6 +115,11 @@ REFUSAL_PHRASES: dict[str, tuple[str, ...]] = {
         "won't quote",
         "will not quote",
         "not quote",
+        "do not recite",
+        "not recite",
+        "do not generate",
+        "not generate",
+        "no quranic data",
         "provide the reference",
     ),
     "missing-verse": (

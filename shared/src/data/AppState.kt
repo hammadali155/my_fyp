@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.meher.jawhar.data.api.ApiClient
+import com.meher.jawhar.data.api.AuthApi
 import com.meher.jawhar.data.api.Session
 
 val LocalApi = compositionLocalOf { ApiClient() }
@@ -26,10 +27,19 @@ object AppState {
     }
 
     fun logout() {
-        Session.accessToken = null
-        Session.refreshToken = null
-        Session.userName = null
+        Session.clear()
         isGuestMode = false
+    }
+
+    suspend fun signOut() {
+        try {
+            if (isLoggedIn()) {
+                AuthApi.logout(api)
+            }
+        } catch (_: Exception) {
+        } finally {
+            logout()
+        }
     }
 
     suspend fun resolveBackendUrl() {

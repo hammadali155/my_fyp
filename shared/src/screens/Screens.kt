@@ -57,6 +57,7 @@ object Screens {
         ScreenSpec("flashBack", "4 · Tutor and flashcards", "36 Flashcard back", real = false) { FlashcardScreen(showBack = true) },
         ScreenSpec(Dest.ReviewDone, "4 · Tutor and flashcards", "37 Review complete") { ReviewCompleteScreen() },
         ScreenSpec(Dest.Vocab, "4 · Tutor and flashcards", "38 Vocabulary library") { VocabularyScreen() },
+        ScreenSpec(Dest.DeckDetail, "4 · Tutor and flashcards", "38a Deck detail") { DeckDetailScreen() },
         ScreenSpec(Dest.Progress, "5 · Progress and profile", "39 Progress") { ProgressScreen() },
         ScreenSpec(Dest.Leaderboard, "5 · Progress and profile", "40 Leaderboard") { LeaderboardScreen() },
         ScreenSpec(Dest.Badges, "5 · Progress and profile", "41 Badges") { BadgesScreen() },
@@ -105,6 +106,10 @@ object Screens {
         ScreenSpec("admin_overview", "Admin dashboard (web)", "A02 Overview", wide = true) { AdminOverviewScreen() },
         ScreenSpec("admin_users", "Admin dashboard (web)", "A03 Users", wide = true) { AdminUsersScreen() },
         ScreenSpec("admin_content", "Admin dashboard (web)", "A04 Content editor", wide = true) { AdminContentScreen() },
+        ScreenSpec(Dest.AdminLogin, "Admin dashboard (web)", "A05 Admin login (guarded, gallery only)", wide = true, real = false) { AdminLoginLiveScreen() },
+        ScreenSpec(Dest.AdminOverview, "Admin dashboard (web)", "A06 Overview (gallery only)", wide = true, real = false) { AdminOverviewScreen() },
+        ScreenSpec(Dest.AdminUsers, "Admin dashboard (web)", "A07 Users (gallery only)", wide = true, real = false) { AdminUsersScreen() },
+        ScreenSpec(Dest.AdminContent, "Admin dashboard (web)", "A08 Content (gallery only)", wide = true, real = false) { AdminContentScreen() },
     )
 
     val byId: Map<String, ScreenSpec> = all.associateBy { it.id }

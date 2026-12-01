@@ -40,10 +40,11 @@ async def conjugate(
     req: ConjugateRequest,
     db: AsyncSession = Depends(get_db),
 ) -> Any:
-    """Past/present/imperative paradigm for a sound tri-literal root.
+    """Full past/present/imperative paradigm for a tri-literal root.
 
-    Weak, hamzated and doubled roots return supported=false with an
-    unsupported_reason rather than possibly-wrong forms.
+    Sound roots generate Forms I-X. Weak roots generate the forms the rule
+    engine can produce unambiguously and set supported=false otherwise, with
+    an explicit reason. Tables are generated grammar, not corpus-verified.
     """
     service = MorphologyService(db)
     return service.conjugate_word(req.root, req.form)

@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cache import CacheClient, get_cache
 from app.core.config import get_settings
 from app.core.deps import get_db
 from app.core.logging import get_logger
@@ -34,6 +35,7 @@ class HealthResponse(BaseModel):
     python_version: str
     platform: str
     database: ComponentHealth
+    cache: ComponentHealth
 
 
 class SimpleProbeResponse(BaseModel):
@@ -41,7 +43,10 @@ class SimpleProbeResponse(BaseModel):
 
 
 @router.get("", response_model=HealthResponse)
-async def full_health_check(db: AsyncSession = Depends(get_db)) -> HealthResponse:
+async def full_health_check(
+    db: AsyncSession = Depends(get_db),
+    cache_client: CacheClient = Depends(get_cache),
+) -> HealthResponse:
     settings = get_settings()
     now_iso = datetime.now(UTC).isoformat()
     uptime = round(time.time() - _APP_START_TIME, 2)
@@ -56,6 +61,21 @@ async def full_health_check(db: AsyncSession = Depends(get_db)) -> HealthRespons
         db_health.error = str(exc)
         logger.error("Health check failed database ping: %s", exc)
 
+    cache_health = ComponentHealth(status="disabled")
+    if cache_client.enabled:
+        cache_start = time.perf_counter()
+        if await cache_client.ping():
+            cache_health = ComponentHealth(
+                status="ok",
+                latency_ms=round((time.perf_counter() - cache_start) * 1000, 2),
+            )
+        else:
+            cache_health = ComponentHealth(
+                status="degraded",
+                latency_ms=round((time.perf_counter() - cache_start) * 1000, 2),
+                error="Redis ping failed",
+            )
+
     overall_status = "healthy" if db_health.status == "up" else "degraded"
 
     return HealthResponse(
@@ -67,6 +87,7 @@ async def full_health_check(db: AsyncSession = Depends(get_db)) -> HealthRespons
         python_version=platform.python_version(),
         platform=platform.platform(),
         database=db_health,
+        cache=cache_health,
     )
 
 

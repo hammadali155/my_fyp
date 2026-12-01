@@ -61,6 +61,7 @@ from app.db.seed_data import SURAHS_DATA  # noqa: E402
 from app.db.session import async_session_factory, engine  # noqa: E402
 from app.models.quran import NahwAnnotation, Surah, Verse, Word  # noqa: E402
 from app.services.nahw_backfill import derive_word_annotations  # noqa: E402
+from app.services.quran_metadata import assignment_for  # noqa: E402
 
 logger = get_logger("scripts.ingest_quran")
 
@@ -420,6 +421,7 @@ async def ingest(
                 continue
         if (surah_id, ayah_no) in verse_keys:
             continue
+        juz_number, hizb_number, page_number = assignment_for(surah_no, ayah_no)
         verse = Verse(
             surah_id=surah_id,
             ayah_number=ayah_no,
@@ -427,6 +429,9 @@ async def ingest(
             text_imlaei=imlaei.get((surah_no, ayah_no)),
             translation_en=tr_en.get((surah_no, ayah_no)),
             translation_ur=tr_ur.get((surah_no, ayah_no)),
+            juz_number=juz_number,
+            hizb_number=hizb_number,
+            page_number=page_number,
         )
         session.add(verse)
         inserted["verses"] += 1

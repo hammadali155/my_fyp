@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,14 +29,23 @@ import com.meher.jawhar.data.ThemeMode
 import com.meher.jawhar.data.LocalApi
 import com.meher.jawhar.data.api.BadgeDto
 import com.meher.jawhar.data.api.UserDto
+import com.meher.jawhar.data.api.UserUpdateRequestDto
 import com.meher.jawhar.data.api.me
+import com.meher.jawhar.data.api.ProgressSummaryDto
+import com.meher.jawhar.data.api.LeaderboardResponseDto
+import com.meher.jawhar.data.api.leaderboard
+import com.meher.jawhar.data.api.progressSummary
 import com.meher.jawhar.data.api.badges
+import com.meher.jawhar.data.api.updateProfile
+import com.meher.jawhar.data.api.notificationSettings
+import com.meher.jawhar.data.api.updateNotificationSettings
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
 import com.meher.jawhar.nav.LocalNav
+import kotlinx.coroutines.launch
 
 @Composable
-fun ProgressScreen() {
+fun ProgressScreenPreview() {
     val c = Jawhar.colors
     val t = Jawhar.type
     Page {
@@ -76,7 +86,7 @@ fun ProgressScreen() {
 }
 
 @Composable
-fun LeaderboardScreen() {
+fun LeaderboardScreenPreview() {
     val c = Jawhar.colors
     val t = Jawhar.type
     Page(
@@ -123,12 +133,13 @@ fun LeaderboardScreen() {
 
 @Composable
 fun BadgesScreen() {
+    val nav = LocalNav.current
     val api = LocalApi.current
     val c = Jawhar.colors
     val t = Jawhar.type
 
-    if (!AppState.isAuthenticated()) {
-        AuthWelcomeScreen(LocalNav.current)
+    if (!AppState.isLoggedIn()) {
+        AuthWelcomeScreen(nav)
         return
     }
 
@@ -137,15 +148,20 @@ fun BadgesScreen() {
     var loading by remember { mutableStateOf(true) }
     var apiFailed by remember { mutableStateOf(false) }
     var apiErrorMsg by remember { mutableStateOf<String?>(null) }
+    var isAuthFailure by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(retryTick) {
+        loading = true
         try {
             badges = api.badges()
             apiFailed = false
             apiErrorMsg = null
+            isAuthFailure = false
         } catch (e: Exception) {
             apiFailed = true
-            apiErrorMsg = if (e.message?.contains("401") == true || e.message?.contains("Unauthorized") == true) "Please log in to view your badges." else null
+            isAuthFailure = e.isAuthError()
+            apiErrorMsg = if (isAuthFailure) "Please log in to view your badges." else null
         } finally {
             loading = false
         }
@@ -156,7 +172,10 @@ fun BadgesScreen() {
         if (apiFailed) {
             Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load badges", apiErrorMsg ?: "Jawhar couldn't reach the server. Check your connection and try again.")
-                JButton("Try again", { loading = true; apiFailed = false }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
+                if (isAuthFailure) {
+                    JButton("Log in", { nav.go(Dest.LogIn) }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), height = 44.dp)
+                }
+                JButton("Try again", { apiFailed = false; retryTick++ }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
             }
         } else if (loading) {
             repeat(3) {
@@ -182,7 +201,7 @@ fun ProfileScreen() {
     val c = Jawhar.colors
     val t = Jawhar.type
 
-    if (!AppState.isAuthenticated()) {
+    if (!AppState.isLoggedIn()) {
         AuthWelcomeScreen(nav)
         return
     }
@@ -190,15 +209,19 @@ fun ProfileScreen() {
     var user by remember { mutableStateOf<UserDto?>(null) }
     var apiFailed by remember { mutableStateOf(false) }
     var apiErrorMsg by remember { mutableStateOf<String?>(null) }
+    var isAuthFailure by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(retryTick) {
         try {
             user = api.me()
             apiFailed = false
             apiErrorMsg = null
+            isAuthFailure = false
         } catch (e: Exception) {
             apiFailed = true
-            apiErrorMsg = if (e.message?.contains("401") == true || e.message?.contains("Unauthorized") == true) "Please log in to view your profile." else null
+            isAuthFailure = e.isAuthError()
+            apiErrorMsg = if (isAuthFailure) "Please log in to view your profile." else null
         }
     }
 
@@ -212,7 +235,10 @@ fun ProfileScreen() {
         if (apiFailed) {
             Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load your profile", apiErrorMsg ?: "Jawhar couldn't reach the server. Check your connection and try again.")
-                JButton("Try again", { apiFailed = false }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
+                if (isAuthFailure) {
+                    JButton("Log in", { nav.go(Dest.LogIn) }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), height = 44.dp)
+                }
+                JButton("Try again", { apiFailed = false; retryTick++ }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
             }
         } else {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -236,6 +262,7 @@ fun ProfileScreen() {
 @Composable
 fun SettingsScreen(showLogout: Boolean = false, showDelete: Boolean = false) {
     val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
     val c = Jawhar.colors
     val t = Jawhar.type
     var reminders by remember { mutableStateOf(true) }
@@ -243,8 +270,11 @@ fun SettingsScreen(showLogout: Boolean = false, showDelete: Boolean = false) {
     var delete by remember { mutableStateOf(showDelete) }
     Page(overlay = {
         if (logout) JDialog("Log out?", "You can log back in at any time. Your progress is saved to your account.", "Log out", {
-            AppState.logout()
-            nav.reset(Dest.GetStarted)
+            scope.launch {
+                AppState.signOut()
+                logout = false
+                nav.reset(Dest.GetStarted)
+            }
         }, { logout = false }, icon = JI.Logout)
         if (delete) JDialog("Delete your account?", "All progress, streaks and bookmarks will be permanently removed. This cannot be undone.", "Delete", { nav.reset(Dest.GetStarted) }, { delete = false }, icon = JI.Trash, destructive = true)
     }) {
@@ -268,16 +298,63 @@ fun SettingsScreen(showLogout: Boolean = false, showDelete: Boolean = false) {
 @Composable
 fun EditProfileScreen() {
     val nav = LocalNav.current
+    val api = LocalApi.current
+    val scope = rememberCoroutineScope()
     val c = Jawhar.colors
-    Page(cta = { JButton("Save changes", { nav.back() }) }) {
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var goal by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        if (AppState.isLoggedIn()) {
+            try {
+                val u = api.me()
+                name = u.name
+                email = u.email
+            } catch (_: Exception) {
+                errorMsg = "Could not load your profile."
+            }
+        }
+    }
+
+    val initials = name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1) }.uppercase().ifEmpty { "?" }
+
+    Page(cta = {
+        JButton("Save changes", {
+            scope.launch {
+                if (!AppState.isLoggedIn()) {
+                    nav.back()
+                    return@launch
+                }
+                saving = true
+                errorMsg = null
+                try {
+                    api.updateProfile(
+                        UserUpdateRequestDto(
+                            name = name.takeIf { it.trim().length >= 2 },
+                            learning_goal = goal.takeIf { it.isNotBlank() },
+                        )
+                    )
+                    nav.back()
+                } catch (_: Exception) {
+                    errorMsg = "Could not save changes. Please try again."
+                } finally {
+                    saving = false
+                }
+            }
+        }, enabled = !saving)
+    }) {
         BigTitle("Edit profile")
+        if (errorMsg != null) JBanner(JBannerKind.Error, "Profile error", errorMsg!!)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            JAvatar("MA", size = 96.dp)
+            JAvatar(initials, size = 96.dp)
             Box(Modifier.align(Alignment.BottomCenter).padding(start = 72.dp).size(32.dp).clip(CircleShape).background(c.primary), contentAlignment = Alignment.Center) { JIcon(JI.Edit, size = 16.dp, tint = c.onPrimary) }
         }
-        StatefulField("Full name", "Meher Ali", trailing = JI.User)
-        StatefulField("Email", "meher@email.com", helper = "Email cannot be changed", trailing = JI.Mail)
-        StatefulField("Daily goal", "10 minutes", trailing = JI.Target)
+        JTextField(name, { name = it }, "Full name", placeholder = "Your name", trailing = JI.User)
+        JTextField(email, {}, "Email", helper = "Email cannot be changed", trailing = JI.Mail)
+        JTextField(goal, { goal = it }, "Learning goal", placeholder = "e.g. understand_quran", trailing = JI.Target)
     }
 }
 
@@ -367,5 +444,267 @@ fun HelpAboutScreen() {
         }
         JInfoCard("Built on open resources", "CAMeL Tools for morphology, Farasa for syntax, and the Quranic Arabic Corpus for word data.", tone = JTone.Info, icon = JI.Info)
         JListItem("Terms and Privacy", icon = JI.Shield)
+    }
+}
+
+@Composable
+fun ProgressScreen() {
+    val nav = LocalNav.current
+    val api = LocalApi.current
+    val c = Jawhar.colors
+    val t = Jawhar.type
+    if (AppState.galleryEnabled) {
+        ProgressScreenPreview()
+        return
+    }
+    if (!AppState.isLoggedIn()) {
+        AuthWelcomeScreen(nav)
+        return
+    }
+
+    var summary by remember { mutableStateOf<ProgressSummaryDto?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var apiFailed by remember { mutableStateOf(false) }
+    var authFailure by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableStateOf(0) }
+
+    LaunchedEffect(retryTick) {
+        loading = true
+        try {
+            summary = api.progressSummary()
+            apiFailed = false
+            authFailure = false
+        } catch (e: Exception) {
+            apiFailed = true
+            authFailure = e.isAuthError()
+        } finally {
+            loading = false
+        }
+    }
+
+    Page {
+        JText("Progress", t.headlineL, c.onSurface)
+        if (apiFailed) {
+            Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load your progress", if (authFailure) "Please log in to see your progress." else "Jawhar couldn't reach the server. Check your connection and try again.")
+                if (authFailure) {
+                    JButton("Log in", { nav.go(Dest.LogIn) }, Modifier.size(150.dp, 44.dp), height = 44.dp)
+                }
+                JButton("Try again", { apiFailed = false; retryTick++ }, Modifier.size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
+            }
+        } else if (loading || summary == null) {
+            repeat(3) { JSkeleton(Modifier.fillMaxWidth().height(112.dp), radius = 26.dp) }
+        } else {
+            val data = summary!!
+            HeroCard(color = c.primaryContainer, starColor = c.primary, stars = listOf(StarSpec(340.dp, 10.dp, 180.dp, 0.22f)), radius = 34.dp, padding = 20.dp) {
+                JText("YOUR LEVEL", t.labelS, c.onPrimaryContainer.copy(alpha = 0.8f))
+                JText(data.level.replaceFirstChar { it.uppercase() }, t.headlineM, c.onSurface)
+                JText("${data.xp_total} XP earned all time", t.bodyM, c.onPrimaryContainer)
+            }
+            JCard(Modifier.fillMaxWidth(), radius = 34.dp, padding = 20.dp) {
+                JText("This week", t.titleM, c.onSurface)
+                JText("${data.xp_weekly} XP · ${data.active_days} active days", t.labelL, c.onSurfaceVariant)
+                val peak = (data.weekly_xp.maxOfOrNull { it.xp } ?: 0).coerceAtLeast(1)
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp).height(150.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                    data.weekly_xp.forEach { day ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.size(28.dp, (if (day.xp == 0) 4 else (16 + day.xp * 44 / peak)).coerceAtMost(120).dp).clip(CapsuleShape).background(if (day.xp > 0) c.primary else c.bgSurfaceHigh))
+                            JText(day.label, t.labelM, if (day.xp > 0) c.onSurface else c.onSurfaceSubtle)
+                        }
+                    }
+                }
+            }
+            JCard(Modifier.fillMaxWidth(), radius = 34.dp, padding = 20.dp) {
+                JText("Achievements", t.titleM, c.onSurface)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    JStatTile(JI.Flame, "${data.streak_days}", "Day streak", c.accentContainer, c.onAccentContainer, Modifier.weight(1f))
+                    JStatTile(JI.Star, "${data.badges_earned}/${data.badges_total}", "Badges", c.primaryContainer, c.onPrimaryContainer, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LeaderboardScreen() {
+    val nav = LocalNav.current
+    val api = LocalApi.current
+    val c = Jawhar.colors
+    val t = Jawhar.type
+    if (AppState.galleryEnabled) {
+        LeaderboardScreenPreview()
+        return
+    }
+    if (!AppState.isLoggedIn()) {
+        AuthWelcomeScreen(nav)
+        return
+    }
+
+    var periodIndex by remember { mutableStateOf(0) }
+    var board by remember { mutableStateOf<LeaderboardResponseDto?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var apiFailed by remember { mutableStateOf(false) }
+    var authFailure by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableStateOf(0) }
+
+    LaunchedEffect(periodIndex, retryTick) {
+        loading = true
+        try {
+            board = api.leaderboard(if (periodIndex == 0) "weekly" else "all")
+            apiFailed = false
+            authFailure = false
+        } catch (e: Exception) {
+            apiFailed = true
+            authFailure = e.isAuthError()
+        } finally {
+            loading = false
+        }
+    }
+
+    fun initials(name: String): String =
+        name.split(" ").take(2).joinToString("") { it.take(1) }.uppercase()
+
+    val current = board?.current_user
+    Page(
+        cta = {
+            if (current != null) {
+                Row(
+                    Modifier.fillMaxWidth().softShadow(SquircleShape(28.dp), 14.dp, 0.3f).clip(SquircleShape(28.dp)).background(c.primaryContainer).padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    JText("${current.rank}", t.titleM, c.onPrimaryContainer, Modifier.size(32.dp), TextAlign.Center)
+                    JAvatar(initials(current.name), size = 40.dp)
+                    JText("You", t.titleS, c.onSurface, Modifier.weight(1f))
+                    JText("${current.xp} XP", t.labelL, c.onPrimaryContainer)
+                }
+            }
+        },
+    ) {
+        JText("Leaderboard", t.headlineL, c.onSurface)
+        JTag(if (periodIndex == 0) "Resets Monday" else "All time", background = c.accentContainer, color = c.onAccentContainer, icon = JI.Clock, height = 36.dp)
+        JSegmented(listOf("This week", "All time"), periodIndex, { periodIndex = it })
+        if (apiFailed) {
+            Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load the leaderboard", if (authFailure) "Please log in to see rankings." else "Jawhar couldn't reach the server. Check your connection and try again.")
+                if (authFailure) {
+                    JButton("Log in", { nav.go(Dest.LogIn) }, Modifier.size(150.dp, 44.dp), height = 44.dp)
+                }
+                JButton("Try again", { apiFailed = false; retryTick++ }, Modifier.size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
+            }
+        } else if (loading || board == null) {
+            repeat(4) { JSkeleton(Modifier.fillMaxWidth().height(64.dp), radius = 24.dp) }
+        } else {
+            val entries = board!!.entries
+            if (entries.isEmpty()) {
+                JCenterState(JI.Trophy, c.bgSurfaceVariant, c.onSurfaceVariant, "No rankings yet", "Earn XP to appear on the leaderboard.")
+            } else {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
+                    entries.take(3).forEach { entry ->
+                        val size = if (entry.rank == 1) 72.dp else 56.dp
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(bottom = if (entry.rank == 1) 24.dp else 0.dp)) {
+                            Box {
+                                JAvatar(initials(entry.name), size = size)
+                                Box(Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape).background(if (entry.rank == 1) c.accent else c.bgSurfaceHigh), contentAlignment = Alignment.Center) {
+                                    JText("${entry.rank}", t.labelM, c.onSurface)
+                                }
+                            }
+                            JText(entry.name, t.titleS, c.onSurface)
+                            JText("${entry.xp} XP", t.labelM, c.onSurfaceVariant)
+                        }
+                    }
+                }
+                entries.drop(3).forEach { entry ->
+                    Row(Modifier.fillMaxWidth().clip(SquircleShape(24.dp)).background(c.bgSurfaceVariant).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        JText("${entry.rank}", t.titleM, c.onSurfaceVariant, Modifier.size(32.dp), TextAlign.Center)
+                        JAvatar(initials(entry.name), size = 40.dp)
+                        JText(entry.name, t.titleS, c.onSurface, Modifier.weight(1f))
+                        JText("${entry.xp} XP", t.labelL, c.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun NotificationSettingsScreenWired() {
+    val c = Jawhar.colors
+    val t = Jawhar.type
+    val api = LocalApi.current
+    var settings by remember { mutableStateOf<com.meher.jawhar.data.api.NotificationSettingsDto?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableStateOf(0) }
+    var pendingUpdate by remember { mutableStateOf<kotlinx.serialization.json.JsonObject?>(null) }
+
+    LaunchedEffect(retryTick) {
+        loading = true
+        try {
+            settings = api.notificationSettings()
+            failed = false
+        } catch (_: Exception) {
+            failed = true
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(pendingUpdate) {
+        val body = pendingUpdate ?: return@LaunchedEffect
+        try {
+            settings = api.updateNotificationSettings(body)
+            failed = false
+        } catch (_: Exception) {
+            failed = true
+        } finally {
+            pendingUpdate = null
+        }
+    }
+
+    val reminderIndex = when (settings?.reminder_time) {
+        null -> 0
+        "08:00" -> 1
+        else -> 2
+    }
+
+    Page {
+        BigTitle("Notifications", "Reminders and achievements stay inside Jawhar.")
+        if (failed) {
+            Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load notification settings", "Jawhar couldn't reach the server. Check your connection and try again.")
+                JButton("Try again", { failed = false; retryTick++ }, Modifier.align(Alignment.CenterHorizontally).size(150.dp, 44.dp), JButtonStyle.Tonal, height = 44.dp)
+            }
+        } else if (loading || settings == null) {
+            repeat(3) { JSkeleton(Modifier.fillMaxWidth().height(64.dp).padding(vertical = 4.dp), radius = 20.dp) }
+        } else {
+            JSectionLabel("In-app notifications")
+            JListItem(
+                "In-app notifications",
+                subtitle = "Badge unlocks and learning reminders",
+                icon = JI.Bell,
+                trailing = {
+                    JSwitch(settings?.in_app_enabled == true, { enabled ->
+                        pendingUpdate = com.meher.jawhar.data.api.notificationSettingsPatch(inAppEnabled = enabled)
+                    })
+                },
+            )
+            JSectionLabel("Reminder time")
+            JSegmented(listOf("Off", "8:00 AM", "8:00 PM"), reminderIndex, onSelect = { index ->
+                pendingUpdate = com.meher.jawhar.data.api.notificationSettingsPatch(
+                    reminderTime = when (index) {
+                        0 -> null
+                        1 -> "08:00"
+                        else -> "20:00"
+                    },
+                    includeReminderTime = true,
+                )
+            })
+            JSectionLabel("Not available yet")
+            JListItem("Email notifications", subtitle = "Email delivery is not available in this build", icon = JI.Mail, trailing = { JText("Off", t.labelL, c.onSurfaceVariant) })
+            JListItem("Push notifications", subtitle = "Device push is not available in this build", icon = JI.Bell, trailing = { JText("Off", t.labelL, c.onSurfaceVariant) })
+            JInfoCard("In-app only", "Jawhar does not ask for device notification permission. Messages appear in the bell on Home.", icon = JI.Info)
+        }
     }
 }

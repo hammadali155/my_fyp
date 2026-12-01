@@ -122,3 +122,42 @@ async def test_seed_default_deck(client: AsyncClient, auth_headers, seed_quran_d
     assert skipped2 == 2
     total = (await db_session.execute(select(func.count()).select_from(SRSCard))).scalar_one()
     assert total == 2
+
+
+@pytest.mark.asyncio
+async def test_deck_detail_owner_scoped(client: AsyncClient, auth_headers, seed_quran_data, db_session):
+    deck_id = await _make_deck(client, auth_headers, name="Detail Deck")
+    from sqlalchemy import select
+
+    from app.models.quran import Word
+
+    word_id = (await db_session.execute(select(Word.id).limit(1))).scalar_one()
+    r = await client.post(f"/api/v1/decks/{deck_id}/words", json={"word_id": word_id}, headers=auth_headers)
+    assert r.status_code == 200
+
+    r = await client.get(f"/api/v1/decks/{deck_id}", headers=auth_headers)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["id"] == deck_id
+    assert body["name"] == "Detail Deck"
+    assert body["total_cards"] == 1
+    assert len(body["cards"]) == 1
+    assert body["cards"][0]["word_id"] == word_id
+
+    missing = await client.get("/api/v1/decks/999999", headers=auth_headers)
+    assert missing.status_code == 404
+
+    other = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "deck-detail-other@example.com",
+            "name": "Other",
+            "password": "SecurePassword123!",
+            "native_lang": "en",
+            "ui_lang": "en",
+            "level": "beginner",
+        },
+    )
+    other_headers = {"Authorization": f"Bearer {other.json()['tokens']['access_token']}"}
+    r = await client.get(f"/api/v1/decks/{deck_id}", headers=other_headers)
+    assert r.status_code == 404

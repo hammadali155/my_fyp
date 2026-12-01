@@ -370,7 +370,7 @@ fun LoginGate(onLoggedIn: () -> Unit) {
             error = null
             scope.launch {
                 try {
-                    com.meher.jawhar.data.api.AuthApi.login(com.meher.jawhar.data.api.ApiClient(), email, password)
+                    com.meher.jawhar.data.api.AuthApi.login(com.meher.jawhar.data.AppState.api, email, password)
                     onLoggedIn()
                 } catch (e: Exception) {
                     error = e.message

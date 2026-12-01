@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
+from app.db.pos_labels import pos_label as pos_label_for
 from app.models.quran import Surah, Verse, Word
 
 logger = get_logger("services.morphology")
@@ -220,6 +221,82 @@ def normalize_arabic(text: str) -> str:
 
 ROOTLESS_PLACEHOLDER_ROOT = "ـ"
 
+WEAK_LETTER_EQUIVALENTS = set("اويىءأإؤئآ")
+
+FEATURE_LABEL_MAP: dict[tuple[str, str], str] = {
+    ("tense", "past"): "Past tense",
+    ("tense", "present"): "Present tense",
+    ("tense", "imperative"): "Imperative",
+    ("voice", "active"): "Active voice",
+    ("voice", "passive"): "Passive voice",
+    ("person", "1"): "1st person",
+    ("person", "2"): "2nd person",
+    ("person", "3"): "3rd person",
+    ("gender", "M"): "Masculine",
+    ("gender", "F"): "Feminine",
+    ("number", "S"): "Singular",
+    ("number", "D"): "Dual",
+    ("number", "P"): "Plural",
+}
+
+
+def derive_pattern(lemma: str | None, root: str | None) -> str | None:
+    """Derive a wazn by replacing the root letters inside the lemma with ف/ع/ل.
+
+    Returns None when the lemma does not contain all three root letters in
+    order (e.g. a rootless word or a heavily altered weak form), so callers
+    never show the `_` placeholder stored in `words.pattern`.
+    """
+    if not lemma or not root:
+        return None
+    normalized_root = normalize_arabic(root)
+    if len(normalized_root) != 3 or ROOTLESS_PLACEHOLDER_ROOT in root:
+        return None
+    slots = ("ف", "ع", "ل")
+    matched = 0
+    output: list[str] = []
+    for char in lemma:
+        if matched < 3:
+            normalized_char = normalize_arabic(char)
+            same_letter = normalized_char == normalized_root[matched]
+            same_weak_family = (
+                normalized_char in WEAK_LETTER_EQUIVALENTS
+                and normalized_root[matched] in WEAK_LETTER_EQUIVALENTS
+            )
+            if same_letter or same_weak_family:
+                output.append(slots[matched])
+                matched += 1
+                continue
+        output.append(char)
+    if matched != 3:
+        return None
+    return "".join(output)
+
+
+def feature_labels(
+    *,
+    tense: str | None = None,
+    voice: str | None = None,
+    person: str | None = None,
+    gender: str | None = None,
+    number: str | None = None,
+) -> list[str]:
+    values = {
+        "tense": tense,
+        "voice": voice,
+        "person": person,
+        "gender": gender,
+        "number": number,
+    }
+    labels: list[str] = []
+    for field, value in values.items():
+        if value is None:
+            continue
+        label = FEATURE_LABEL_MAP.get((field, value))
+        if label is not None:
+            labels.append(label)
+    return labels
+
 
 def is_rootless_gold(gold: str | None) -> bool:
     """True when the gold root marks a rootless word (EQTB placeholder `ـ`, or absent)."""
@@ -319,6 +396,7 @@ class MorphologyService:
         pos_tag = None
         pattern: str | None = None
         features_json: dict[str, Any] | None = None
+        labels: list[str] = []
 
         if matched_words:
             # Exact input matches (same spelling as the stored row) outrank
@@ -334,15 +412,33 @@ class MorphologyService:
                     root = mw.root
                     lemma = mw.lemma
                     pos_tag = mw.pos_tag
-                    pattern = mw.pattern
+                    pattern = derive_pattern(mw.lemma, mw.root) or (
+                        mw.pattern if mw.pattern not in (None, "", "_") else None
+                    )
                     features_json = mw.features_json
+                    labels = feature_labels(
+                        tense=mw.tense,
+                        voice=mw.voice,
+                        person=mw.person,
+                        gender=mw.gender,
+                        number=mw.number,
+                    )
                     break
             if not root:
                 root = ordered[0].root
                 lemma = ordered[0].lemma
                 pos_tag = ordered[0].pos_tag
-                pattern = ordered[0].pattern
+                pattern = derive_pattern(ordered[0].lemma, ordered[0].root) or (
+                    ordered[0].pattern if ordered[0].pattern not in (None, "", "_") else None
+                )
                 features_json = ordered[0].features_json
+                labels = feature_labels(
+                    tense=ordered[0].tense,
+                    voice=ordered[0].voice,
+                    person=ordered[0].person,
+                    gender=ordered[0].gender,
+                    number=ordered[0].number,
+                )
 
         detected_form = None
         if root and len(root) == 3:
@@ -358,10 +454,12 @@ class MorphologyService:
                 "root": root,
                 "lemma": lemma,
                 "pos_tag": pos_tag,
+                "pos_label": pos_label_for(pos_tag),
                 "detected_form": detected_form,
                 "is_quranic": True,
                 "source": source,
                 "pattern": pattern,
+                "feature_labels": labels,
                 "features_json": features_json,
             }
 
@@ -378,10 +476,12 @@ class MorphologyService:
                 "root": mapped["root"],
                 "lemma": mapped["lemma"],
                 "pos_tag": mapped["pos_tag"],
+                "pos_label": pos_label_for(mapped["pos_tag"]),
                 "detected_form": detected_form,
                 "is_quranic": False,
                 "source": "camel",
-                "pattern": mapped["pattern"],
+                "pattern": derive_pattern(mapped["lemma"], mapped["root"]) or mapped["pattern"],
+                "feature_labels": labels,
                 "features_json": mapped["features_json"],
             }
 
@@ -392,10 +492,12 @@ class MorphologyService:
             "root": root,
             "lemma": lemma,
             "pos_tag": pos_tag,
+            "pos_label": pos_label_for(pos_tag),
             "detected_form": detected_form,
             "is_quranic": len(matched_words) > 0,
             "source": source,
             "pattern": pattern,
+            "feature_labels": labels,
             "features_json": features_json,
         }
 
@@ -468,7 +570,9 @@ class MorphologyService:
 
     def conjugate_word(self, root: str, form: int) -> dict[str, Any]:
         logger.info("Conjugating root=%s form=%d", root, form)
-        return conjugate_sound(root, form)
+        from app.services.conjugation_service import conjugate_root
+
+        return conjugate_root(root, form)
 
     async def get_word_family(self, root: str) -> dict[str, Any]:
         clean_root = normalize_arabic(root)

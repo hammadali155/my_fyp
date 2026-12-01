@@ -168,7 +168,7 @@ Base URL: `/api/v1`
 ### 4.4 Nahw Parser
 | Method | Route | Description |
 |--------|-------|-------------|
-| POST | `/nahw/parse` | Body: `{"text":"...", "is_quranic": true}` → tokens with POS + dependencies + Nahw roles |
+| POST | `/nahw/parse` | Body: `{"text":"...", "is_quranic": true, "parser": "camelparser2.0"|"farasa"}` → tokens with POS + dependencies + Nahw roles (`parser` optional; default `NAHW_DEFAULT_PARSER`) |
 | GET | `/nahw/verse/{surah}:{ayah}` | Pre-analyzed annotation for a verse (from corpus) |
 
 > Note: the implemented route is `/nahw/verse/{surah_number}/{ayah_number}`
@@ -201,10 +201,16 @@ Base URL: `/api/v1`
 > (271 verses share their exact text) returns `409` with the candidate
 > `surah:ayah` list — the API never guesses which verse was meant. Text sent
 > with `is_quranic: true` that is not in the corpus returns `404` instead of
-> being machine-parsed. Everything else is sent to the Farasa sidecar
-> (`source: "farasa"`): unreachable → `503`, malformed/empty payload → `502`.
-> The sidecar is **not deployed** as of 2026-10-21, so only the corpus path is
-> live — no rule-based parser is used to fake a free-text parse.
+> being machine-parsed. Everything else is sent to the selected Nahw parser
+> sidecar: `camelparser2.0` (`NAHW_PARSER_URL`, CamelParser2.0 MLE+CATiB) or
+> `farasa` (`NAHW_FARASA_PARSER_URL`, Farasa/ArabicRBGParser wrapper) behind the
+> same `/health` + `/parse` contract; `parser` defaults to
+> `NAHW_DEFAULT_PARSER`, and unknown values fail closed with `422`. Unreachable
+> sidecar → `503`, malformed/empty payload → `502`. The backend normalizes
+> CATiB/Farasa dep labels (`dep_label ---/--/_ -> ROOT`, `pos` from `ud=` where
+> present) and maps roles to learner-facing Nahw labels; unknown labels map to
+> `other` and are logged once. Machine-parsed output is labeled by parser name
+> and is never presented as corpus gold.
 >
 > `GET /nahw/explain/{word_id}` (login required) returns a plain-language i'rab
 > explanation grounded **only** in the stored `words` row, its
@@ -260,9 +266,10 @@ Base URL: `/api/v1`
 
 > Note: per decision `docs/decisions/srs-design.md` (Option A), SRS uses a single
 > `srs_cards` table + `srs_review_logs`, ratings 1–4 and terminal state `graduated`.
-> Decks are a partial step with their own `/decks` router; deck-scoped due queues,
-> suspension, undo, daily new-card limits and Redis hot queues are deferred.
-> FSRS is deferred. See the L6 coverage tables in the decision memo.
+> Decks have their own `/decks` router. Suspend/unsuspend, exact undo, daily
+> new-card limits (`SRS_DAILY_NEW_CARDS_LIMIT`) and review history with `new_state`
+> are implemented (migration `c4d8e1f2a3b5`). Redis hot queues, audio, FSRS and
+> retention evaluation remain deferred. See `docs/decisions/srs-design.md`.
 
 ### 4.7 Learning Path
 | Method | Route | Description |
@@ -312,7 +319,39 @@ Implemented rules (2026-11-23/24):
   day boundary matches SRS exactly. A user with no data receives empty lists/zero counts
   without an error.
 
-### 4.8 Response Envelope
+### 4.8 Progress, Gamification & Leaderboard
+| Method | Route | Description |
+|--------|-------|-------------|
+| GET | `/progress/badges` | Badge catalog with earned status |
+| GET | `/progress/summary` | Real XP total, weekly XP buckets, streak, badges (from `xp_events` + `users`) |
+| GET | `/progress/leaderboard?period=weekly\|all&limit=` | Active-user leaderboard; weekly from current UTC week `xp_events`, all-time from `users.xp`; current user included outside top N |
+| GET | `/challenges/daily` | Deterministic corpus-derived daily challenge (word/verse/root options by DB ids) |
+| POST | `/challenges/daily/complete` | Submit answer; idempotent per UTC day via `daily_challenge_completions` |
+
+`summary` and `leaderboard` are best-effort cached (`cached_json`, per-user key, `CACHE_TTL_SECONDS`); PostgreSQL remains the source of truth. Badge awards queue an in-app notification non-committingly via `NotificationService.queue_badge_notification`; the caller commits the badge + notification together.
+
+### 4.9 Notifications (in-app only)
+| Method | Route | Description |
+|--------|-------|-------------|
+| GET | `/notifications/settings` | Get or create per-user channel settings (in-app default on, email/push off) |
+| PATCH | `/notifications/settings` | Update `in_app_enabled`, `email_enabled`, `push_enabled`, `reminder_time` |
+| GET | `/notifications?limit=&offset=` | Inbox with `total` and `unread_count` |
+| POST | `/notifications/{id}/read` | Mark read (own rows only) |
+| DELETE | `/notifications/{id}` | Delete (own rows only) |
+
+Email/push flags are stored but no external delivery is implemented; no device permission is requested. Badge-earned notifications are idempotent by `(user_id, type, related_id)` and suppressed when `in_app_enabled` is false.
+
+### 4.10 Admin / CMS
+| Method | Route | Description |
+|--------|-------|-------------|
+| GET | `/admin/users?limit=&offset=` | Read-only user overview (never returns password hashes or tokens) |
+| GET | `/admin/content/lessons?limit=&offset=` | Read-only lesson list including `visible` |
+| PATCH | `/admin/content/lessons/{id}/visibility` | Toggle lesson visibility; writes audit row |
+| GET | `/admin/audit?limit=&offset=` | Audit log of admin mutations |
+
+All routes require `require_admin`. Registration ignores any client-supplied `role`; `scripts/create_admin.py` is the only supported admin creation/promotion path and refuses remote/prod URLs. Quranic corpus text and annotations have no admin edit route. Admin destinations are gallery-only in the client.
+
+### 4.11 Response Envelope
 All responses wrap with `{ "ok": true, "data": ..., "error": null }`. Errors use standard HTTP codes with `{ "ok": false, "data": null, "error": { "code": "...", "message": "..." } }`.
 
 ---
@@ -333,10 +372,18 @@ Full schema in **Backend Schema** document. Entities:
 - `user_lessons` — user_id, lesson_id, status, completed_at, score
 - `quiz_attempts` — user_id, lesson_id, kind, seed, questions_json, answer_key_json, status, score, total, completed_at
 - `quiz_answers` — attempt_id, question_index, option_id, is_correct
-- `srs_cards` — id, user_id, word_id, item_type, front, back, hint, surah_number, ayah_number, state, ease_factor, interval_days, repetitions, lapses, due_date, last_reviewed_at
-- `srs_review_logs` — id, card_id, user_id, rating, review_duration_ms, previous/new interval, previous/new ease_factor, reviewed_at
-- `chat_sessions` — id, user_id, title, created_at
-- `chat_messages` — id, session_id, role (user/assistant), content, created_at
+- `srs_cards` — id, user_id, word_id, deck_id, item_type, front, back, hint, surah_number, ayah_number, state, ease_factor, interval_days, repetitions, lapses, due_date, last_reviewed_at, suspended
+- `srs_review_logs` — id, card_id, user_id, rating, review_duration_ms, previous/new interval, previous/new ease_factor, previous/new state, reviewed_at, undone
+- `decks` — id, user_id, name, is_default, created_at
+- `bookmarks` — id, user_id, verse_id, note, collection, created_at, updated_at
+- `xp_events` — id, user_id, amount, reason, related_id, created_at (single XP ledger)
+- `badges` / `user_badges` — badge catalog (9 seeded) and per-user awards
+- `daily_challenge_completions` — user_id, challenge_date, challenge_key, score, timestamps (unique per user/day)
+- `chat_sessions` — id, user_id, title, created_at, updated_at
+- `chat_messages` — id, session_id, role (user/assistant/system), content, citations_json, retrieved_verse_ids, model, prompt/completion token counts, incomplete, created_at
+- `notification_settings` — user_id, in_app_enabled, email_enabled, push_enabled, reminder_time
+- `notifications` — user_id, type, title, body, data_json, related_id, read_at, timestamps (unique per user/type/related_id)
+- `admin_audit` — admin_id, action, target_type, target_id, details_json, created_at
 - `assessment_attempts` — id, user_id, score, placed_level, completed_at
 
 ---
@@ -396,13 +443,20 @@ analyses = analyzer.analyze(word)
 - ``pos`` → `words.pos`
 - verb tense/voice → `words.features_json`
 
-### 7.2 Farasa — Dependency Parsing
-Usage: send text to Farasa REST endpoint (wrap as sidecar), get:
+### 7.2 Nahw Parser Sidecar — Dependency Parsing
+**Supported options (same `/health` + `/parse` contract):**
+- **CamelParser2.0** (default): `services/nahw_parser/`, MLE disambiguator + CATiB. Config: `NAHW_PARSER_URL`, `NAHW_PARSER_TIMEOUT_SECONDS`.
+- **Farasa / ArabicRBGParser wrapper** (selectable): `services/farasa_nahw_parser/`. Config: `NAHW_FARASA_PARSER_URL`, `NAHW_DEFAULT_PARSER`. QCRI ArabicRBGParser is research-purpose only; jars/models are not vendored and require manual download/registration per the service README. The repo includes a fixture-tested normalizer and a real-jar smoke test that is skipped when artifacts are absent — do not claim end-to-end Farasa quality until real artifacts are installed and evaluated.
+
+Backend selects parser via `POST /nahw/parse` `parser` (`camelparser2.0`|`farasa`), default `NAHW_DEFAULT_PARSER`. Corpus-first behavior is unchanged; machine-parsed output is labeled by parser name and never presented as corpus gold.
+
+Example normalized payload:
 ```json
 {
-  "tokens": ["قَالَ", "اللَّهُ", ...],
-  "tags": ["VERB", "NOUN", ...],
-  "deps": [{"head": 1, "dep": "SUBJ"}, ...]
+  "parser": "camelparser2.0",
+  "tokens": [
+    {"surface_form": "الطلاب", "lemma": "طالب", "pos": "NOUN", "dep_label": "SBJ", "head": 2, "features": "...", "sentence_index": 0}
+  ]
 }
 ```
 **Mapping to Nahw roles:**
@@ -452,22 +506,37 @@ Script: `scripts/ingest_quran.py`
 
 ## 9. Rate Limiting & Caching
 
-### 9.1 Rate Limits (Redis counters)
-| Endpoint group | Limit |
-|----------------|-------|
+### 9.1 Rate Limits
+Rate limiting is **out of scope** for the current build. No Redis counters,
+`rl:*` keys or middleware are implemented; the table below remains a future
+design note, not a live contract.
+
+| Endpoint group | Planned limit |
+|----------------|---------------|
 | Auth | 20 req/min/IP |
 | Sarf/Nahw | 30 req/min/user |
 | Tutor chat | 60 req/min/user |
 | Quran lookup | 300 req/min/user |
 | Global API | 1000 req/min/IP |
 
-### 9.2 Cache Strategy
-| Key | TTL | Purpose |
-|-----|-----|---------|
-| `quran:verse:{id}` | 24h | Verse + words JSON |
-| `sarf:{word}` | 24h | Morphology analysis result |
-| `nahw:{text-hash}` | 24h | Parse result |
-| `srs:due:{user_id}` | 30s | Hot review queue snapshot |
+### 9.2 Cache Strategy (implemented, cache-only)
+`app/core/cache.py::CacheClient` is disabled by default (`CACHE_ENABLED=false`)
+and degrades to a no-op on any Redis failure with one warning. Keys are prefixed
+with `CACHE_KEY_PREFIX` (default `jawhar:`) and expire after `CACHE_TTL_SECONDS`
+(default 300). Only read endpoints are cached; there are no session, SRS hot-queue
+or rate-limit keys.
+
+| Key pattern | TTL | Purpose |
+|-------------|-----|---------|
+| `quran:surahs[?query]` | `CACHE_TTL_SECONDS` | Surah list JSON, keyed by sorted query params |
+| `quran:roots[?query]` | `CACHE_TTL_SECONDS` | Ranked roots JSON, keyed by sorted query params |
+| `quran:verses[?query]` | `CACHE_TTL_SECONDS` | Verse list JSON, keyed by sorted query params |
+| `progress:summary:{user_id}[?query]` | `CACHE_TTL_SECONDS` | Progress summary JSON, user-scoped |
+| `progress:leaderboard:{user_id}[?query]` | `CACHE_TTL_SECONDS` | Leaderboard JSON, user-scoped (includes current user) |
+| `quran:verse:{id}` | planned 24h | Verse + words JSON (not yet wired) |
+| `sarf:{word}` | planned 24h | Morphology analysis result (not yet wired) |
+| `nahw:{text-hash}` | planned 24h | Parse result (not yet wired) |
+| `srs:due:{user_id}` | planned 30s | Hot review queue snapshot (deferred) |
 
 ---
 
@@ -480,9 +549,11 @@ Script: `scripts/ingest_quran.py`
 - JWT claims: `sub` (user id), `iat`, `exp`, `type`
 
 ### 10.2 Authorization
-- Role check middleware: `user` vs `admin`
-- Resource ownership checks on all user-specific routes (SRS, chat, path)
-- Admin-only: content management, user lookup
+- `require_admin` dependency enforces `user` vs `admin` on every `/admin` route.
+- Resource ownership checks on all user-specific routes (SRS, chat, path, decks, notifications).
+- Admin-only: read-only user/content/audit overview and lesson visibility toggles.
+- Registration ignores any client-supplied `role`; `scripts/create_admin.py` is the
+  only supported way to create/promote an admin and refuses remote/prod URLs.
 
 ### 10.3 Input Validation
 - Pydantic models for all request bodies
@@ -511,9 +582,10 @@ Script: `scripts/ingest_quran.py`
 - Redis cache invalidation
 
 ### 11.3 Evaluation Scripts
-- `evaluate_sarf.py`: 500-word sample vs corpus.quran.com → accuracy/precision/recall
-- `evaluate_tutor.py`: 50 conversation samples → expert Likert scores
-- `evaluate_srs.py`: retention at 7/30-day vs control
+- `evaluate_sarf.py`: seeded split-sample root accuracy with honest weak-`#` accounting
+- `evaluate_tutor.py`: 30 fixed questions with DB anchors; no pass rate claimed without a real Gemini run
+- `evaluate_srs.py`: retention/coverage evidence for the deferral decisions
+- `evaluate_nahw.py`: role_key, raw dep label and head accuracy vs EQTB gold; calls sidecars directly so corpus-first mapping cannot leak gold. Both real baselines are currently `NOT MEASURED` (see `docs/evaluation/nahw-baseline.md`).
 
 ### 11.4 E2E
 - Shared UI flow tests: Compose UI tests in `commonTest` + Android instrumented tests (auth → sarf → srs → tutor)

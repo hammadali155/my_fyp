@@ -13,6 +13,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 expect fun createHttpClient(): HttpClient
 
@@ -56,6 +57,12 @@ class ApiClient(val baseUrl: String = defaultApiBaseUrl()) {
 
     suspend fun getVerses(surahId: Int, page: Int = 1, pageSize: Int = 50): VerseListDto =
         http.get("$currentBaseUrl/api/v1/quran/verses?surah_id=$surahId&page=$page&page_size=$pageSize").body()
+
+    suspend fun getVersesByJuz(juzNumber: Int, page: Int = 1, pageSize: Int = 50): VerseListDto =
+        http.get("$currentBaseUrl/api/v1/quran/verses?juz_number=$juzNumber&page=$page&page_size=$pageSize").body()
+
+    suspend fun listJuz(): JuzListResponseDto =
+        http.get("$currentBaseUrl/api/v1/quran/juz").body()
 
     suspend fun analyze(word: String): AnalyzeResponseDto =
         http.post("$currentBaseUrl/api/v1/morphology/analyze") {
@@ -102,11 +109,17 @@ object Session {
     var accessToken: String? = null
     var refreshToken: String? = null
     var userName: String? = null
+
+    fun clear() {
+        accessToken = null
+        refreshToken = null
+        userName = null
+    }
 }
 
 object AuthApi {
     suspend fun login(api: ApiClient, email: String, password: String): AuthResponseDto {
-        val res: AuthResponseDto = api.http.post("${api.baseUrl}/api/v1/auth/login") {
+        val res: AuthResponseDto = api.http.post("${api.currentBaseUrl}/api/v1/auth/login") {
             contentType(ContentType.Application.Json)
             setBody(LoginRequestDto(email, password))
         }.body()
@@ -117,7 +130,7 @@ object AuthApi {
     }
 
     suspend fun register(api: ApiClient, email: String, name: String, password: String): AuthResponseDto {
-        val res: AuthResponseDto = api.http.post("${api.baseUrl}/api/v1/auth/register") {
+        val res: AuthResponseDto = api.http.post("${api.currentBaseUrl}/api/v1/auth/register") {
             contentType(ContentType.Application.Json)
             setBody(RegisterRequestDto(email = email, name = name, password = password))
         }.body()
@@ -129,7 +142,7 @@ object AuthApi {
 
     suspend fun refresh(api: ApiClient): TokenDto {
         val refreshToken = Session.refreshToken ?: throw IllegalStateException("No refresh token")
-        val res: TokenDto = api.http.post("${api.baseUrl}/api/v1/auth/refresh") {
+        val res: TokenDto = api.http.post("${api.currentBaseUrl}/api/v1/auth/refresh") {
             contentType(ContentType.Application.Json)
             setBody(RefreshTokenRequestDto(refreshToken))
         }.body()
@@ -140,39 +153,73 @@ object AuthApi {
 
     suspend fun logout(api: ApiClient): MessageResponseDto {
         val refreshToken = Session.refreshToken
-        val res: MessageResponseDto = api.http.post("${api.baseUrl}/api/v1/auth/logout") {
-            contentType(ContentType.Application.Json)
-            setBody(RefreshTokenRequestDto(refreshToken ?: ""))
-        }.body()
-        Session.accessToken = null
-        Session.refreshToken = null
-        Session.userName = null
-        return res
+        val accessToken = Session.accessToken
+        return try {
+            if (accessToken != null) {
+                api.http.post("${api.currentBaseUrl}/api/v1/auth/logout") {
+                    headers.append(HttpHeaders.Authorization, "Bearer $accessToken")
+                    contentType(ContentType.Application.Json)
+                    setBody(RefreshTokenRequestDto(refreshToken ?: ""))
+                }.body()
+            } else {
+                MessageResponseDto("Logged out")
+            }
+        } finally {
+            Session.clear()
+        }
+    }
+}
+
+private suspend fun ApiClient.authorizedRequest(
+    block: suspend () -> io.ktor.client.statement.HttpResponse,
+): io.ktor.client.statement.HttpResponse {
+    return try {
+        block()
+    } catch (e: io.ktor.client.plugins.ResponseException) {
+        if (e.response.status.value == 401 && Session.refreshToken != null) {
+            try {
+                AuthApi.refresh(this)
+            } catch (_: Exception) {
+                Session.clear()
+                throw e
+            }
+            block()
+        } else {
+            throw e
+        }
     }
 }
 
 suspend fun ApiClient.authorizedGet(url: String): io.ktor.client.statement.HttpResponse =
-    http.get(url) {
-        Session.accessToken?.let { headers.append(HttpHeaders.Authorization, "Bearer $it") }
+    authorizedRequest {
+        http.get(url) {
+            Session.accessToken?.let { headers.append(HttpHeaders.Authorization, "Bearer $it") }
+        }
     }
 
 suspend fun ApiClient.authorizedPost(url: String, body: Any): io.ktor.client.statement.HttpResponse =
-    http.post(url) {
-        Session.accessToken?.let { headers.append(HttpHeaders.Authorization, "Bearer $it") }
-        contentType(ContentType.Application.Json)
-        setBody(body)
+    authorizedRequest {
+        http.post(url) {
+            Session.accessToken?.let { headers.append(HttpHeaders.Authorization, "Bearer $it") }
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }
     }
 
 suspend fun ApiClient.authorizedPatch(url: String, body: Any): io.ktor.client.statement.HttpResponse =
-    http.patch(url) {
-        Session.accessToken?.let { headers.append(HttpHeaders.Authorization, "Bearer $it") }
-        contentType(ContentType.Application.Json)
-        setBody(body)
+    authorizedRequest {
+        http.patch(url) {
+            Session.accessToken?.let { headers.append(HttpHeaders.Authorization, "Bearer $it") }
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }
     }
 
 suspend fun ApiClient.authorizedDelete(url: String): io.ktor.client.statement.HttpResponse =
-    http.delete(url) {
-        Session.accessToken?.let { headers.append(HttpHeaders.Authorization, "Bearer $it") }
+    authorizedRequest {
+        http.delete(url) {
+            Session.accessToken?.let { headers.append(HttpHeaders.Authorization, "Bearer $it") }
+        }
     }
 
 suspend fun ApiClient.me(): UserDto =
@@ -189,15 +236,18 @@ suspend fun ApiClient.srsCreateCard(
     back: String,
     hint: String? = null,
     wordId: Int? = null,
+    deckId: Int? = null,
     surahNumber: Int? = null,
     ayahNumber: Int? = null,
 ): SrsCardDto =
-    authorizedPost("$currentBaseUrl/api/v1/srs/cards", SrsCardCreateDto(itemType, front, back, hint, wordId, surahNumber, ayahNumber)).body()
+    authorizedPost("$currentBaseUrl/api/v1/srs/cards", SrsCardCreateDto(itemType, front, back, hint, wordId, deckId, surahNumber, ayahNumber)).body()
 
-suspend fun ApiClient.srsDue(): List<SrsCardDto> =
-    authorizedGet("$currentBaseUrl/api/v1/srs/due").body<SrsDueDto>().cards.map { card ->
+suspend fun ApiClient.srsDue(deckId: Int? = null): List<SrsCardDto> {
+    val q = if (deckId != null) "?deck_id=$deckId" else ""
+    return authorizedGet("$currentBaseUrl/api/v1/srs/due$q").body<SrsDueDto>().cards.map { card ->
         card.copy(new_card = card.state == "new")
     }
+}
 
 suspend fun ApiClient.srsReview(cardId: Int, rating: Int): SrsReviewResponseDto =
     authorizedPost("$currentBaseUrl/api/v1/srs/review", SrsReviewRequestDto(cardId, rating, null)).body()
@@ -208,10 +258,36 @@ suspend fun ApiClient.srsStats(): SrsStatsDto =
 suspend fun ApiClient.srsDeleteCard(cardId: Int) =
     authorizedDelete("$currentBaseUrl/api/v1/srs/cards/$cardId")
 
+suspend fun ApiClient.srsSuspend(cardId: Int): SrsCardDto =
+    authorizedPost("$currentBaseUrl/api/v1/srs/cards/$cardId/suspend", JsonObject(emptyMap())).body()
+
+suspend fun ApiClient.srsUnsuspend(cardId: Int): SrsCardDto =
+    authorizedPost("$currentBaseUrl/api/v1/srs/cards/$cardId/unsuspend", JsonObject(emptyMap())).body()
+
+suspend fun ApiClient.srsUndo(reviewLogId: Int): SrsUndoResponseDto =
+    authorizedPost("$currentBaseUrl/api/v1/srs/reviews/$reviewLogId/undo", JsonObject(emptyMap())).body()
+
+suspend fun ApiClient.srsReviewLog(cardId: Int? = null, limit: Int = 20): List<SrsReviewLogDto> {
+    val params = buildList {
+        if (cardId != null) add("card_id=$cardId")
+        add("limit=$limit")
+    }.joinToString("&")
+    return authorizedGet("$currentBaseUrl/api/v1/srs/review-log?$params").body()
+}
+
+suspend fun ApiClient.srsCaps(): SrsCapsDto =
+    authorizedGet("$currentBaseUrl/api/v1/srs/caps").body()
+
 // ---------- Decks ----------
 
 suspend fun ApiClient.getDecks(): List<DeckDto> =
     authorizedGet("$currentBaseUrl/api/v1/decks").body<DeckListDto>().items
+
+suspend fun ApiClient.provisionStarterDeck(): DeckDto =
+    authorizedPost("$currentBaseUrl/api/v1/decks/starter", kotlinx.serialization.json.JsonObject(emptyMap())).body()
+
+suspend fun ApiClient.deckDetail(deckId: Int): DeckDetailResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/decks/$deckId").body()
 
 suspend fun ApiClient.createDeck(name: String): DeckDto =
     authorizedPost("$currentBaseUrl/api/v1/decks", DeckCreateDto(name)).body()
@@ -258,11 +334,18 @@ suspend fun ApiClient.deleteBookmark(bookmarkId: Int) =
 suspend fun ApiClient.nahwVerse(surah: Int, ayah: Int): NahwVerseResponseDto =
     http.get("$currentBaseUrl/api/v1/nahw/verse/$surah/$ayah").body()
 
-suspend fun ApiClient.nahwParse(text: String, isQuranic: Boolean = false): NahwParseResponseDto =
+suspend fun ApiClient.nahwParse(
+    text: String,
+    isQuranic: Boolean = false,
+    parser: String? = null,
+): NahwParseResponseDto =
     http.post("$currentBaseUrl/api/v1/nahw/parse") {
         contentType(ContentType.Application.Json)
-        setBody(NahwParseRequestDto(text, isQuranic))
+        setBody(NahwParseRequestDto(text, isQuranic, parser))
     }.body()
+
+suspend fun ApiClient.nahwParsers(): NahwParsersResponseDto =
+    http.get("$currentBaseUrl/api/v1/nahw/parsers").body()
 
 suspend fun ApiClient.nahwExplain(wordId: Int): NahwExplainResponseDto =
     authorizedGet("$currentBaseUrl/api/v1/nahw/explain/$wordId").body()
@@ -277,6 +360,38 @@ suspend fun ApiClient.tutorSessions(): TutorSessionListDto =
 
 suspend fun ApiClient.tutorDeleteSession(sessionId: Int) =
     authorizedDelete("$currentBaseUrl/api/v1/tutor/sessions/$sessionId")
+
+suspend fun ApiClient.tutorSession(sessionId: Int): TutorSessionDetailDto =
+    authorizedGet("$currentBaseUrl/api/v1/tutor/sessions/$sessionId").body()
+
+// ---------- Learning Path ----------
+
+suspend fun ApiClient.pathPlan(): PathPlanResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/path/plan").body()
+
+suspend fun ApiClient.pathLessons(module: String? = null, status: String? = null): LessonListResponseDto {
+    val params = buildList {
+        if (module != null) add("module=$module")
+        if (status != null) add("status=$status")
+    }.joinToString("&")
+    val q = if (params.isEmpty()) "" else "?$params"
+    return authorizedGet("$currentBaseUrl/api/v1/path/lessons$q").body()
+}
+
+suspend fun ApiClient.pathLesson(lessonId: Int): LessonDetailResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/path/lessons/$lessonId").body()
+
+suspend fun ApiClient.pathComplete(lessonId: Int): LessonCompleteResponseDto =
+    authorizedPost("$currentBaseUrl/api/v1/path/lessons/$lessonId/complete", JsonObject(emptyMap())).body()
+
+suspend fun ApiClient.pathStartQuiz(lessonId: Int): QuizStartResponseDto =
+    authorizedPost("$currentBaseUrl/api/v1/path/lessons/$lessonId/quiz", JsonObject(emptyMap())).body()
+
+suspend fun ApiClient.pathSubmitQuiz(attemptId: Int, answers: List<QuizAnswerRequestDto>): QuizSubmitResponseDto =
+    authorizedPost("$currentBaseUrl/api/v1/path/quiz/$attemptId/submit", QuizSubmitRequestDto(answers)).body()
+
+suspend fun ApiClient.pathProgress(): PathProgressResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/path/progress").body()
 
 // ---------- Health ----------
 
@@ -298,6 +413,95 @@ data class SrsCardCreateDto(
     val back: String,
     val hint: String? = null,
     val word_id: Int? = null,
+    val deck_id: Int? = null,
     val surah_number: Int? = null,
     val ayah_number: Int? = null,
 )
+
+private object AdminSessionState {
+    var role: String? = null
+}
+
+var Session.role: String?
+    get() = AdminSessionState.role
+    set(value) {
+        AdminSessionState.role = value
+    }
+
+val Session.isAdmin: Boolean get() = role == "admin"
+
+fun Session.clearRole() {
+    AdminSessionState.role = null
+}
+
+suspend fun ApiClient.adminUsers(limit: Int = 50, offset: Int = 0): AdminUserListDto =
+    authorizedGet("$currentBaseUrl/api/v1/admin/users?limit=$limit&offset=$offset").body()
+
+suspend fun ApiClient.adminLessons(limit: Int = 50, offset: Int = 0): AdminLessonListDto =
+    authorizedGet("$currentBaseUrl/api/v1/admin/content/lessons?limit=$limit&offset=$offset").body()
+
+suspend fun ApiClient.adminAudit(limit: Int = 50, offset: Int = 0): AdminAuditListDto =
+    authorizedGet("$currentBaseUrl/api/v1/admin/audit?limit=$limit&offset=$offset").body()
+
+suspend fun ApiClient.adminSetLessonVisibility(
+    lessonId: Int,
+    visible: Boolean,
+): AdminLessonItemDto =
+    authorizedPatch(
+        "$currentBaseUrl/api/v1/admin/content/lessons/$lessonId/visibility",
+        LessonVisibilityRequestDto(visible),
+    ).body()
+
+suspend fun ApiClient.currentRole(): String =
+    authorizedGet("$currentBaseUrl/api/v1/auth/me").body<RoleOnlyDto>().role
+
+fun notificationSettingsPatch(
+    inAppEnabled: Boolean? = null,
+    emailEnabled: Boolean? = null,
+    pushEnabled: Boolean? = null,
+    reminderTime: String? = null,
+    includeReminderTime: Boolean = false,
+): JsonObject = kotlinx.serialization.json.buildJsonObject {
+    inAppEnabled?.let { put("in_app_enabled", kotlinx.serialization.json.JsonPrimitive(it)) }
+    emailEnabled?.let { put("email_enabled", kotlinx.serialization.json.JsonPrimitive(it)) }
+    pushEnabled?.let { put("push_enabled", kotlinx.serialization.json.JsonPrimitive(it)) }
+    if (includeReminderTime) {
+        if (reminderTime != null) {
+            put("reminder_time", kotlinx.serialization.json.JsonPrimitive(reminderTime))
+        } else {
+            put("reminder_time", kotlinx.serialization.json.JsonNull)
+        }
+    }
+}
+
+suspend fun ApiClient.notificationSettings(): NotificationSettingsDto =
+    authorizedGet("$currentBaseUrl/api/v1/notifications/settings").body()
+
+suspend fun ApiClient.updateNotificationSettings(body: JsonObject): NotificationSettingsDto =
+    authorizedPatch("$currentBaseUrl/api/v1/notifications/settings", body).body()
+
+suspend fun ApiClient.notifications(limit: Int = 50): NotificationListDto =
+    authorizedGet("$currentBaseUrl/api/v1/notifications?limit=$limit").body()
+
+suspend fun ApiClient.markNotificationRead(notificationId: Int): NotificationDto =
+    authorizedPost("$currentBaseUrl/api/v1/notifications/$notificationId/read", JsonObject(emptyMap())).body()
+
+suspend fun ApiClient.deleteNotification(notificationId: Int) =
+    authorizedDelete("$currentBaseUrl/api/v1/notifications/$notificationId")
+suspend fun ApiClient.progressSummary(): ProgressSummaryDto =
+    authorizedGet("$currentBaseUrl/api/v1/progress/summary").body()
+
+suspend fun ApiClient.leaderboard(period: String = "weekly", limit: Int = 20): LeaderboardResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/progress/leaderboard?period=$period&limit=$limit").body()
+
+suspend fun ApiClient.dailyChallenge(): DailyChallengeResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/challenges/daily").body()
+
+suspend fun ApiClient.completeDailyChallenge(
+    challengeKey: String,
+    optionId: String,
+): DailyChallengeCompleteResponseDto =
+    authorizedPost(
+        "$currentBaseUrl/api/v1/challenges/daily/complete",
+        DailyChallengeCompleteRequestDto(challengeKey, optionId),
+    ).body()

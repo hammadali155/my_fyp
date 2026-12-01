@@ -22,6 +22,8 @@ from app.schemas.tutor import (
     TutorChatRequest,
     TutorChatResponse,
     TutorCitationOut,
+    TutorMessageOut,
+    TutorSessionDetail,
     TutorSessionList,
     TutorSessionSummary,
     TutorUsage,
@@ -299,6 +301,38 @@ class TutorService:
         await self.db.delete(session)
         await self.db.commit()
         logger.info("Deleted tutor session id=%s", session_id)
+
+    async def get_session_detail(self, *, user_id: int, session_id: int) -> TutorSessionDetail:
+        session = await self._get_owned_session(user_id, session_id)
+        result = await self.db.execute(
+            select(ChatMessage)
+            .where(ChatMessage.session_id == session.id)
+            .order_by(ChatMessage.created_at.asc(), ChatMessage.id.asc())
+        )
+        messages = result.scalars().all()
+        return TutorSessionDetail(
+            id=session.id,
+            title=session.title,
+            message_count=len(messages),
+            created_at=session.created_at,
+            updated_at=session.updated_at,
+            messages=[
+                TutorMessageOut(
+                    id=message.id,
+                    role=message.role,
+                    content=message.content,
+                    citations=[
+                        TutorCitationOut(surah=c["surah"], ayah=c["ayah"])
+                        for c in (message.citations_json or [])
+                        if isinstance(c, dict) and c.get("surah") is not None and c.get("ayah") is not None
+                    ],
+                    model=message.model,
+                    incomplete=message.incomplete,
+                    created_at=message.created_at,
+                )
+                for message in messages
+            ],
+        )
 
     async def _enforce_daily_limit(self, user_id: int, limit: int) -> None:
         since = datetime.combine(datetime.now(UTC).date(), time.min, tzinfo=UTC)

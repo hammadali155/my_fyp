@@ -149,6 +149,35 @@ async def test_gemini_client_gives_up_after_max_retries() -> None:
 
 
 @pytest.mark.asyncio
+async def test_gemini_client_maps_httpx2_transport_errors(monkeypatch) -> None:
+    httpx2 = pytest.importorskip("httpx2")
+    from google import genai
+
+    class FakeModels:
+        calls = 0
+
+        async def generate_content(self, **_kwargs: object) -> None:
+            FakeModels.calls += 1
+            raise httpx2.RemoteProtocolError("server disconnected")
+
+    class FakeClient:
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
+            self.aio = type("Aio", (), {"models": FakeModels()})()
+
+    monkeypatch.setattr(genai, "Client", FakeClient)
+    client = GeminiLLMClient(
+        api_key="test-key",
+        max_retries=1,
+        retry_backoff_seconds=0.0,
+    )
+
+    with pytest.raises(LLMError):
+        await client.generate(system_prompt="s", messages=_messages())
+
+    assert FakeModels.calls == 2
+
+
+@pytest.mark.asyncio
 async def test_gemini_client_does_not_retry_permanent_errors() -> None:
     client = ScriptedGeminiClient([LLMError("400 bad request")], max_retries=2)
 

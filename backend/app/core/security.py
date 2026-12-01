@@ -10,15 +10,22 @@ import jwt
 from app.core.config import get_settings
 
 
+def _truncate_utf8_72(plain: str) -> bytes:
+    encoded = plain.encode("utf-8")
+    if len(encoded) <= 72:
+        return encoded
+    return encoded[:72].decode("utf-8", errors="ignore").encode("utf-8")
+
+
 def hash_password(plain: str) -> str:
-    pwd_bytes = plain.encode("utf-8")[:72]
-    salt = bcrypt.gensalt()
+    pwd_bytes = _truncate_utf8_72(plain)
+    salt = bcrypt.gensalt(rounds=12)
     return bcrypt.hashpw(pwd_bytes, salt).decode("utf-8")
 
 
 def verify_password(plain: str, hashed: str) -> bool:
     try:
-        pwd_bytes = plain.encode("utf-8")[:72]
+        pwd_bytes = _truncate_utf8_72(plain)
         return bcrypt.checkpw(pwd_bytes, hashed.encode("utf-8"))
     except Exception:
         return False

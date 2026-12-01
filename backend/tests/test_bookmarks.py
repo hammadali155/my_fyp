@@ -23,6 +23,8 @@ async def test_create_and_list_bookmark(client: AsyncClient, auth_headers, seed_
     assert body["collection"] == "favs"
     assert body["surah_number"] == 1
     assert body["ayah_number"] == 1
+    assert body["text_uthmani"] == "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"
+    assert body["translation_en"].startswith("In the name of Allah")
 
     r = await client.get("/api/v1/bookmarks", headers=auth_headers)
     assert r.status_code == 200

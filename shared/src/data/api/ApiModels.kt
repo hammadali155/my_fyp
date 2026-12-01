@@ -2,6 +2,7 @@ package com.meher.jawhar.data.api
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class SurahDto(
@@ -62,7 +63,10 @@ data class AnalyzeResponseDto(
     val root: String? = null,
     val lemma: String? = null,
     val pos_tag: String? = null,
+    val pos_label: String? = null,
     val pattern: String? = null,
+    val feature_labels: List<String> = emptyList(),
+    val detected_form: VerbFormDto? = null,
     val source: String? = null,
     val is_quranic: Boolean? = null,
 )
@@ -103,8 +107,10 @@ data class SrsCardDto(
     val back: String,
     val hint: String? = null,
     val word_id: Int? = null,
+    val deck_id: Int? = null,
     val state: String,
     val new_card: Boolean = false,
+    val suspended: Boolean = false,
     val word_root: String? = null,
     val word_pattern: String? = null,
     val word_pos_tag: String? = null,
@@ -128,10 +134,43 @@ data class SrsDueDto(
 data class SrsReviewRequestDto(val card_id: Int, val rating: Int, val review_duration_ms: Int? = null)
 
 @Serializable
-data class SrsReviewResponseDto(val card_id: Int, val new_state: String, val new_interval_days: Int, val new_ease_factor: Float, val next_due: String)
+data class SrsReviewResponseDto(
+    val review_log_id: Int = 0,
+    val card_id: Int,
+    val new_state: String,
+    val new_interval_days: Int,
+    val new_ease_factor: Float,
+    val next_due: String,
+)
 
 @Serializable
 data class SrsStatsDto(val total_cards: Int, val new_cards: Int, val learning_cards: Int, val review_cards: Int, val graduated_cards: Int, val reviews_today: Int, val streak_days: Int, val due_now: Int)
+
+@Serializable
+data class SrsUndoResponseDto(
+    val review_log_id: Int,
+    val card_id: Int,
+    val undone: Boolean,
+    val restored_state: String,
+    val restored_due_date: String,
+)
+
+@Serializable
+data class SrsReviewLogDto(
+    val id: Int,
+    val card_id: Int,
+    val rating: Int,
+    val reviewed_at: String,
+    val undone: Boolean,
+    val new_state: String? = null,
+)
+
+@Serializable
+data class SrsCapsDto(
+    val daily_new_cards_limit: Int,
+    val new_cards_seen_today: Int,
+    val new_cards_remaining_today: Int,
+)
 
 @Serializable
 data class DeckStateCountsDto(val new: Int = 0, val learning: Int = 0, val review: Int = 0, val graduated: Int = 0)
@@ -150,6 +189,16 @@ data class DeckDto(
 
 @Serializable
 data class DeckListDto(val items: List<DeckDto>, val total: Int)
+
+@Serializable
+data class DeckDetailResponseDto(
+    val id: Int,
+    val name: String,
+    val is_default: Boolean = false,
+    val counts: DeckStateCountsDto = DeckStateCountsDto(),
+    val total_cards: Int = 0,
+    val cards: List<SrsCardDto> = emptyList(),
+)
 
 @Serializable
 data class QuranSearchResponseDto(val query: String, val total: Int, val items: List<SearchItemDto>)
@@ -172,16 +221,36 @@ data class RootRankResponseDto(val items: List<RootRankItemDto>, val total: Int)
 data class RootRankItemDto(val root: String, val occurrence_count: Int)
 
 @Serializable
+data class ConjugationRowDto(
+    val pronoun: String,
+    val pronoun_en: String,
+    val form: String,
+)
+
+@Serializable
+data class ConjugationTableDto(
+    val tense: String,
+    val voice: String,
+    val label: String,
+    val rows: List<ConjugationRowDto> = emptyList(),
+)
+
+@Serializable
 data class ConjugateResponseDto(
     val root: String,
     val form: Int,
     val supported: Boolean,
     val unsupported_reason: String? = null,
+    val root_type: String? = null,
+    val verified: Boolean = false,
+    val disclaimer: String? = null,
     val past: String? = null,
     val present: String? = null,
     val imperative: String? = null,
     val verbal_noun_pattern: String? = null,
     val form_name: String? = null,
+    val tables: List<ConjugationTableDto> = emptyList(),
+    val notes: List<String> = emptyList(),
 )
 
 @Serializable
@@ -261,10 +330,27 @@ data class BookmarkResponseDto(
     val updated_at: String,
     val surah_number: Int? = null,
     val ayah_number: Int? = null,
+    val text_uthmani: String? = null,
+    val translation_en: String? = null,
 )
 
 @Serializable
 data class BookmarkListResponseDto(val items: List<BookmarkResponseDto>, val total: Int)
+
+@Serializable
+data class JuzSummaryItemDto(
+    val juz_number: Int,
+    val start_surah_number: Int,
+    val start_surah_name: String,
+    val start_ayah_number: Int,
+    val end_surah_number: Int,
+    val end_surah_name: String,
+    val end_ayah_number: Int,
+    val verse_count: Int,
+)
+
+@Serializable
+data class JuzListResponseDto(val items: List<JuzSummaryItemDto>, val total: Int)
 
 // ---------- Decks ----------
 
@@ -302,10 +388,12 @@ data class MorphologyAnalyzeResponseDto(
     val root: String?,
     val lemma: String?,
     val pos_tag: String?,
+    val pos_label: String? = null,
     val detected_form: VerbFormDto?,
     val is_quranic: Boolean,
     val source: String?,
     val pattern: String?,
+    val feature_labels: List<String> = emptyList(),
     val features_json: Map<String, JsonElement>?,
 )
 
@@ -347,6 +435,9 @@ data class NahwTokenDto(
     val head_surah_number: Int?,
     val head_ayah_number: Int?,
     val sentence_index: Int?,
+    val pos_tag: String? = null,
+    val lemma: String? = null,
+    val features: String? = null,
 )
 
 @Serializable
@@ -359,10 +450,25 @@ data class NahwVerseResponseDto(
 )
 
 @Serializable
-data class NahwParseRequestDto(val text: String, val is_quranic: Boolean = false)
+data class NahwParseRequestDto(
+    val text: String,
+    val is_quranic: Boolean = false,
+    val parser: String? = null,
+)
 
 @Serializable
 data class NahwParseResponseDto(val source: String, val tokens: List<NahwTokenDto>)
+
+@Serializable
+data class NahwParserInfoDto(
+    val id: String,
+    val label: String,
+    val available: Boolean,
+    val detail: String? = null,
+)
+
+@Serializable
+data class NahwParsersResponseDto(val parsers: List<NahwParserInfoDto> = emptyList())
 
 @Serializable
 data class WordMorphologyDto(
@@ -460,6 +566,27 @@ data class TutorSessionSummaryDto(
 @Serializable
 data class TutorSessionListDto(val sessions: List<TutorSessionSummaryDto>)
 
+@Serializable
+data class TutorMessageDto(
+    val id: Int,
+    val role: String,
+    val content: String,
+    val citations: List<TutorCitationOutDto> = emptyList(),
+    val model: String? = null,
+    val incomplete: Boolean = false,
+    val created_at: String,
+)
+
+@Serializable
+data class TutorSessionDetailDto(
+    val id: Int,
+    val title: String,
+    val message_count: Int,
+    val created_at: String,
+    val updated_at: String,
+    val messages: List<TutorMessageDto> = emptyList(),
+)
+
 // ---------- Health ----------
 
 @Serializable
@@ -479,3 +606,331 @@ data class HealthResponseDto(
 
 @Serializable
 data class SimpleProbeResponseDto(val status: String)
+
+// ---------- Learning Path ----------
+
+@Serializable
+data class LessonCardDto(
+    val id: Int,
+    val title: String,
+    val module: String,
+    val level: String,
+    val sequence: Int,
+    val root: String? = null,
+    val status: String,
+    val score: Double? = null,
+    val est_minutes: Int,
+)
+
+@Serializable
+data class PathCountsDto(
+    val total: Int,
+    val completed: Int,
+    val available: Int,
+    val locked: Int,
+)
+
+@Serializable
+data class PathNextItemDto(
+    val lesson_id: Int,
+    val lesson_title: String,
+    val word_id: Int,
+    val text_uthmani: String,
+    val root: String? = null,
+    val kind: String,
+)
+
+@Serializable
+data class PathPlanResponseDto(
+    val level: String,
+    val lessons: List<LessonCardDto> = emptyList(),
+    val counts: PathCountsDto,
+    val next_lesson_id: Int? = null,
+    val next_items: List<PathNextItemDto> = emptyList(),
+)
+
+@Serializable
+data class PathProgressCountsDto(
+    val total: Int,
+    val completed: Int,
+    val available: Int,
+    val locked: Int,
+    val percent: Double,
+)
+
+@Serializable
+data class ModuleProgressDto(
+    val module: String,
+    val total: Int,
+    val completed: Int,
+)
+
+@Serializable
+data class RecentQuizDto(
+    val attempt_id: Int,
+    val lesson_id: Int? = null,
+    val score: Int,
+    val total: Int,
+    val passed: Boolean,
+    val completed_at: String? = null,
+)
+
+@Serializable
+data class PathProgressResponseDto(
+    val level: String,
+    val counts: PathProgressCountsDto,
+    val modules: List<ModuleProgressDto> = emptyList(),
+    val xp: Int,
+    val streak_days: Int,
+    val last_activity_date: String? = null,
+    val next_lesson: LessonCardDto? = null,
+    val recent_quizzes: List<RecentQuizDto> = emptyList(),
+    val words_learned: Int = 0,
+    val roots_learned: Int = 0,
+    val quiz_scores_over_time: List<RecentQuizDto> = emptyList(),
+    val srs: SrsStatsDto,
+)
+
+@Serializable
+data class LessonListResponseDto(
+    val lessons: List<LessonCardDto> = emptyList(),
+    val total: Int,
+)
+
+@Serializable
+data class LessonCompleteResponseDto(
+    val lesson_id: Int,
+    val status: String,
+    val score: Double? = null,
+    val unlocked: List<Int> = emptyList(),
+    val xp_awarded: Int,
+    val streak_days: Int,
+)
+
+@Serializable
+data class LessonDetailResponseDto(
+    val id: Int,
+    val title: String,
+    val module: String,
+    val level: String,
+    val sequence: Int,
+    val root: String? = null,
+    val est_minutes: Int,
+    val content: JsonObject = JsonObject(emptyMap()),
+    val status: String,
+)
+
+@Serializable
+data class QuizOptionDto(
+    val id: String,
+    val text: String,
+)
+
+@Serializable
+data class QuizQuestionDto(
+    val index: Int,
+    val type: String,
+    val prompt: String,
+    val options: List<QuizOptionDto> = emptyList(),
+    val word: String? = null,
+    val word_id: Int? = null,
+    val verse_id: Int? = null,
+    val verse_text_uthmani: String? = null,
+    val hidden_position: Int? = null,
+)
+
+@Serializable
+data class QuizStartResponseDto(
+    val attempt_id: Int,
+    val lesson_id: Int,
+    val total: Int,
+    val questions: List<QuizQuestionDto> = emptyList(),
+)
+
+@Serializable
+data class QuizAnswerRequestDto(
+    val index: Int,
+    val option_id: String,
+)
+
+@Serializable
+data class QuizSubmitRequestDto(
+    val answers: List<QuizAnswerRequestDto> = emptyList(),
+)
+
+@Serializable
+data class QuizResultItemDto(
+    val index: Int,
+    val question_type: String,
+    val chosen_option_id: String? = null,
+    val correct_option_id: String,
+    val correct: Boolean,
+    val explanation: String,
+)
+
+@Serializable
+data class QuizSubmitResponseDto(
+    val attempt_id: Int,
+    val lesson_id: Int? = null,
+    val score: Int,
+    val correct: Int,
+    val total: Int,
+    val passed: Boolean,
+    val xp_awarded: Int,
+    val results: List<QuizResultItemDto> = emptyList(),
+    val srs_card_ids: List<Int> = emptyList(),
+)
+
+@Serializable
+data class AdminUserItemDto(
+    val id: Int,
+    val email: String,
+    val name: String,
+    val role: String,
+    val level: String,
+    val is_active: Boolean,
+    val xp: Int,
+    val streak_days: Int,
+    val last_activity_date: String? = null,
+    val created_at: String,
+)
+
+@Serializable
+data class AdminUserListDto(val items: List<AdminUserItemDto> = emptyList(), val total: Int = 0)
+
+@Serializable
+data class AdminLessonItemDto(
+    val id: Int,
+    val title: String,
+    val module: String,
+    val level: String,
+    val sequence: Int,
+    val root: String? = null,
+    val visible: Boolean = true,
+)
+
+@Serializable
+data class AdminLessonListDto(val items: List<AdminLessonItemDto> = emptyList(), val total: Int = 0)
+
+@Serializable
+data class AdminAuditItemDto(
+    val id: Int,
+    val admin_id: Int,
+    val action: String,
+    val target_type: String,
+    val target_id: Int? = null,
+    val details_json: Map<String, JsonElement>? = null,
+    val created_at: String,
+)
+
+@Serializable
+data class NotificationSettingsDto(
+    val id: Int,
+    val in_app_enabled: Boolean,
+    val email_enabled: Boolean,
+    val push_enabled: Boolean,
+    val reminder_time: String? = null,
+)
+
+@Serializable
+data class NotificationDto(
+    val id: Int,
+    val type: String,
+    val title: String,
+    val body: String,
+    val data_json: Map<String, JsonElement> = emptyMap(),
+    val related_id: Int? = null,
+    val read_at: String? = null,
+    val created_at: String,
+)
+
+@Serializable
+data class AdminAuditListDto(val items: List<AdminAuditItemDto> = emptyList(), val total: Int = 0)
+
+@Serializable
+data class LessonVisibilityRequestDto(val visible: Boolean)
+
+@Serializable
+data class RoleOnlyDto(val role: String = "user")
+
+@Serializable
+data class NotificationListDto(
+    val items: List<NotificationDto> = emptyList(),
+    val total: Int,
+    val unread_count: Int,
+)
+
+@Serializable
+data class ProgressDayDto(
+    val date: String,
+    val label: String,
+    val xp: Int,
+)
+
+@Serializable
+data class ProgressSummaryDto(
+    val level: String,
+    val xp_total: Int,
+    val xp_weekly: Int,
+    val streak_days: Int,
+    val active_days: Int,
+    val badges_earned: Int,
+    val badges_total: Int,
+    val weekly_xp: List<ProgressDayDto> = emptyList(),
+)
+
+@Serializable
+data class LeaderboardEntryDto(
+    val rank: Int,
+    val user_id: Int,
+    val name: String,
+    val xp: Int,
+    val is_current_user: Boolean,
+)
+
+@Serializable
+data class LeaderboardResponseDto(
+    val period: String,
+    val week_start: String? = null,
+    val entries: List<LeaderboardEntryDto> = emptyList(),
+    val current_user: LeaderboardEntryDto? = null,
+)
+
+@Serializable
+data class DailyChallengeOptionDto(
+    val id: String,
+    val text: String,
+)
+
+@Serializable
+data class DailyChallengeResponseDto(
+    val challenge_date: String,
+    val challenge_key: String,
+    val prompt: String,
+    val word_id: Int,
+    val word_text: String,
+    val verse_id: Int,
+    val surah_number: Int,
+    val ayah_number: Int,
+    val verse_text_uthmani: String,
+    val options: List<DailyChallengeOptionDto> = emptyList(),
+    val completed: Boolean = false,
+    val best_score: Int? = null,
+)
+
+@Serializable
+data class DailyChallengeCompleteRequestDto(
+    val challenge_key: String,
+    val option_id: String,
+)
+
+@Serializable
+data class DailyChallengeCompleteResponseDto(
+    val challenge_date: String,
+    val challenge_key: String,
+    val correct: Boolean,
+    val score: Int,
+    val correct_option_id: String,
+    val xp_awarded: Int,
+    val already_completed: Boolean,
+)
