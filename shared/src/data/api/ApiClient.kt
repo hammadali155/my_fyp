@@ -9,12 +9,16 @@ import io.ktor.client.request.get
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
 
 expect fun createHttpClient(): HttpClient
 
@@ -25,17 +29,17 @@ expect suspend fun probeLocalBackend(timeoutMs: Int): Boolean
 /** Render production backend URL — single source of truth. Change here, not in platform files. */
 val RENDER_API_BASE_URL: String = "https://fyp-obss.onrender.com"
 
-class ApiClient(val baseUrl: String = defaultApiBaseUrl()) {
+class ApiClient(val baseUrl: String = RENDER_API_BASE_URL) {
     val http: HttpClient = createHttpClient()
 
     var currentBaseUrl: String = baseUrl
         private set
 
-    var isUsingLocalBackend: Boolean = true
+    var isUsingLocalBackend: Boolean = false
         private set
 
     suspend fun resolveBaseUrl() {
-        if (probeLocalBackend(3000)) {
+        if (probeLocalBackend(1500)) {
             currentBaseUrl = defaultApiBaseUrl()
             isUsingLocalBackend = true
         } else {
@@ -200,6 +204,41 @@ object AuthApi {
         } finally {
             Session.clear()
         }
+    }
+}
+
+suspend fun extractErrorMessage(e: Throwable, fallback: String): String {
+    if (e is io.ktor.client.plugins.ResponseException) {
+        return try {
+            val body = e.response.bodyAsText()
+            val element = apiJson.parseToJsonElement(body)
+            if (element is JsonObject && element.containsKey("detail")) {
+                val detail = element["detail"]
+                when {
+                    detail is JsonPrimitive && detail.isString -> detail.content
+                    detail is JsonArray -> {
+                        detail.mapNotNull { item ->
+                            (item as? JsonObject)?.get("msg")?.jsonPrimitive?.content
+                        }.joinToString(". ").ifEmpty { fallback }
+                    }
+                    else -> fallback
+                }
+            } else fallback
+        } catch (_: Exception) {
+            fallback
+        }
+    }
+    val msg = e.message ?: ""
+    return when {
+        msg.contains("ConnectException", ignoreCase = true) ||
+            msg.contains("Failed to connect", ignoreCase = true) ||
+            msg.contains("UnknownHostException", ignoreCase = true) ||
+            msg.contains("UnresolvedAddressException", ignoreCase = true) ->
+            "Cannot connect to server. Please check your internet connection."
+        msg.contains("SocketTimeoutException", ignoreCase = true) ||
+            msg.contains("Timeout", ignoreCase = true) ->
+            "Server took too long to respond. Please try again."
+        else -> fallback
     }
 }
 

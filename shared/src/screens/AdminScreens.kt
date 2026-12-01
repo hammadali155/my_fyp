@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.meher.jawhar.data.api.Session
@@ -111,7 +112,7 @@ fun AdminLoginScreen() {
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
             Column(Modifier.width(440.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 BigTitle("Admin sign in", "Use your admin account to continue.")
-                StatefulField("Email", "admin@jawhar.app", trailing = JI.Mail)
+                StatefulField("Email", "admin@jawhar.app", trailing = JI.Mail, keyboardType = KeyboardType.Email)
                 StatefulField("Password", "••••••••••", password = true)
                 JText("Forgot password?", t.labelL, c.primary, Modifier.fillMaxWidth(), TextAlign.End)
                 JButton("Sign in", { nav.reset("admin_overview") })
@@ -301,7 +302,7 @@ fun AdminLoginLiveScreen() {
         loadingState.value = true
         try {
             com.meher.jawhar.data.api.AuthApi.login(
-                api, emailState.value, passwordState.value
+                api, emailState.value.trim(), passwordState.value
             )
             val session = com.meher.jawhar.data.api.Session
             session.role = api.currentRole()
@@ -326,7 +327,7 @@ fun AdminLoginLiveScreen() {
         val error = errorState.value
         if (error != null) JBanner(JBannerKind.Error, "Admin sign in failed", error)
         JTextField(emailState.value, { emailState.value = it }, "Email",
-            placeholder = "admin@example.com", isError = error != null, trailing = JI.Mail)
+            placeholder = "admin@example.com", isError = error != null, trailing = JI.Mail, keyboardType = KeyboardType.Email)
         JTextField(passwordState.value, { passwordState.value = it }, "Password",
             isError = error != null, password = true)
         JButton("Sign in", { requestState.value++ },

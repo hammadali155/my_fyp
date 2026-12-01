@@ -363,14 +363,19 @@ fun LoginGate(onLoggedIn: () -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Sign in to sync your reviews", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") })
+        OutlinedTextField(
+            value = email,
+            onValueChange = { email = it },
+            label = { Text("Email") },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
+        )
         OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
         Button(onClick = {
             loading = true
             error = null
             scope.launch {
                 try {
-                    com.meher.jawhar.data.api.AuthApi.login(com.meher.jawhar.data.AppState.api, email, password)
+                    com.meher.jawhar.data.api.AuthApi.login(com.meher.jawhar.data.AppState.api, email.trim(), password)
                     onLoggedIn()
                 } catch (e: Exception) {
                     error = e.message

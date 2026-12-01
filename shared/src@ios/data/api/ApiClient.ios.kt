@@ -5,6 +5,7 @@ import io.ktor.client.engine.darwin.Darwin
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
 import io.ktor.serialization.kotlinx.json.json
 
 actual fun createHttpClient(): HttpClient = HttpClient(Darwin) {
@@ -28,7 +29,7 @@ actual suspend fun probeLocalBackend(timeoutMs: Int): Boolean {
     }
     return try {
         val resp = client.get("${defaultApiBaseUrl()}/health/live")
-        resp.status.value == 200
+        resp.status.value == 200 && resp.bodyAsText().contains("\"alive\"")
     } catch (e: Exception) {
         false
     } finally {

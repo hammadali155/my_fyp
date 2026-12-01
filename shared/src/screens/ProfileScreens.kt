@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -372,7 +373,7 @@ fun EditProfileScreen() {
             Box(Modifier.align(Alignment.BottomCenter).padding(start = 72.dp).size(32.dp).clip(CircleShape).background(c.primary), contentAlignment = Alignment.Center) { JIcon(JI.Edit, size = 16.dp, tint = c.onPrimary) }
         }
         JTextField(name, { name = it }, "Full name", placeholder = "Your name", trailing = JI.User)
-        JTextField(email, {}, "Email", helper = "Email cannot be changed", trailing = JI.Mail)
+        JTextField(email, {}, "Email", helper = "Email cannot be changed", trailing = JI.Mail, keyboardType = KeyboardType.Email)
         JTextField(goal, { goal = it }, "Learning goal", placeholder = "e.g. understand_quran", trailing = JI.Target)
     }
 }

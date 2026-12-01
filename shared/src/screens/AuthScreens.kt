@@ -56,6 +56,7 @@ import com.meher.jawhar.data.AppState
 import com.meher.jawhar.data.SubmitTracker
 import com.meher.jawhar.data.LocalApi
 import com.meher.jawhar.data.api.AuthApi
+import com.meher.jawhar.data.api.extractErrorMessage
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
 import com.meher.jawhar.nav.LocalNav
@@ -491,7 +492,6 @@ fun GetStartedScreen() {
         cta = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 JButton("Sign up with email", { nav.go(Dest.SignUp) })
-                JButton("Continue with Google", { nav.go(Dest.Placement) }, style = JButtonStyle.Neutral)
                 JButton("I already have an account", { nav.go(Dest.LogIn) }, style = JButtonStyle.Text)
                 JText("By continuing you agree to our Terms and Privacy Policy.", Jawhar.type.bodyS, Jawhar.colors.onSurfaceSubtle, Modifier.fillMaxWidth(), TextAlign.Center)
             }
@@ -520,21 +520,13 @@ fun SignUpScreen(validation: Boolean = false) {
         if (submitTracker.requestId == 0) return@LaunchedEffect
         errorMsg = null
         try {
-            AuthApi.register(api, email, name, password)
+            AuthApi.register(api, email.trim(), name.trim(), password)
             AppState.isGuestMode = false
             nav.reset(Dest.Placement)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val msg = e.message ?: ""
-            errorMsg = when {
-                msg.contains("409") || msg.contains("already registered", ignoreCase = true) ->
-                    "That email is already registered. Try logging in instead."
-                msg.contains("422") ->
-                    "Please check your name, email, and password (8+ characters)."
-                else ->
-                    "Could not create account. Check your connection and try again."
-            }
+            errorMsg = extractErrorMessage(e, "Could not create account. Check your details and try again.")
         } finally {
             submitTracker.finish()
         }
@@ -543,18 +535,14 @@ fun SignUpScreen(validation: Boolean = false) {
     Page {
         BigTitle("Create your account", "Start your Arabic journey in a minute.")
         if (errorMsg != null) JBanner(JBannerKind.Error, "Sign up failed", errorMsg!!)
-        JTextField(name, { name = it }, "Full name", placeholder = "Meher Ali", trailing = JI.User)
-        JTextField(email, { email = it }, "Email", placeholder = "you@example.com",
+        JTextField(name, { name = it; errorMsg = null }, "Full name", placeholder = "Meher Ali", trailing = JI.User)
+        JTextField(email, { email = it; errorMsg = null }, "Email", placeholder = "you@example.com",
             helper = if (validation && email.isNotBlank() && !email.contains("@")) "Enter a valid email address" else null,
-            isError = validation && !email.contains("@"), trailing = JI.Mail)
-        JTextField(password, { password = it }, "Password", placeholder = "Minimum 8 characters", password = true)
+            isError = validation && !email.contains("@"), trailing = JI.Mail, keyboardType = KeyboardType.Email)
+        JTextField(password, { password = it; errorMsg = null }, "Password", placeholder = "Minimum 8 characters", password = true)
         CheckRow(agreed, { agreed = it }, "I agree to the Terms and Privacy Policy")
         JButton("Create account", { submitTracker.submit() },
-            enabled = !submitTracker.loading && name.isNotBlank() && email.contains("@") && password.length >= 8 && agreed)
-        OrDivider()
-        JButton("Continue with Google", {
-            errorMsg = "Google sign-in is not available yet. Please create an account with email."
-        }, style = JButtonStyle.Neutral)
+            enabled = !submitTracker.loading && name.trim().length >= 2 && email.trim().contains("@") && password.length >= 8 && agreed)
         FooterLink("Already have an account?", "Log in") { nav.go(Dest.LogIn) }
     }
 }
@@ -574,19 +562,14 @@ fun LogInScreen(error: Boolean = false) {
         failed = false
         errorMsg = null
         try {
-            AuthApi.login(api, email, password)
+            AuthApi.login(api, email.trim(), password)
             AppState.isGuestMode = false
             nav.reset(Dest.Home)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             failed = true
-            val msg = e.message ?: ""
-            errorMsg = if (msg.contains("401") || msg.contains("Unauthorized", ignoreCase = true) || msg.contains("403")) {
-                "Incorrect email or password."
-            } else {
-                "Could not reach the server. Check your connection and try again."
-            }
+            errorMsg = extractErrorMessage(e, "Could not log in. Check your email and password, then try again.")
         } finally {
             submitTracker.finish()
         }
@@ -595,20 +578,14 @@ fun LogInScreen(error: Boolean = false) {
     Page {
         BigTitle("Welcome back", "Pick up right where you left off.")
         if (failed) JBanner(JBannerKind.Error, "Could not log in", errorMsg ?: "Check your email and password, then try again.")
-        JTextField(email, { email = it }, "Email", placeholder = "you@example.com",
-            isError = failed, trailing = JI.Mail)
-        JTextField(password, { password = it }, "Password",
-            helper = if (failed && errorMsg == "Incorrect email or password.") errorMsg else null,
+        JTextField(email, { email = it; failed = false; errorMsg = null }, "Email", placeholder = "you@example.com",
+            isError = failed, trailing = JI.Mail, keyboardType = KeyboardType.Email)
+        JTextField(password, { password = it; failed = false; errorMsg = null }, "Password",
             isError = failed, password = true)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             JText("Forgot password?", Jawhar.type.labelL, Jawhar.colors.primary, Modifier.tappable { nav.go(Dest.Forgot) })
         }
-        JButton("Log in", { submitTracker.submit() }, enabled = !submitTracker.loading && email.isNotBlank() && password.isNotBlank())
-        OrDivider()
-        JButton("Continue with Google", {
-            failed = true
-            errorMsg = "Google sign-in is not available yet. Please log in with email."
-        }, style = JButtonStyle.Neutral)
+        JButton("Log in", { submitTracker.submit() }, enabled = !submitTracker.loading && email.trim().isNotBlank() && password.isNotBlank())
         FooterLink("New here?", "Create an account") { nav.go(Dest.SignUp) }
     }
 }
@@ -619,7 +596,7 @@ fun ForgotPasswordScreen() {
     Page {
         CircleIcon(JI.Lock, Jawhar.colors.primaryContainer, Jawhar.colors.onPrimaryContainer)
         BigTitle("Forgot your password?", "Enter the email you signed up with and we will send a reset link.")
-        StatefulField("Email", "", "you@example.com", trailing = JI.Mail)
+        StatefulField("Email", "", "you@example.com", trailing = JI.Mail, keyboardType = KeyboardType.Email)
         JButton("Send reset link", { nav.go(Dest.ResetSent) })
         JButton("Back to log in", { nav.back() }, style = JButtonStyle.Text)
     }

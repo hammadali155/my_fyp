@@ -22,7 +22,7 @@ object AppState {
     var galleryEnabled: Boolean = false
     var themeMode by mutableStateOf(ThemeMode.System)
     var appFont by mutableStateOf(AppFont.System)
-    var isUsingLocalBackend by mutableStateOf(true)
+    var isUsingLocalBackend by mutableStateOf(false)
     var isGuestMode by mutableStateOf(false)
     var onboardingCompleted by mutableStateOf(false)
 
