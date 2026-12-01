@@ -1,0 +1,22 @@
+digraph boxline {
+    graph [rankdir=LR, fontname="Liberation Serif", nodesep=0.45, ranksep=0.8, pad=0.2];
+    node  [fontname="Liberation Serif", fontsize=12, shape=box, style="rounded,filled", fillcolor="#f4f6fa", color="#2f5597", penwidth=1.3, margin="0.18,0.10"];
+    edge  [fontname="Liberation Serif", fontsize=10, color="#444444", arrowsize=0.8];
+
+    app     [label="Jawhar App\n(Android, Desktop, Web, iOS)\nKotlin Multiplatform + Compose", fillcolor="#e8f0fb"];
+    api     [label="Jawhar API\nFastAPI (Python)\nREST /api/v1", fillcolor="#e9f6ec", color="#2e7d32"];
+    db      [label="Database\nPostgreSQL (Supabase)\nSQLite in development", shape=cylinder, fillcolor="#fff6e5", color="#b26a00"];
+    cache   [label="Redis cache\n(optional)", shape=cylinder, fillcolor="#fff6e5", color="#b26a00"];
+    camel   [label="CAMeL Tools\n(in-process morphology)", fillcolor="#f3eefa", color="#6a3d9a"];
+    sidecar [label="CamelParser2.0 sidecar\n(dependency parsing)", fillcolor="#f3eefa", color="#6a3d9a"];
+    gemini  [label="Google Gemini API\n(AI Tutor, i'rab explainer)", fillcolor="#fdecec", color="#c62828"];
+    corpus  [label="Corpus files\nTanzil + QAC + EQTB", shape=note, fillcolor="#ffffff", color="#666666"];
+
+    app -> api [label="HTTPS + JSON\nJWT bearer", dir=both];
+    api -> db  [label="SQLAlchemy (async)"];
+    api -> cache [label="cached reads", style=dashed];
+    api -> camel [label="analyse word"];
+    api -> sidecar [label="POST /parse"];
+    api -> gemini [label="grounded prompt"];
+    corpus -> db [label="ingestion scripts\n(one time)", style=dashed];
+}

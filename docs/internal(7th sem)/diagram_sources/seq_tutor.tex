@@ -1,0 +1,34 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{mathptmx}
+\usepackage{tikz}
+\usepackage[underline=false]{pgf-umlsd}
+\begin{document}
+\footnotesize
+\begin{sequencediagram}
+  \newthread[white]{u}{Learner (App)}
+  \newinst[3.2]{api}{Tutor router}
+  \newinst[1.6]{ts}{TutorService}
+  \newinst[2.4]{ctx}{TutorContextService}
+  \newinst[1.6]{db}{Database}
+  \newinst[2.6]{llm}{Gemini API}
+
+  \begin{call}{u}{POST /tutor/chat (message, session\_id)}{api}{reply + verified citations}
+    \begin{call}{api}{chat(user, req)}{ts}{TutorChatResponse}
+      \begin{call}{ts}{count today's messages}{db}{count}
+      \end{call}
+      \begin{call}{ts}{build(message, reference)}{ctx}{context block}
+        \begin{call}{ctx}{verses, words, i'rab rows}{db}{corpus rows}
+        \end{call}
+      \end{call}
+      \begin{call}{ts}{history within token budget}{db}{messages}
+      \end{call}
+      \begin{call}{ts}{generate(system prompt, context, history)}{llm}{answer text}
+      \end{call}
+      \begin{callself}{ts}{keep only citations found in context and DB}{}
+      \end{callself}
+      \begin{call}{ts}{store question + answer}{db}{ok}
+      \end{call}
+    \end{call}
+  \end{call}
+\end{sequencediagram}
+\end{document}

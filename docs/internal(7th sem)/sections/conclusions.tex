@@ -1,0 +1,22 @@
+%\chapter{Conclusions and Future Work}
+\section{Conclusion}
+We set out to build a learning tool that lets an ordinary learner study the grammar of the Quran with the same data that researchers use, without needing a teacher at every step. Jawhar does this. A learner can read any verse and tap a word to see how it is built, open the verified i'rab of the whole verse as a colour-coded tree, follow a path of 300 lessons ordered by how often each root appears in the Quran, practise vocabulary with spaced repetition, and ask an AI tutor questions whose answers stay tied to real verses.
+
+The most important lesson from this project was that accuracy has to be designed in, not added later. Early on we decided that the verified corpus would always win over machine output, that machine output would always be labelled, and that no verse reference would reach the learner without being checked against the database. Those three rules shaped the architecture: the corpus-first parsing flow, the grounded tutor with its double citation check, and the decision to give administrators no way to edit Quranic text. They also made the system easier to explain and to defend, because for every piece of analysis on the screen we can say exactly where it came from.
+
+The project also taught us to measure honestly. Our root extraction pipeline passed the 90\% accuracy target on three independent test samples but reached 87.1\% on a stricter held-out set, and we report both numbers. We built a harness for evaluating the machine parser but have not yet completed that measurement, so we make no accuracy claim for it. We believe that being clear about these limits is part of what makes the system trustworthy to the people it is meant for.
+
+On the engineering side, the backend grew to 80 endpoints and 26 tables and is covered by more than 520 automated tests, with linting and strict type checking on every change. The client shares one Kotlin codebase across Android, desktop and the web, with a design system built specifically for Arabic and Quranic text. The backend is deployed on Render with a managed PostgreSQL database, so the work is not only a prototype on our own machines but a running service.
+
+\section{Future Work}
+Several directions would make Jawhar more useful and more reliable:
+
+\begin{itemize}
+    \item \textbf{Measure and improve the machine parser.} Complete the evaluation of CamelParser2.0 against the treebank, install the Farasa models for a side-by-side comparison, and publish both results.
+    \item \textbf{Close the held-out accuracy gap.} Most remaining root errors come from weak-root spelling conventions and from words that have no root at all; handling these cases explicitly should lift the held-out figure above 90\%.
+    \item \textbf{Run a user study.} Our proposal planned a study with about 30 learners using pre- and post-tests. Carrying it out would show whether Jawhar actually improves comprehension, and an Arabic language expert should review a sample of tutor answers.
+    \item \textbf{Strengthen the learning path.} Enforce the quiz pass mark on the server before a lesson can be completed, track weak areas across quizzes and feed them back into daily practice, and have a qualified teacher review the placement questions and part-of-speech labels.
+    \item \textbf{Better memory modelling.} Replace the SM-2 variant with a modern scheduler such as FSRS, add audio to flashcards, and evaluate retention with real review data.
+    \item \textbf{Wider access.} Add an Urdu interface and translations (the database already has a column for Urdu translation), offline reading and review, and a published iOS build.
+    \item \textbf{Operations.} Add rate limiting, email and push delivery for reminders, and conjugation tables for weak, hamzated and doubled roots in all derived forms.
+\end{itemize}

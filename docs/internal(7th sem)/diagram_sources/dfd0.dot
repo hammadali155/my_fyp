@@ -1,0 +1,21 @@
+digraph dfd0 {
+    graph [rankdir=LR, fontname="Liberation Serif", nodesep=0.5, ranksep=1.6, pad=0.2];
+    node  [fontname="Liberation Serif", fontsize=12];
+    edge  [fontname="Liberation Serif", fontsize=10, color="#333333", arrowsize=0.7];
+    learner [label="Learner", shape=box, style=filled, fillcolor="#f2f2f2", color="#333333", width=1.4, height=0.7];
+    admin   [label="Administrator", shape=box, style=filled, fillcolor="#f2f2f2", color="#333333", width=1.4, height=0.7];
+    gemini  [label="Google Gemini", shape=box, style=filled, fillcolor="#f2f2f2", color="#333333", width=1.4, height=0.7];
+    parser  [label="CamelParser2.0\nsidecar", shape=box, style=filled, fillcolor="#f2f2f2", color="#333333", width=1.4, height=0.7];
+    sys [label="0\nJawhar\nLearning Platform", shape=circle, style=filled, fillcolor="#eef3fb", color="#2f5597", width=2.2, fixedsize=true, fontsize=13];
+
+    learner -> sys [label="credentials, words, sentences,\nquestions, quiz answers, ratings"];
+    sys -> learner [label="verses, analyses, i'rab, replies,\nquizzes, due cards, progress"];
+    admin -> sys [label="lesson visibility changes"];
+    sys -> admin [label="user list, lessons, audit log"];
+    sys -> gemini [label="grounded prompt"];
+    gemini -> sys [label="generated answer"];
+    sys -> parser [label="free-text sentence"];
+    parser -> sys [label="tokens, heads, CATiB labels"];
+    {rank=same; learner; admin;}
+    {rank=same; gemini; parser;}
+}

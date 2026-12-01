@@ -1,0 +1,494 @@
+\pagenumbering{roman}% Remove page numbers (and reset to 1)
+\thispagestyle{empty}
+\begin{center}
+\onehalfspacing\Huge{\textbf{Jawhar}}\\[0.05in]\Large{An AI-Powered Classical Arabic and\\ Quranic Learning Platform}
+\end{center}
+\vspace{0.1in}
+\begin{center}
+\includegraphics[width=5cm, height=5cm]{comsats}\\
+\vspace{0.1in}
+\begin{center}
+\large{Project Team}
+\end{center}
+\Large{Meher Ali \quad CIIT/FA23-BCS-059/ATK}\\
+\Large{Hammad Ali \quad CIIT/FA23-BCS-007/ATK}\\
+\vspace{0.35in}
+\large{Session FA23-SP27}\\
+\vspace{0.2in}
+\large{Supervised by}\\
+\Large {Mr. Babar Shahzad}\\
+%\vspace{0.18in}
+%\large{Co-Supervised by}\\
+%\Large {Mr.Ms.Dr. Co-Supervisor Name}\\
+
+\vspace{0.25in}
+\Large{\textbf{Bachelor of Science in Computer Science}}\\
+%\vspace{0.1in}
+\Large{\textbf{Department of Computer Science}}\\
+\vspace{0.4in}
+\LARGE{\textbf{COMSATS University Islamabad}\\
+%\vspace{0.1in}
+\textbf{Attock Campus - Pakistan}}\\
+\vspace{0.3in}
+\LARGE{\textbf{Fall, 2026}}
+\end{center}
+
+\clearpage
+%\pagenumbering{roman}
+\newpage
+\hspace{-5em}\raisebox{-1\baselineskip}{\includegraphics[width=3cm, height=3cm]{comsats}}
+\begin{tabular}[b]{l}
+\vspace{.75cm}
+  \Large{\textbf{COMSATS University Islamabad, Attock Campus}}\\
+  %COMSATS University Islamabad\\
+\end{tabular}
+\hfill
+\begin{center}
+\vspace{0.1in}
+\onehalfspacing\LARGE{Jawhar: An AI-Powered Classical Arabic and Quranic Learning Platform} \\
+\vspace{0.5in}
+\large{This Project is Presented to}\\
+\vspace{0.5in}
+\Large{COMSATS University Islamabad, Attock Campus}\\
+\vspace{0.5in}
+\large{In partial fulfillment\\
+\vspace{0.1in}
+of the requirement for the degree of}\\
+\vspace{0.4in}
+\LARGE{BS in Computer Science}\\
+\vspace{0.3in}
+\normalsize{By}\\
+\vspace{0.3in}
+\large{Meher Ali \quad CIIT/FA23-BCS-059/ATK}\\
+\large{Hammad Ali \quad CIIT/FA23-BCS-007/ATK}\\
+\vspace{0.5in}
+\LARGE{Fall, 2026}
+\end{center}
+
+
+\newpage
+\begin{center}
+%\usepackage{ulem} for underlining
+\onehalfspacing\LARGE Jawhar: An AI-Powered Classical Arabic and Quranic Learning Platform\\
+\end{center}
+%\par\noindent\rule{\textwidth}{0.6pt}
+\vspace{0.2in}
+
+\onehalfspacing\noindent\large{This final year project is submitted to the Department of Computer Science as partial fulfillment of the requirement for the award of degree of BS Computer Science.}
+\vspace{0.4in}
+\begin{table}[ht!]
+\centering
+{\setlength{\arrayrulewidth}{0.7mm}
+\setlength{\tabcolsep}{45pt}
+\renewcommand{\arraystretch}{2.5}
+\begin{tabular}{|c|c|}
+\hline
+\rowcolor[HTML]{656565}
+ \large{Name} &\large{Registration Number}  \\
+ \hline
+ Meher Ali & CIIT/FA23-BCS-059/ATK \\ \hline
+
+ Hammad Ali & CIIT/FA23-BCS-007/ATK \\ \hline
+
+\end{tabular}
+}
+\end{table}
+\FloatBarrier
+\vspace{1in}
+
+\noindent\large{\textbf{Supervisor}}
+\begin{flushleft}
+%\vspace{0.3in}
+\large{Mr. Babar Shahzad\\
+%\vspace{0.1in}
+Department of Computer Science\\
+%\vspace{0.1in}
+COMSATS University Islamabad, Attock Campus\\
+
+\vspace{0.2in}
+\today }
+\end{flushleft}
+
+
+\begin{spacing}{1.5}
+\newpage
+\begin{center}
+\Large{\textbf{Author’s Declaration}}\\
+%\vspace{0.3in}
+\end{center}
+% for inserting 1.5 linespacing
+%\onehalfspacing
+
+\noindent\normalsize{We, the undersigned students, hereby declare that we have produced the work presented in this project, during the scheduled period of study. We also declare that we have not taken any material from any source except referred to wherever due to that amount of plagiarism is within an acceptable range. If a violation of HEC rules on research has occurred in this thesis, We shall be liable to punishable action under the plagiarism rules of HEC.}\\
+
+%\vspace{1in}
+\vspace{0.5in} % Space for Student 1 to sign
+
+\begin{flushright}
+\begin{minipage}{5.5cm}
+    \centering
+    \rule{\linewidth}{0.4pt}\\[0.05in]
+    Meher Ali\\
+    CIIT/FA23-BCS-059/ATK
+\end{minipage}
+\end{flushright}
+
+\vspace{0.5in} % Space for Student 2 to sign
+
+\begin{flushright}
+\begin{minipage}{5.5cm}
+    \centering
+    \rule{\linewidth}{0.4pt}\\[0.05in]
+    Hammad Ali\\
+    CIIT/FA23-BCS-007/ATK
+\end{minipage}
+\end{flushright}
+
+\vspace{0.3in}
+% \begin{flushright}
+% Student Signature
+% \vspace{0.1in}
+% \end{flushright}
+
+% \begin{flushright}
+% \line(1,0){80}\hfill
+% Write your Name\\
+% CIIT/FA23-BSAI-000/ATK
+% \end{flushright}
+%\vspace{0.5in}
+%Date: \line(1,0){80}\hfill
+
+\noindent Date: \begin{tabular}[b]{@{}c@{}}
+    \hspace{0.2cm} \today \hspace{0.2cm} \\[1pt]
+    \hline
+\end{tabular}
+% \newpage
+% \begin{center}
+% \Large{\textbf{Certificate}}\\
+% \vspace{0in}
+% \end{center}
+% It is certified that <<Student’s Name>>, <<Student Registration No>>, has carried out all the work related to this thesis under my supervision at the Department of <<deptt name>>, COMSATS University Islamabad, <<campus name>> and the work fulfills the requirements for the award of the degree of BS in <program name>.\\
+
+% \vspace{0.5in}
+% \begin{flushright}
+% \begin{tabular}{@{}r@{}}
+% Supervisor\\
+% \vspace{0.3in}
+% \line(2,0){100}\\
+% Name of Supervisor\\
+% Designation,\\
+% Department of Computer Science,\\
+% CUI, Attock Campus
+% \end{tabular}
+% \end{flushright}
+
+% \begin{flushleft}
+% Head of Department:\\
+% \vspace{0.2in}
+
+% \line(1,0){80}\\
+% \vspace{0.2in}
+% Dr. Zahoor ur Rehman\\
+% Associate Professor,\\
+% Department of Computer Science,\\
+% CUI, Attock Campus
+% \end{flushleft}
+
+
+\end{spacing}
+
+\newpage
+%\thispagestyle{empty}
+
+\begin{spacing}{1.1}
+\begin{center}
+    {\Large \textbf{Certificate of Approval}}
+\end{center}
+\vspace{0.2in}
+
+\normalsize
+\noindent This is to certify that the project work presented in this document, entitled ``Jawhar: An AI-Powered Classical Arabic and Quranic Learning Platform'', was conducted by Meher Ali and Hammad Ali under the supervision of Mr. Babar Shahzad. No part of this document has been submitted anywhere else for any other degree. This document is submitted to the Department of Computer Science, COMSATS University Islamabad, Attock Campus, in partial fulfillment of the requirements for the degree of Bachelor of Science in Computer Science.
+
+% \vspace{0.4in}
+
+% % --- PROJECT MEMBERS ---
+% \noindent \textbf{Project Team:}
+% \vspace{0.15in}
+
+% \noindent \makebox[5.2cm][l]{Your Name} \hrulefill \\
+% \noindent \small{CIIT/FA23-BSAI-000/ATK}
+% \vspace{0.4in}
+
+% \noindent \makebox[5.2cm][l]{Your Name} \hrulefill \\
+% \noindent \small{CIIT/FA23-BSAI-000/ATK}
+% \vspace{0.4in}
+
+% %\noindent \makebox[5.2cm][l]{Student Name 3:} \hrulefill \\
+% %\noindent \small{FA22-BAI-003}
+
+% \vspace{0.6in}
+
+% % --- EXAMINATIONS COMMITTEE ---
+% %\noindent \textbf{Examination Committee:}
+% \vspace{0.2in}
+
+% \noindent \makebox[5.2cm][l]{\textbf{Supervisor Name}} \hrulefill \\
+% \noindent Supervisor \\
+% \noindent Department of Computer Science \\
+% \noindent COMSATS University Islamabad, Attock Campus
+% \vspace{0.25in}
+
+% \noindent \makebox[5.2cm][l]{\textbf{External Examiner Name}} \hrulefill \\
+% \noindent External Examiner \\
+% \noindent Department \\
+% \noindent Organization / University
+% \vspace{0.25in}
+
+% \noindent \makebox[5.2cm][l]{\textbf{HOD Name}} \hrulefill \\
+% \noindent Head of Department (HOD) \\
+% \noindent Department of Computer Science \\
+% \noindent COMSATS University Islamabad, Attock Campus
+
+
+
+% \vspace{0.3in}
+% \noindent
+% \begin{minipage}[t]{0.42\textwidth}
+%     \raggedright
+%     %\textbf{Project Team:}
+%     \par\vspace{0.55in}
+
+%     % --- Student 1 ---
+%     \rule{5.2cm}{0.4pt}\\
+%     Your Name\\
+%     {\small CIIT/FA23-BSAI-000/ATK}
+%     \par\vspace{0.65in}
+
+%     % --- Student 2 ---
+%     \rule{5.2cm}{0.4pt}\\
+%     Your Name\\
+%     {\small CIIT/FA23-BSAI-000/ATK}
+%     \par\vspace{0.65in}
+
+%     % --- Student 3 ---
+%     \rule{5.2cm}{0.4pt}\\
+%     Your Name\\
+%     {\small CIIT/FA23-BSAI-000/ATK}
+% \end{minipage}%
+% \hfill
+% \begin{minipage}[t]{0.54\textwidth}
+%     \raggedleft
+%     %\textbf{Examination Committee:}
+%     \par\vspace{0.55in}
+
+%     % --- Supervisor ---
+%     \rule{5.2cm}{0.4pt}\\
+%     \textbf{Supervisor Name}\\
+%     Supervisor\\
+%     Department of Computer Science\\
+%     COMSATS University Islamabad, Attock Campus
+%     \par\vspace{0.45in}
+
+%     % --- External Examiner ---
+%     \rule{5.2cm}{0.4pt}\\
+%     \textbf{External Examiner Name}\\
+%     External Examiner\\
+%     Department\\
+%     Organization / University
+%     \par\vspace{0.45in}
+
+%     % --- HOD ---
+%     \rule{5.2cm}{0.4pt}\\
+%     \textbf{HOD Name}\\
+%     Head of Department (HOD)\\
+%     Department of Computer Science\\
+%     COMSATS University Islamabad, Attock Campus
+% \end{minipage}
+
+% \vspace{0.2in}
+
+% % --- PROJECT TEAM (Left-Aligned) ---
+% \begin{flushleft}
+%     %\textbf{Project Team:}\\[0.35in]
+
+%     % --- Student 1 ---
+%     \rule{5.2cm}{0.4pt}\\
+%     Your Name\\
+%     {\small CIIT/FA23-BSAI-000/ATK}
+%     \par\vspace{0.2in}
+
+%     % --- Student 2 ---
+%     \rule{5.2cm}{0.4pt}\\
+%     Your Name\\
+%     {\small CIIT/FA23-BSAI-000/ATK}
+%     \par\vspace{0.2in}
+
+%     % --- Student 3 ---
+%     \rule{5.2cm}{0.4pt}\\
+%     Your Name\\
+%     {\small CIIT/FA23-BSAI-000/ATK}
+% \end{flushleft}
+
+% %\vspace{0.1in}
+
+% % --- EXAMINATION COMMITTEE (Right-Aligned, Starts After Students) ---
+% \begin{flushright}
+%     %\textbf{Examination Committee:}\\[0.35in]
+
+%     % --- Supervisor ---
+%     \rule{5.2cm}{0.4pt}\\
+%     \textbf{Supervisor Name}\\
+%     Supervisor\\
+%     Department of Computer Science\\
+%     COMSATS University Islamabad, Attock Campus
+%     \par\vspace{0.4in}
+
+%     % --- External Examiner ---
+%     \rule{5.2cm}{0.4pt}\\
+%     \textbf{External Examiner Name}\\
+%     External Examiner\\
+%     Department\\
+%     Organization / University
+%     \par\vspace{0.4in}
+
+%     % --- HOD ---
+%     \rule{5.2cm}{0.4pt}\\
+%     \textbf{HOD Name}\\
+%     Head of Department (HOD)\\
+%     Department of Computer Science\\
+%     COMSATS University Islamabad, Attock Campus
+% \end{flushright}
+
+
+
+
+\vspace{0.1in}
+
+% --- PROJECT TEAM (Right-Aligned) ---
+\begin{flushright}
+    % --- Student 1 ---
+    \rule{5.2cm}{0.4pt}\\
+    Meher Ali \\
+    {\small CIIT/FA23-BCS-059/ATK}
+    \par\vspace{0.2in}
+
+    % --- Student 2 ---
+    \rule{5.2cm}{0.4pt}\\
+    Hammad Ali \\
+    {\small CIIT/FA23-BCS-007/ATK}
+\end{flushright}
+
+%\vspace{0.1in}
+
+% --- EXAMINATION COMMITTEE (Left-Aligned, Starts After Students) ---
+\begin{flushleft}
+    %\textbf{Examination Committee:}\\[0.35in]
+
+    % --- Supervisor ---
+    \rule{5.2cm}{0.4pt}\\
+    \textbf{Mr. Babar Shahzad}\\
+    Supervisor\\
+    Department of Computer Science\\
+    COMSATS University Islamabad, Attock Campus
+    \par\vspace{0.4in}
+
+    % --- External Examiner ---
+    \rule{5.2cm}{0.4pt}\\
+    \textbf{Dr. Muhammad Sohail Khan}\\
+    External Examiner\\
+    Department of Computer Software Engineering\\
+    University of Engineering \& Technology (UET), Mardan    \par\vspace{0.4in}
+
+    % --- HOD ---
+    \rule{5.2cm}{0.4pt}\\
+    \textbf{Dr. Muazzam Maqsood}\\
+    Head of Department (HOD)\\
+    Department of Computer Science\\
+    COMSATS University Islamabad, Attock Campus
+\end{flushleft}
+
+\end{spacing}
+
+
+\newpage
+\vspace*{\fill}
+\begin{center}
+\setstretch{1.5}
+\Large\textit{Dedicated to our parents,\\
+    who have always been our biggest supporters\\
+    and a constant source of inspiration,\\
+    and to every learner who wishes to understand\\
+    the Quran in the language it was revealed in}\\
+\end{center}
+\vspace*{\fill}
+
+\newpage
+\begin{center}
+\Large\textbf{{ACKNOWLEDGEMENTS}}\\
+\end{center}
+%\vspace{0.3in}
+\begin{center}
+\textbf{Praise to be ALLAH, the Cherisher and Lord\\of the World, Most gracious and Most Merciful}
+\end{center}
+\setstretch{1.5}
+\justify\noindent \normalsize{In the name of the Omniscient Allah, the Most Gracious, the Most Merciful, who gave us the chance to take on this task and granted us the skills we needed to complete it. We offer all of our praise to the blessing for the human race, the Holy Prophet Hazrat Muhammad (S.A.W). We thank Allah, who heard our prayers and answered them, and whose help was with us at every stage of these years. All praise and thanks belong to Him.}
+
+\noindent We are deeply grateful to our supervisor, Mr. Babar Shahzad, for his patience and honest feedback throughout this project. Whenever we were stuck between a good idea and a practical one, his questions helped us pick the path we could actually finish. We also thank the faculty of the Department of Computer Science at COMSATS University Islamabad, Attock Campus, for the foundation they gave us over the last four years.
+
+\noindent This project stands on the work of researchers who made their data and tools freely available: the Tanzil Project, the Quranic Arabic Corpus, the authors of the Extended Quranic Treebank, and the CAMeL Lab at New York University Abu Dhabi. Without their generosity, a student project like ours could not have reached this depth.
+
+\noindent Finally, we thank our families for their prayers, their patience with our late nights, and their quiet belief that this work was worth doing.
+
+%for right indent
+\begin{flushright}
+\vspace{0.3in}
+Meher Ali\\
+CIIT/FA23-BCS-059/ATK
+\end{flushright}
+
+\begin{flushright}
+\vspace{0.2in}
+Hammad Ali\\
+CIIT/FA23-BCS-007/ATK
+\end{flushright}
+
+\newpage
+\begin{center}
+\Large{\textbf{\textbf{Project Summary}}}\\
+\end{center}
+\setlength{\parindent}{0pt}
+\setstretch{1.5}
+\normalsize{There are around 1.8 billion Muslims in the world, and the large majority of them do not speak Arabic as a first language, and very few have a practical way to learn the grammar that holds its meaning together. Existing apps either teach a few hundred words without any grammar, or they offer serious linguistic data in a form that only researchers can use. Jawhar was built to close that gap. It is a learning platform for Classical Arabic that uses the Quran itself as the textbook and teaches the two classical disciplines of Arabic grammar: Sarf (how words are built from roots and patterns) and Nahw (how words relate to each other in a sentence).
+
+The system has two parts. The first is a FastAPI backend written in Python that stores the full Quranic corpus (114 surahs, 6,236 verses and 77,429 words) together with word-level morphology and syntactic annotations from the Extended Quranic Treebank. On top of this data it provides a morphology engine based on CAMeL Tools, a grammar (i'rab) service that always prefers verified corpus annotations and falls back to the CamelParser2.0 dependency parser only for new sentences, an AI tutor powered by Google Gemini whose answers are grounded in database records and whose citations are checked before they reach the learner, a spaced repetition system based on SM-2, and a learning path of 300 root-based lessons with corpus-generated quizzes, badges, streaks and a leaderboard. The second part is a Kotlin Multiplatform application with a custom design system that runs on Android, desktop and the web from one shared codebase.
+
+We tested the backend with an automated suite of more than 520 tests and evaluated the core components against measurable targets. On three test samples drawn from surahs that were not used to build its lexicon, root extraction reached 90.8 to 94.3 percent accuracy against the corpus (87.1 percent on a stricter held-out set), and the AI tutor passed 29 of 30 mechanical checks on a fixed question set covering vocabulary, grammar and refusal behaviour. The project shows that research-grade Arabic NLP can be turned into a tool that an ordinary learner can open on a phone, while staying honest about where the machine is unsure.}
+
+\begin{spacing}{1.5}
+\newpage
+\renewcommand{\cftaftertoctitle}{\hfill}
+\renewcommand*\cftaftertoctitle{{\strut \hfill}\hrule height .05cm}
+%\setlength\cftparskip{0pt}
+%\setlength\cftbeforechapskip{0pt}
+
+\!
+\tableofcontents
+\!
+
+\!
+\centering \renewcommand*\listfigurename{LIST OF FIGURES}
+\renewcommand{\cftafterloftitle}{\hfill}
+\renewcommand*\cftafterloftitle{{\strut \hfill}\hrule height .05cm}
+% Center the title of the list of figures on a separate line
+\newpage
+\listoffigures
+\!
+\clearpage
+{\let\oldnumberline\numberline%
+\renewcommand{\numberline}{\tablename~\oldnumberline}%
+\centering \renewcommand*\listtablename{LIST OF TABLES}
+\renewcommand{\cftafterlottitle}{\hfill}
+\renewcommand*\cftafterlottitle{{\strut \hfill}\hrule height .05cm}
+\listoftables}
+\clearpage
+\end{spacing}

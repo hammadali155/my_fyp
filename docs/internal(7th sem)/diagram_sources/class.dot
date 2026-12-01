@@ -1,0 +1,41 @@
+digraph cls {
+graph [rankdir=TB, fontname="Liberation Serif", nodesep=0.3, ranksep=0.45, newrank=true, pad=0.2, splines=true];
+node [shape=plaintext, fontname="Liberation Serif", fontsize=11];
+edge [fontname="Liberation Serif", fontsize=9, color="#444444", arrowsize=0.7];
+AuthService [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#2f5597"><TR><TD BGCOLOR="#dbe6f5"><B>AuthService</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">- db: AsyncSession<BR/>- settings: Settings</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ register(req): (User, Tokens)<BR/>+ login(req): (User, Tokens)<BR/>+ refresh(token): Tokens<BR/>+ logout(userId, token)<BR/>+ update_profile(user, req): User</TD></TR></TABLE>>];
+MorphologyService [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#2f5597"><TR><TD BGCOLOR="#dbe6f5"><B>MorphologyService</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">- db: AsyncSession</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ segment_clitics(word): dict<BR/>+ analyze_word(word): dict<BR/>+ get_root_concordance(root): dict<BR/>+ conjugate_word(root, form): dict<BR/>+ get_word_family(root): dict</TD></TR></TABLE>>];
+NahwService [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#2f5597"><TR><TD BGCOLOR="#dbe6f5"><B>NahwService</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">- db: AsyncSession</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ list_parsers(): list<BR/>+ get_verse_annotations(s, a): list<BR/>+ parse_text(text, quranic, parser)</TD></TR></TABLE>>];
+TutorService [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#2f5597"><TR><TD BGCOLOR="#dbe6f5"><B>TutorService</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">- db: AsyncSession<BR/>- llm: LLMClient</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ prepare(user, req): PreparedChat<BR/>+ chat(user, req): ChatResponse<BR/>+ stream(user, req): events<BR/>+ list_sessions(userId)<BR/>+ get_session_detail(userId, id)</TD></TR></TABLE>>];
+TutorContextService [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#2f5597"><TR><TD BGCOLOR="#dbe6f5"><B>TutorContextService</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">- db: AsyncSession</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ build(message, languages,<BR/>   reference, max_chars): TutorContext</TD></TR></TABLE>>];
+LLMClient [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#2f5597"><TR><TD BGCOLOR="#dbe6f5"><B><I>&laquo;abstract&raquo;</I><BR/>LLMClient</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT"> </TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ generate(messages, settings): LLMResult<BR/>+ stream(messages, settings): events</TD></TR></TABLE>>];
+GeminiLLMClient [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#2f5597"><TR><TD BGCOLOR="#dbe6f5"><B>GeminiLLMClient</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">- api_key: str<BR/>- model: str</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ generate(...): LLMResult<BR/>+ stream(...): events</TD></TR></TABLE>>];
+SRSService [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#2f5597"><TR><TD BGCOLOR="#dbe6f5"><B>SRSService</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">- db: AsyncSession</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ create_card(userId, req)<BR/>+ get_due_queue(userId, deckId)<BR/>+ submit_review(userId, cardId, rating)<BR/>+ undo_review(userId, logId)<BR/>+ get_stats(userId)</TD></TR></TABLE>>];
+PathService [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#2f5597"><TR><TD BGCOLOR="#dbe6f5"><B>PathService</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">- db: AsyncSession</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ get_plan(user): PlanResponse<BR/>+ get_progress(user)<BR/>+ get_lesson(user, lessonId)<BR/>+ complete_lesson(user, lessonId)</TD></TR></TABLE>>];
+QuizService [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#2f5597"><TR><TD BGCOLOR="#dbe6f5"><B>QuizService</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">- db: AsyncSession</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ build_assessment()<BR/>+ submit_assessment(user, answers)<BR/>+ start_lesson_quiz(user, lessonId)<BR/>+ submit_quiz(user, attemptId, answers)</TD></TR></TABLE>>];
+ProgressService [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#2f5597"><TR><TD BGCOLOR="#dbe6f5"><B>ProgressService</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">- db: AsyncSession</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ apply_activity(userId, date)<BR/>+ add_xp_event(userId, amount, reason)<BR/>+ check_and_award_badges(userId)<BR/>+ get_summary(userId)</TD></TR></TABLE>>];
+User [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#b26a00"><TR><TD BGCOLOR="#fdf1dc"><B>User</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">id, email, name<BR/>role, level, xp<BR/>streak_days</TD></TR></TABLE>>];
+Word [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#b26a00"><TR><TD BGCOLOR="#fdf1dc"><B>Word</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">id, verse_id, position<BR/>text_uthmani, root<BR/>lemma, pos_tag, pattern</TD></TR></TABLE>>];
+SRSCard [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#b26a00"><TR><TD BGCOLOR="#fdf1dc"><B>SRSCard</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">id, user_id, word_id<BR/>state, ease_factor<BR/>interval_days, due_date</TD></TR></TABLE>>];
+QuizAttempt [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#b26a00"><TR><TD BGCOLOR="#fdf1dc"><B>QuizAttempt</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">id, user_id, lesson_id<BR/>questions, answer_key<BR/>status, score</TD></TR></TABLE>>];
+ChatSession [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#b26a00"><TR><TD BGCOLOR="#fdf1dc"><B>ChatSession</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">id, user_id, title</TD></TR></TABLE>>];
+NahwAnnotation [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#b26a00"><TR><TD BGCOLOR="#fdf1dc"><B>NahwAnnotation</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">word_id, role, dep_type<BR/>head_index, irab</TD></TR></TABLE>>];
+GeminiLLMClient -> LLMClient [arrowhead=empty, style=dashed, label=" implements"];
+TutorService -> LLMClient [arrowhead=vee, label=" uses"];
+TutorService -> TutorContextService [arrowhead=vee, label=" uses"];
+TutorService -> ChatSession [arrowhead=vee, label=" stores"];
+QuizService -> SRSService [arrowhead=vee, label=" creates cards"];
+PathService -> ProgressService [arrowhead=vee, label=" awards XP"];
+QuizService -> ProgressService [arrowhead=vee];
+SRSService -> ProgressService [arrowhead=vee];
+QuizService -> QuizAttempt [arrowhead=vee];
+SRSService -> SRSCard [arrowhead=vee];
+AuthService -> User [arrowhead=vee];
+MorphologyService -> Word [arrowhead=vee, label=" reads"];
+NahwService -> NahwAnnotation [arrowhead=vee, label=" reads"];
+TutorContextService -> Word [arrowhead=vee, label=" reads"];
+{rank=same; AuthService; MorphologyService; NahwService; TutorService;}
+{rank=same; PathService; QuizService; TutorContextService; LLMClient;}
+{rank=same; SRSService; ProgressService; GeminiLLMClient;}
+{rank=same; User; SRSCard; QuizAttempt;}
+{rank=same; Word; NahwAnnotation; ChatSession;}
+}

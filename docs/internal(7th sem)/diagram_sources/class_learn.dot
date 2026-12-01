@@ -1,0 +1,18 @@
+digraph cls {
+graph [rankdir=LR, fontname="Liberation Serif", nodesep=0.12, ranksep=0.45, pad=0.15, splines=true];
+node [shape=plaintext, fontname="Liberation Serif", fontsize=11];
+edge [fontname="Liberation Serif", fontsize=9.5, color="#444444", arrowsize=0.7];
+
+PathService [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#2f5597"><TR><TD BGCOLOR="#dbe6f5"><B>PathService</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">- db: AsyncSession</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ get_plan(user): PlanResponse<BR/>+ get_progress(user)<BR/>+ get_lesson(user, lessonId)<BR/>+ complete_lesson(user, lessonId)</TD></TR></TABLE>>];
+QuizService [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#2f5597"><TR><TD BGCOLOR="#dbe6f5"><B>QuizService</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">- db: AsyncSession</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ build_assessment()<BR/>+ submit_assessment(user, answers)<BR/>+ start_lesson_quiz(user, lessonId)<BR/>+ submit_quiz(user, attemptId, answers)</TD></TR></TABLE>>];
+SRSService [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#2f5597"><TR><TD BGCOLOR="#dbe6f5"><B>SRSService</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">- db: AsyncSession</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ create_card(userId, req)<BR/>+ get_due_queue(userId, deckId)<BR/>+ submit_review(userId, cardId, rating)<BR/>+ undo_review(userId, logId)<BR/>+ get_stats(userId)</TD></TR></TABLE>>];
+ProgressService [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#2f5597"><TR><TD BGCOLOR="#dbe6f5"><B>ProgressService</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">- db: AsyncSession</TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ apply_activity(userId, date)<BR/>+ add_xp_event(userId, amount, reason)<BR/>+ check_and_award_badges(userId)<BR/>+ get_summary(userId)</TD></TR></TABLE>>];
+SRSCard [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#b26a00"><TR><TD BGCOLOR="#fdf1dc"><B>SRSCard</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">id, user_id, word_id<BR/>state, ease_factor<BR/>interval_days, due_date</TD></TR></TABLE>>];
+QuizAttempt [label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="3" COLOR="#b26a00"><TR><TD BGCOLOR="#fdf1dc"><B>QuizAttempt</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT">id, user_id, lesson_id<BR/>questions, answer_key<BR/>status, score</TD></TR></TABLE>>];
+QuizService -> SRSService [arrowhead=vee, label=" creates cards"];
+PathService -> ProgressService [arrowhead=vee, label=" awards XP"];
+QuizService -> ProgressService [arrowhead=vee];
+SRSService -> ProgressService [arrowhead=vee];
+QuizService -> QuizAttempt [arrowhead=vee];
+SRSService -> SRSCard [arrowhead=vee];
+}

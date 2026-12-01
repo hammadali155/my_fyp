@@ -1,0 +1,176 @@
+%\chapter{System Overview}
+Jawhar is a client-server system. The learner uses a Kotlin Multiplatform application, and all data and intelligence live in a Python backend that exposes a versioned REST API under \code{/api/v1}. The backend owns the Quranic corpus, the learners' data and every connection to outside services, so the client never talks to the language model, the parser or the database directly. This keeps API keys off the device and lets every rule that protects accuracy, such as the citation checks and the corpus-first parsing rule, be enforced in one place.
+
+Two design principles shaped most decisions. The first is \textbf{corpus first}: whenever the verified Quranic data can answer a question, it is used, and machine output is only a fallback that is always labelled. The second is \textbf{thin routers, rich services}: each API route only validates input and calls a service class, and the service classes contain all the business logic. This made the system easy to test, because most behaviour can be checked by calling a service directly or by sending a request through an in-memory test client.
+
+\section{Architectural Design}
+We started with a simple box-and-line view (Figure~\ref{fig:boxline}) to agree on the main parts of the system and how they communicate. The application talks to the API over HTTPS using JSON and a bearer token. The API reads and writes the database through SQLAlchemy, uses an optional Redis cache for frequently read corpus endpoints, runs CAMeL Tools inside the same process for morphology, calls the CamelParser2.0 sidecar over HTTP for parsing new sentences, and calls the Google Gemini API for the tutor. The corpus files are loaded into the database once by ingestion scripts and are not needed at run time.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/boxline.pdf}
+    \caption{Box and Line Diagram of Jawhar}
+    \label{fig:boxline}
+\end{figure}
+
+Once the parts were clear, we organised the system as a \textbf{layered client-server architecture} (Figure~\ref{fig:layered}). On the client, Compose screens form the presentation layer, and a thin client logic layer holds navigation, per-screen state, the session and the API client. On the server, the API layer receives requests, the service layer applies the rules, and the data access layer maps Python objects to database tables. Each layer only calls the layer directly below it. Table~\ref{tab:module_mapping} maps every module from Chapter 1 to the components that implement it in each layer.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/layered.pdf}
+    \caption{Layered Client-Server Architecture with Module Mapping}
+    \label{fig:layered}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Mapping of Modules to Architectural Components}
+\renewcommand{\arraystretch}{1.25}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|L{3cm}|L{4.2cm}|L{3.4cm}|L{4.6cm}|}
+\hline
+\textbf{Module} & \textbf{Client screens} & \textbf{API router} & \textbf{Services and data} \\ \hline
+User and access & Splash, Welcome, Sign up, Log in, Profile, Settings & \code{/auth} & AuthService; users, refresh\_tokens \\ \hline
+Quran browser & Surah list, Ayah reader, Search & \code{/quran}, \code{/bookmarks} & QuranService, BookmarkService; surahs, verses, words, bookmarks \\ \hline
+Sarf engine & Sarf engine, Word family, Conjugation & \code{/morphology} & MorphologyService, CamelService, ConjugationService; words \\ \hline
+Nahw parser & Nahw input, Nahw result (tree) & \code{/nahw} & NahwService, NahwExplainService; nahw\_annotations; CamelParser2.0 sidecar \\ \hline
+AI tutor & Tutor start, Tutor chat, Tutor history & \code{/tutor} & TutorService, TutorContextService, LLMClient; chat\_sessions, chat\_messages; Gemini \\ \hline
+Vocabulary SRS & Flashcards, Review complete, Vocabulary, Deck detail & \code{/srs}, \code{/decks} & SRSService, DeckService; decks, srs\_cards, srs\_review\_logs \\ \hline
+Learning path & Placement, Learn, Lesson & \code{/path} & PathService, QuizService; lessons, lesson\_words, user\_lessons, quiz\_attempts \\ \hline
+Gamification & Home, Progress, Badges, Leaderboard, Daily challenge & \code{/progress}, \code{/challenges}, \code{/notifications} & ProgressService, LeaderboardService, ChallengeService, NotificationService; xp\_events, badges \\ \hline
+Administration & Admin overview, Users, Content (wide layout) & \code{/admin} & AdminService; admin\_audit, lessons \\ \hline
+\end{tabular}%
+}
+\label{tab:module_mapping}
+\end{table}
+
+In deployment, the backend runs as a web service on Render and connects to a PostgreSQL database hosted on Supabase. Database migrations run automatically during each build. The parser sidecar is heavy (it loads a neural dependency-parsing model and its own Python environment), so it runs on a separate machine or on the developer's computer; when it is not reachable, Quranic verses still get full gold annotations and only free-text parsing is unavailable. The client first checks whether a local backend is running and otherwise uses the deployed one, which made development and demonstrations convenient.
+
+\section{Design Models}
+Jawhar follows an object-oriented design, so we used activity, class, sequence and state transition diagrams. Because much of the system is about data moving between learners, stores and external services, we also include data flow diagrams.
+
+\subsection{Activity Diagrams}
+Figure~\ref{fig:act_lesson} shows how a learner moves through a lesson. After opening the learning path and choosing an unlocked lesson, the learner studies the root, its common forms and an example verse, then takes a five-question quiz that the server generates from the corpus. Wrong answers are turned into flashcards straight away. The pass mark is four out of five; passing leads to completing the lesson, earning XP and unlocking the next lessons, while a lower score leads back to the explanations and a retry.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[height=0.72\textheight]{images/activity_lesson.pdf}
+    \caption{Activity Diagram for Studying a Lesson}
+    \label{fig:act_lesson}
+\end{figure}
+
+Figure~\ref{fig:act_nahw} shows the corpus-first rule for grammatical analysis. When a learner submits a sentence, the system first looks for it in the corpus, using exact matching and then diacritic-insensitive matching. If it is a known verse, the verified annotations are returned. Because 271 verses in the Quran share exactly the same text, a match against more than one verse returns the list of candidates instead of picking one silently. Text that the learner says is Quranic but that cannot be found is refused rather than passed to a machine parser, and only genuinely new text reaches CamelParser2.0.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{images/activity_nahw.pdf}
+    \caption{Activity Diagram for Corpus-First Nahw Parsing}
+    \label{fig:act_nahw}
+\end{figure}
+
+\subsection{Class Diagrams}
+The backend's main classes are services that receive a database session in their constructor. Figure~\ref{fig:class_lang} shows the classes behind the language features. The \code{TutorService} depends on an abstract \code{LLMClient}, and \code{GeminiLLMClient} is the concrete implementation. This separation let us test the tutor completely with a scripted fake model and would allow another model provider to be added without changing the tutor logic. Figure~\ref{fig:class_learn} shows the learning classes. \code{QuizService} creates flashcards through \code{SRSService} for wrong answers, and the services that award XP all go through \code{ProgressService}, which keeps the streak and the XP ledger consistent.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/class_lang.pdf}
+    \caption{Class Diagram of the Language and AI Services}
+    \label{fig:class_lang}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/class_learn.pdf}
+    \caption{Class Diagram of the Learning and Progress Services}
+    \label{fig:class_learn}
+\end{figure}
+
+\subsection{Sequence Diagrams}
+Figure~\ref{fig:seq_tutor} follows a single tutor question through the system. The order of the steps matters: the daily limit is checked before anything expensive happens, the context is built from the database before the model is called, and citations are filtered after the model answers. Only then are the question and the answer stored.
+
+\begin{landscape}
+\begin{figure}[p]
+    \centering
+    \includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{images/seq_tutor.pdf}
+    \caption{Sequence Diagram for Asking the AI Tutor}
+    \label{fig:seq_tutor}
+\end{figure}
+\end{landscape}
+
+Figure~\ref{fig:seq_word} shows word analysis. The service always tries the corpus first, and the \code{alt} block shows the fallback to CAMeL Tools and then to rule-based analysis for words that are not in the Quran.
+
+\begin{landscape}
+\begin{figure}[p]
+    \centering
+    \includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{images/seq_word.pdf}
+    \caption{Sequence Diagram for Word Analysis}
+    \label{fig:seq_word}
+\end{figure}
+\end{landscape}
+
+\subsection{State Transition Diagram}
+Each flashcard moves through four states, shown in Figure~\ref{fig:state_srs}. A new card enters the \textit{learning} state after its first review unless the learner rates it ``Easy''. Cards in the \textit{review} state have their interval multiplied by 1.2 for ``Hard'', by the card's ease factor for ``Good'', and by the ease factor times 1.3 for ``Easy''. When the interval grows beyond 21 days, the card is considered mastered and becomes \textit{graduated}; graduated cards no longer appear in the daily queue. ``Again'' always sends a card back to \textit{learning} and lowers its ease factor by 0.2, never below 1.3. Suspension is a separate flag that hides a card without losing its state.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{images/state_srs.pdf}
+    \caption{State Transition Diagram of a Flashcard}
+    \label{fig:state_srs}
+\end{figure}
+
+\subsection{Data Flow Diagrams}
+The context diagram (Figure~\ref{fig:dfd0}) treats Jawhar as a single process exchanging data with learners, administrators and the two external services. The Level 1 diagram (Figure~\ref{fig:dfd1}) breaks it into eight processes and seven data stores. Two internal flows are worth noting: the learning path passes missed words to the flashcard scheduler, and both of them pass XP to the progress tracker.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/dfd0.pdf}
+    \caption{Data Flow Diagram, Level 0 (Context Diagram)}
+    \label{fig:dfd0}
+\end{figure}
+
+\begin{landscape}
+\begin{figure}[p]
+    \centering
+    \includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{images/dfd1.pdf}
+    \caption{Data Flow Diagram, Level 1}
+    \label{fig:dfd1}
+\end{figure}
+\end{landscape}
+
+\section{Data Design}
+All persistent data lives in one relational database: PostgreSQL in production and SQLite during development and testing. The schema contains 26 tables, defined as SQLAlchemy 2.0 models and created only through 22 versioned Alembic migrations. Every table that belongs to a user has a foreign key to \code{users} with cascading delete, and every query for personal data is filtered by the logged-in user's ID. Table~\ref{tab:data_groups} groups the tables by purpose; the full list of columns is given in Appendix C.
+
+\begin{table}[H]
+\centering
+\caption{Database Tables Grouped by Purpose}
+\renewcommand{\arraystretch}{1.25}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|L{3.2cm}|L{5.2cm}|L{6.6cm}|}
+\hline
+\textbf{Group} & \textbf{Tables} & \textbf{What they store} \\ \hline
+Quranic corpus (read-only) & surahs, verses, words, nahw\_annotations & 114 surahs, 6,236 verses with Uthmani and simplified text, translations, juz/hizb/page markers; 77,429 words with root, lemma, part of speech, pattern and features; 77,429 grammatical annotations with role, head and i'rab. \\ \hline
+Users and security & users, refresh\_tokens, admin\_audit & Accounts, roles, level, XP and streak; hashed refresh tokens; a record of every administrative change. \\ \hline
+Vocabulary & decks, srs\_cards, srs\_review\_logs, bookmarks & Decks and flashcards with their scheduling fields; one log row per review with enough history to undo it exactly; saved verses. \\ \hline
+Curriculum & lessons, lesson\_prerequisites, lesson\_words, user\_lessons, quiz\_attempts, quiz\_answers, assessment\_attempts & 300 lessons with their words and 299 prerequisite links; each learner's lesson status; quiz questions and answer keys kept on the server; graded answers with explanations; placement results. \\ \hline
+AI tutor & chat\_sessions, chat\_messages & Conversations, verified citations, the verse IDs used as context, model name and token counts. \\ \hline
+Engagement & xp\_events, badges, user\_badges, daily\_challenge\_completions, notification\_settings, notifications & The XP ledger, the badge catalogue and earned badges, one challenge result per day, and in-app notifications with preferences. \\ \hline
+\end{tabular}%
+}
+\label{tab:data_groups}
+\end{table}
+
+The corpus is built from three public sources. Verse text and translations come from the Tanzil Project \cite{tanzil}, word-level morphology from the Quranic Arabic Corpus \cite{dukes2010}, and syntax from the Extended Quranic Treebank \cite{eqtb2025}. Ingestion scripts read these local files, group segment-level rows into one row per written word, and store the text exactly as it appears in the source, without any normalisation. Head references in the treebank are scoped by sentence, and a sentence can span more than one verse, so each annotation stores both the head word's position and the surah and ayah of the head verse. Two special values mark cases that have no ordinary head word: $-1$ for a sentence root or an attached clitic, and $0$ for an elided element that the treebank records as a placeholder.
+
+Some data is deliberately not stored. Root and lemma frequencies are calculated live from the \code{words} table using covering indexes, which takes about 13 to 22 milliseconds, so no separate frequency table is needed. On the client, the active screen state (the reader's position, the review queue) is kept in memory so that it survives navigation between screens, while settings such as the theme are stored on the device.
+
+\section{Domain Model}
+The domain model in Figure~\ref{fig:domain} shows the main concepts of the system and how they relate. It has three clusters. The \textbf{corpus} cluster (Surah, Verse, Word, NahwAnnotation) is fixed reference data. The \textbf{learning} cluster connects a User to Lessons, Quiz attempts, Decks and Flashcards, and to their review history. The \textbf{engagement} cluster records what the learner has earned: XP events, badges, notifications and daily challenge results. The Word concept is the link between the clusters: lessons teach words, flashcards are built from words, and every quiz question refers back to a word and its verse, which is how every piece of content in Jawhar stays traceable to the Quran.
+
+\begin{landscape}
+\begin{figure}[p]
+    \centering
+    \includegraphics[width=\linewidth,height=0.82\textheight,keepaspectratio]{images/domain.pdf}
+    \caption{Domain Model of Jawhar}
+    \label{fig:domain}
+\end{figure}
+\end{landscape}

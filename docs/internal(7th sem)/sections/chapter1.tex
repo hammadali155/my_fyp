@@ -1,0 +1,151 @@
+%\chapter{Introduction}
+\label{sec:introduction}
+Arabic is one of the most widely spoken languages in the world, and Classical Arabic, the form preserved in the Quran, sits at the centre of more than fourteen centuries of Islamic scholarship. For the roughly 1.8 billion Muslims around the world, most of whom are not native Arabic speakers, being able to understand the Quran in its own language is both a personal hope and a real educational challenge. A translation can tell a reader what a verse says, but it cannot show how the meaning is built: why a word ends in a particular vowel, which word is the subject of a verb, or how a single root such as \textit{k-t-b} produces ``he wrote'', ``a book'', ``a writer'' and ``written''.
+
+That understanding rests on two classical disciplines. \textbf{Sarf} (morphology) studies how Arabic words are formed from roots and fixed patterns. \textbf{Nahw} (syntax) studies the role each word plays in a sentence and the case ending (\textit{i'rab}) that marks that role. A small change in either can change the meaning of a verse, so a learner who wants genuine comprehension has to learn both. Traditionally this happens in a madrassa or with a private teacher, over several years, using books such as \textit{Al-Ajurrumiyyah}. Many motivated learners, particularly in countries like Pakistan, simply do not have that kind of access.
+
+On the technical side, the raw material for a better tool already exists. The Quranic Arabic Corpus annotates every word of the Quran with its part of speech, root, lemma and morphological features, and adds syntactic dependency information in the classical i'rab framework \cite{dukes2010}. The Extended Quranic Treebank (EQTB) extends this to word-level grammatical relations for the whole text \cite{eqtb2025}. Open-source toolkits such as CAMeL Tools \cite{obeid2020} and CamelParser2.0 \cite{elshabrawy2023} can analyse and parse Arabic that is not in any corpus. Researchers have described the computational understanding of the Quran as a grand challenge for artificial intelligence \cite{atwell2010}, and a recent systematic review of more than two decades of Quranic NLP research concluded that the gap between research tools and usable learning applications is still wide \cite{bashir2022}.
+
+Jawhar (Arabic for ``essence'' or ``gem'') is our attempt to close that gap. It takes the depth of these research resources and presents it through a mobile-first learning application: a learner can tap any word in a verse to see its root and pattern, view the full grammatical analysis of an ayah as a colour-coded tree, ask an AI tutor a question and receive an answer that cites real verses, and build vocabulary through spaced repetition. The rest of this chapter reviews the existing solutions, states the problem precisely, defines the scope of the project and introduces its modules.
+
+\section{Existing Solutions}
+Before designing Jawhar we studied the tools that learners already use. They fall into four groups: research corpora, vocabulary and reading apps, general language-learning apps, and paid live tutoring. Each group solves part of the problem well, but none of them combines grammar, vocabulary and guidance in one self-paced experience.
+
+The \textbf{Quranic Arabic Corpus} (corpus.quran.com) offers the most detailed linguistic annotation of the Quran available online \cite{dukes2010}. It is an excellent reference, but it was designed for linguists. It assumes the reader already understands dependency grammar and tagsets, it has no lesson structure, and it is difficult to use on a phone.
+
+\textbf{Vocabulary and reading apps} such as Quranic and Kalaam help learners memorise frequent Quranic words. The \textit{Quran} app by Furqan Apps goes further and shows word-by-word i'rab, tafsir and dependency graphs \cite{furqan_quran2026}, while its companion \textit{Sarf} app provides complete conjugation tables \cite{furqan_sarf2026}. These are polished reference tools, yet none of them assesses a learner, plans what to study next, or explains a concept when the learner is confused.
+
+\textbf{General language apps} such as Duolingo teach Modern Standard Arabic, which differs from Classical Quranic Arabic in vocabulary, morphology and sentence structure, and they contain no Sarf or Nahw curriculum. Tarteel AI focuses on recitation and memorisation through speech recognition rather than comprehension \cite{tarteel2024}. Finally, \textbf{live tutoring platforms} such as Buruj Academy and Kalimah Center teach Nahw and Sarf properly, but they require paid, scheduled sessions that many learners cannot afford. Table~\ref{tab:system_comparison} summarises this comparison.
+
+\begin{table}[H]
+\centering
+\caption{Comparison of Existing Solutions}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{|L{3.1cm}|L{5.4cm}|L{5.4cm}|}
+\hline
+\textbf{System Name} & \textbf{System Overview} & \textbf{System Limitations} \\ \hline
+Quranic Arabic Corpus & Gold-standard morphology and syntax annotation for every word of the Quran, with search and treebank views. & Designed for researchers; no learning path, no tutor, no progress tracking and a desktop-oriented interface. \\ \hline
+Quranic / Kalaam & Mobile flashcard apps for frequent Quranic vocabulary. & Vocabulary only; no morphology or grammar instruction. \\ \hline
+Furqan Quran \& Sarf apps & Rich reading app with i'rab, tafsir and dependency graphs, plus a complete verb conjugation reference. & Reference tools rather than a course; no placement, adaptive curriculum, spaced repetition or interactive tutor. \\ \hline
+Tarteel AI & Speech-recognition support for recitation and memorisation. & Does not teach meaning, morphology or grammar. \\ \hline
+Duolingo / Mondly & Gamified courses for Modern Standard Arabic. & Wrong variety of Arabic for Quranic study; no Sarf or Nahw. \\ \hline
+Buruj Academy / Kalimah Center & Teacher-led Nahw and Sarf classes. & Paid, scheduled sessions; not self-paced and hard to scale. \\ \hline
+\end{tabular}
+\label{tab:system_comparison}
+\end{table}
+
+Research also supports the individual ideas Jawhar brings together. Arabic is hard to process automatically because of its rich morphology, its optional diacritics and the distance between its classical and modern forms \cite{farghaly2009,habash2010}; tools such as MADAMIRA \cite{pasha2014} and CAMeL Tools \cite{obeid2020} were built to handle exactly these problems. For vocabulary, spaced repetition has strong evidence behind it: a meta-analysis of 63 studies found a reliable benefit of spaced practice in second-language learning \cite{kim2022}, mobile spaced-repetition tools improved retention in classroom use \cite{seibert2020}, and data-driven schedulers can adapt intervals to each learner \cite{settles2016}. Learners supported by chatbots based on large language models have shown better vocabulary gains than control groups \cite{zhang2024}, and game elements such as points, streaks and badges generally improve motivation and engagement \cite{deterding2011,hamari2014}. What is missing is a product that combines these findings for Quranic Arabic.
+
+\section{Problem Statement}
+Millions of Muslims want to understand the Quran directly, but the tools available to them are split into pieces that do not fit together. Vocabulary apps teach words but not the grammar that connects them, so a learner may recognise every word in a verse and still not understand the sentence. The most accurate grammatical data, the Quranic Arabic Corpus and its treebanks, is locked inside interfaces built for specialists. Teachers who can explain Sarf and Nahw are expensive and are not available at the moment a learner has a question. General Arabic apps teach a modern variety of the language that does not match the Quranic text. At the same time, AI chatbots that could explain grammar on demand are known to invent facts, and in this domain an invented verse reference or a misquoted ayah is not a small error; it is unacceptable. As a result, a self-motivated beginner has no single, affordable place to learn how Quranic Arabic works, to practise it daily, and to get trustworthy answers when stuck. Jawhar addresses this by combining verified corpus data, Arabic NLP tools and a carefully grounded AI tutor in one free, self-paced application. Every grammatical claim the system shows either comes from the annotated corpus or is clearly labelled as machine output, and every verse reference the tutor gives is checked against the database before the learner sees it.
+
+\section{Scope}
+The project covers Classical Quranic Arabic only. Within that boundary, Jawhar provides a complete learning loop: reading the Quran with word-level analysis, studying morphology and syntax, practising vocabulary, following a structured curriculum and asking questions. The following list describes what the project covers and what it deliberately leaves out.
+
+\begin{itemize}
+    \item \textbf{What the project covers:}
+    \begin{itemize}
+        \item A REST backend in Python (FastAPI) that stores the full Quran corpus: 114 surahs, 6,236 verses and 77,429 words with morphology, plus 77,429 syntactic annotations.
+        \item A cross-platform client written in Kotlin Multiplatform with Compose, targeting Android first and also running on desktop and the web.
+        \item A Sarf engine for root, pattern and feature analysis, verb forms I to X, conjugation tables for sound roots and word-family exploration.
+        \item A Nahw module that shows verified i'rab for any verse and parses new sentences through a machine parser.
+        \item An AI tutor built on Google Gemini whose answers are grounded in database records and whose citations are verified.
+        \item A spaced repetition flashcard system with decks, undo, suspension and daily limits.
+        \item A learning path of 300 root-based lessons with prerequisites, quizzes and a 20-question placement test.
+        \item Gamification (XP, streaks, badges, a daily challenge and a leaderboard), in-app notifications and a small administration interface.
+        \item Deployment of the backend on Render with a PostgreSQL database on Supabase.
+    \end{itemize}
+    \item \textbf{What the project does not cover:}
+    \begin{itemize}
+        \item Tajweed, recitation correction and memorisation (Hifz) features.
+        \item Modern Standard Arabic and spoken dialects.
+        \item Offline use: the app needs an internet connection to reach the backend.
+        \item Email and push notification delivery; notifications are shown inside the app only.
+        \item Editing of Quranic text or annotations by administrators, which is intentionally not possible.
+        \item Paid subscriptions or any form of monetisation.
+    \end{itemize}
+\end{itemize}
+
+\section{Modules}
+Jawhar is divided into nine modules. Each module owns one part of the learning experience and exposes its functionality through the shared REST API, so that the client can combine them freely. For example, a word tapped in the Quran browser can be opened in the Sarf engine, added to a flashcard deck, or sent to the AI tutor as a reference.
+
+\subsection{User and Access Management}
+This module handles registration, login and the learner's profile. It issues short-lived access tokens and rotating refresh tokens, and it separates ordinary learners from administrators.
+\begin{enumerate}
+    \item Account registration and login with email and password, plus a guest mode for exploring without an account.
+    \item Token refresh with rotation, logout that revokes refresh tokens, and profile editing (name, level, language, learning goal).
+\end{enumerate}
+
+\subsection{Quran Browser}
+The Quran browser is the main reading surface of the app. It presents the Uthmani text with English translation and lets the learner tap any word to see its analysis.
+\begin{enumerate}
+    \item Browsing by surah or by juz, with paging through long surahs and per-verse bookmarks.
+    \item Diacritic-insensitive search in Arabic and in the English translation, and a word popup showing root, lemma and part of speech.
+\end{enumerate}
+
+\subsection{Sarf Engine (Morphology)}
+The Sarf engine explains how a word is built. It first looks the word up in the corpus and only uses CAMeL Tools or rule-based analysis when the word is not found, and it always tells the learner which source was used.
+\begin{enumerate}
+    \item Root, lemma, pattern, part of speech and grammatical features for any Arabic word, with clitic segmentation and verb form (I to X) detection.
+    \item Conjugation tables for sound roots, word families grouped by part of speech, a pattern library and a root concordance listing every Quranic occurrence.
+\end{enumerate}
+
+\subsection{Nahw Parser (Syntax)}
+This module shows the grammatical structure of a verse or sentence. For Quranic text it returns the verified treebank annotation; for new sentences it calls the CamelParser2.0 sidecar and labels the result as machine output.
+\begin{enumerate}
+    \item Word-by-word grammatical roles (subject, object, predicate and so on) with i'rab, colour coding and a dependency tree.
+    \item An i'rab explainer that asks the AI model to explain one word's grammar using only the stored annotation for that word.
+\end{enumerate}
+
+\subsection{AI Tutor}
+The AI tutor is a conversational assistant for grammar and vocabulary questions. Before each call it builds a context block from the database so that the model talks about real verses, real roots and real annotations.
+\begin{enumerate}
+    \item Grounded chat with persistent sessions, conversation history within a token budget, and optional streaming of the answer.
+    \item Citation checking that drops any verse reference not present in the context and the database, a daily message limit, and polite refusal of out-of-scope questions such as legal rulings.
+\end{enumerate}
+
+\subsection{Vocabulary Spaced Repetition (SRS)}
+The SRS module helps learners remember words over the long term. It schedules flashcard reviews with a variant of the SM-2 algorithm \cite{wozniak1990}, which is based on the forgetting curve described by Ebbinghaus \cite{ebbinghaus1885}.
+\begin{enumerate}
+    \item Flashcards built from corpus words, each showing the root, pattern and an example verse, reviewed with four ratings (Again, Hard, Good, Easy).
+    \item Decks (including an automatic starter deck of 50 frequent words), undo of the last review, card suspension and a daily cap on new cards.
+\end{enumerate}
+
+\subsection{Adaptive Learning Path}
+The learning path turns the corpus into a curriculum. It contains one lesson for each of the 300 most frequent Quranic roots, ordered by frequency and grouped into beginner, intermediate and advanced bands.
+\begin{enumerate}
+    \item A 20-question placement test that sets the learner's level, and lessons that unlock as their prerequisites are completed.
+    \item Five-question quizzes generated from corpus data for each lesson; wrong answers automatically become flashcards for later review.
+\end{enumerate}
+
+\subsection{Gamification and Engagement}
+This module keeps learners coming back. All XP is recorded in a ledger so that weekly totals and rankings can be calculated fairly.
+\begin{enumerate}
+    \item XP, daily streaks, nine badges and a weekly or all-time leaderboard.
+    \item A daily challenge generated from the corpus (identify the root of a Quranic word) and in-app notifications when a badge is earned.
+\end{enumerate}
+
+\subsection{Administration}
+The administration module gives staff a safe, read-mostly view of the platform. Quranic text and annotations cannot be edited from here by design.
+\begin{enumerate}
+    \item Lists of users, lessons and an audit log of administrative actions.
+    \item Showing or hiding lessons, with every change recorded in the audit log.
+\end{enumerate}
+
+\section{Work Division}
+The project was developed by two students. The division below reflects the areas each member led, based on the project's version-control history; both members reviewed each other's work and contributed to testing and documentation.
+
+\begin{table}[H]
+\centering
+\caption{Work Division Among Team Members}
+\renewcommand{\arraystretch}{1.3}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|L{0.2\textwidth}|L{0.8\textwidth}|}
+\hline
+\textbf{Team Member} & \textbf{Responsibilities} \\ \hline
+Meher Ali \newline CIIT/FA23-BCS-059/ATK & Kotlin Multiplatform client: the Jawhar design system (colours, typography, icons, motion), all application screens, navigation and screen state, onboarding, guest mode and the API client that connects every screen to the backend. Spaced repetition engine (SM-2 scheduling, card and review-log models, SRS endpoints and tests). Deployment set-up on Render and Supabase and the user-interface design documentation. \\ \hline
+Hammad Ali \newline CIIT/FA23-BCS-007/ATK & FastAPI backend and data: corpus ingestion and metadata, Quran and morphology services, CAMeL Tools integration and the Sarf evaluation, the Nahw module with the CamelParser2.0 and Farasa sidecars, the grounded AI tutor and i'rab explainer, the learning path, quiz generation and placement test, gamification (XP ledger, badges, leaderboard, daily challenge), notifications, administration, caching and the PostgreSQL deployment fixes. \\ \hline
+\end{tabular}%
+}
+\label{tab:work_division}
+\end{table}

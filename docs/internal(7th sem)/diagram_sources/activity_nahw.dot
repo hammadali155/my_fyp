@@ -1,0 +1,33 @@
+digraph act {
+    graph [rankdir=TB, fontname="Liberation Serif", nodesep=0.3, ranksep=0.3, pad=0.2];
+    node  [fontname="Liberation Serif", fontsize=11, shape=box, style="rounded,filled", fillcolor="#eef3fb", color="#2f5597", margin="0.16,0.06"];
+    edge  [fontname="Liberation Serif", fontsize=10, color="#333333", arrowsize=0.7];
+    start [shape=circle, style=filled, fillcolor=black, label="", width=0.22];
+    end   [shape=doublecircle, style=filled, fillcolor=black, label="", width=0.16];
+    d1 [shape=diamond, label="Exact or diacritic-\ninsensitive corpus\nmatch?", fillcolor="#fff6e5", color="#b26a00", margin=0.01];
+    d2 [shape=diamond, label="More than\none verse?", fillcolor="#fff6e5", color="#b26a00", margin=0.02];
+    d3 [shape=diamond, label="Marked as\nQuranic?", fillcolor="#fff6e5", color="#b26a00", margin=0.02];
+    d4 [shape=diamond, label="Sidecar\nresponds?", fillcolor="#fff6e5", color="#b26a00", margin=0.02];
+
+    in    [label="Learner enters a sentence\nand picks a parser"];
+    gold  [label="Return EQTB gold annotations\n(source = corpus)"];
+    many  [label="409: list candidate verses"];
+    refuse[label="404: refuse to send claimed\nQuranic text to a machine parser"];
+    call  [label="POST text to CamelParser2.0\nsidecar (timeout 120 s)"];
+    map   [label="Map CATiB labels to\nclassical roles and i'rab"];
+    err   [label="503 / 504 / 502 with a\nclear message"];
+    show  [label="Render colour-coded words\nand dependency tree\n(machine output is labelled)"];
+
+    start -> in -> d1;
+    d1 -> d2 [label=" yes"];
+    d2 -> many [xlabel="yes "];
+    d2 -> gold [label=" no"];
+    d1 -> d3 [xlabel="no "];
+    d3 -> refuse [label=" yes"];
+    d3 -> call [xlabel="no "];
+    call -> d4;
+    d4 -> map [label=" yes"];
+    d4 -> err [xlabel="no "];
+    gold -> show; map -> show;
+    show -> end; many -> end; refuse -> end; err -> end;
+}

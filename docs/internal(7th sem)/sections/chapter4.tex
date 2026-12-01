@@ -1,0 +1,267 @@
+%\chapter{Implementation and Testing}
+This chapter explains how Jawhar was built and how we checked that it works. The backend is written in Python 3.11 with FastAPI, SQLAlchemy 2.0 (asynchronous), Pydantic 2 and Alembic, and it is managed with the \code{uv} package manager. Heavier dependencies are optional extras: \code{nlp} (CAMeL Tools and a CPU build of PyTorch), \code{llm} (the Google Gen AI SDK), \code{postgres} (asyncpg) and \code{redis}. The client is written in Kotlin with Compose Multiplatform, uses Ktor 3.3 as its HTTP client and kotlinx.serialization for JSON, and is built with the Kotlin toolchain wrapper included in the repository. We worked in monthly sprints, used Git with feature branches and pull requests on GitHub, and agreed on one rule for every change to the backend: it is finished only when the test suite, the \code{ruff} linter and \code{mypy} in strict mode all pass.
+
+The project grew to 80 API endpoints, 26 database tables, 86 backend source modules and a client with 51 navigable screens built on a custom design system. The sections below describe the algorithms behind the most important features, the external libraries and services we depend on, and the testing and evaluation results.
+
+\section{Algorithm Design}
+This section presents the core algorithms in pseudocode. Each one is a simplified but faithful description of the code in the corresponding service.
+
+\subsection{Flashcard Scheduling (SM-2 Variant)}
+Algorithm~\ref{alg:sm2} schedules the next review of a flashcard after the learner rates it. It follows the SM-2 idea of an ease factor that grows or shrinks with each answer \cite{wozniak1990}, with two learning steps for new cards and an explicit ``graduated'' state for mastered words. Every review also writes a log row that stores the card's previous values, so the last review can be undone exactly.
+
+\begin{algorithm}[H]
+\caption{Schedule a flashcard review (SM-2 variant)}
+\label{alg:sm2}
+\begin{algorithmic}[1]
+\Require card with \textit{state}, \textit{ease} $EF$, \textit{interval} $I$, \textit{repetitions} $n$; rating $r \in \{1{=}\text{Again}, 2{=}\text{Hard}, 3{=}\text{Good}, 4{=}\text{Easy}\}$
+\Ensure new state, interval $I'$, ease $EF'$ and due date
+\If{$r = 1$}
+    \State $state' \gets$ learning; \quad $I' \gets 1$; \quad $EF' \gets \max(1.3,\ EF - 0.20)$
+\ElsIf{$state \in \{\text{new}, \text{learning}\}$}
+    \If{$r = 4$} \State $state' \gets$ review; \quad $I' \gets 4$
+    \ElsIf{$n = 0$} \State $state' \gets$ learning; \quad $I' \gets 1$
+    \Else \State $state' \gets$ review; \quad $I' \gets 2$
+    \EndIf
+    \State $EF' \gets \max\big(1.3,\ EF + 0.1 - (5-r)(0.08 + 0.02(5-r))\big)$
+\Else \Comment{card is already in review}
+    \If{$r = 2$} \State $I' \gets \max(1, \mathrm{round}(1.2\,I))$; \quad $EF' \gets \max(1.3,\ EF - 0.15)$
+    \ElsIf{$r = 3$} \State $I' \gets \max(1, \mathrm{round}(EF \cdot I))$; \quad $EF' \gets EF$
+    \Else \State $I' \gets \max(1, \mathrm{round}(1.3 \cdot EF \cdot I))$; \quad $EF' \gets \min(3.0,\ EF + 0.10)$
+    \EndIf
+    \State $state' \gets$ review
+\EndIf
+\If{$state' =$ review \textbf{and} $I' > 21$} \State $state' \gets$ graduated \Comment{mastered; leaves the daily queue}
+\EndIf
+\State save a review log with the old and new values; award XP for the rating (2, 5, 10 or 15)
+\State \Return $state'$, $I'$, $EF'$, now $+ I'$ days
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Word Analysis with Corpus First}
+Algorithm~\ref{alg:analyze} shows how a word is analysed. The verified corpus is always tried first. Only words that are not in the Quran go to CAMeL Tools, where the best analysis is chosen by checking whether its lemma and root are known from the training half of the corpus (odd-numbered surahs) before falling back to the analyser's own score. A final step replaces CAMeL's root with the corpus root most often recorded for the same lemma, which fixes most differences in how weak roots are spelled (for example \textit{q-w-l} in the corpus versus \textit{q-a-l} in CAMeL).
+
+\begin{algorithm}[H]
+\caption{Analyse an Arabic word}
+\label{alg:analyze}
+\begin{algorithmic}[1]
+\Require raw word $w$
+\Ensure root, lemma, pattern, part of speech, verb form, features and source
+\State $w_n \gets$ \Call{Normalise}{$w$}; \quad $(prefixes, stem, suffixes) \gets$ \Call{SegmentClitics}{$w_n$}
+\State $row \gets$ exact match of $w$ in \code{words}, else stem match of $stem$
+\If{$row$ exists}
+    \State $result \gets$ fields of $row$; \quad $source \gets$ corpus
+\ElsIf{CAMeL Tools is installed}
+    \State $A \gets$ \Call{CamelAnalyses}{$stem$} \Comment{tries spelling variants if empty}
+    \State discard analyses whose root is a placeholder (OOV or abbreviation)
+    \State $a \gets$ analysis with best (lemma in lexicon, root in lexicon, model score)
+    \State $a \gets$ \Call{RemapRootByLemma}{$a$} \Comment{train-split corpus map}
+    \State $result \gets a$; \quad $source \gets$ camel
+\EndIf
+\If{$result$ is empty} \State $result \gets$ \Call{RuleBasedAnalysis}{$stem$}; \quad $source \gets$ rules
+\EndIf
+\State $result.form \gets$ \Call{DetectVerbForm}{$result.lemma$, $result.root$} \Comment{Forms I to X}
+\State \Return $result$, $source$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Corpus-First Grammatical Parsing}
+Algorithm~\ref{alg:nahw} implements the rule shown earlier in Figure~\ref{fig:act_nahw}. Machine parsing is used only when the text is certainly not a Quranic verse, and its output is labelled with the parser's name.
+
+\begin{algorithm}[H]
+\caption{Parse a sentence for i'rab}
+\label{alg:nahw}
+\begin{algorithmic}[1]
+\Require text $t$, flag $isQuranic$, chosen parser $p$
+\Ensure source and a list of tokens (role, i'rab, head, sentence)
+\State $V \gets$ verses whose Uthmani text equals $t$, else whose simplified text equals $t$, else whose diacritic-free text equals \Call{Normalise}{$t$}
+\If{$|V| > 1$} \State \Return error 409 with the candidate verses
+\ElsIf{$|V| = 1$} \State \Return (corpus, treebank tokens of the verse)
+\EndIf
+\If{$isQuranic$} \State \Return error 404 \Comment{never machine-parse claimed Quranic text}
+\EndIf
+\If{$p$ is not a supported parser} \State \Return error 422
+\EndIf
+\State send $t$ to the sidecar of $p$ with a 120-second timeout
+\If{timeout} \State \Return error 504
+\ElsIf{unreachable} \State \Return error 503
+\ElsIf{empty or malformed reply} \State \Return error 502
+\EndIf
+\ForAll{token $k$ in the reply}
+    \State $k.role \gets$ \Call{MapLabelToRole}{$k.label$} \Comment{CATiB labels to classical roles; unknown labels become ``other''}
+\EndFor
+\State \Return ($p$, tokens)
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Grounded Tutor Reply}
+Algorithm~\ref{alg:tutor} is the heart of the AI tutor. The model is only ever shown Quranic text that comes from the database, it is instructed to cite references only from that context, and its citations are checked twice after it answers: once against the context and once against the database. The idea is similar to retrieval-augmented generation \cite{lewis2020rag}, except that retrieval is done by exact references rather than by similarity search, because for scripture an approximate match is not good enough.
+
+\begin{algorithm}[H]
+\caption{Answer a tutor message}
+\label{alg:tutor}
+\begin{algorithmic}[1]
+\Require user $u$, message $m$, optional session $s$, optional reference $ref$
+\Ensure reply text and verified citations
+\If{messages sent by $u$ today $\geq$ daily limit (40)} \State \Return error 429
+\EndIf
+\State load session $s$ owned by $u$ (error 404 if not owned), or create a new one
+\State $R \gets ref$ plus references found in $m$ (``surah:ayah'' or surah names, at most 3)
+\State $C \gets$ for each $r \in R$: verse text, translation, words, roots and i'rab from the database; mark unresolved references as ``not found in the corpus''
+\State truncate $C$ to 6,000 characters, keeping referenced verses first
+\State $H \gets$ newest messages of $s$ that fit in 2,000 tokens
+\State $reply \gets$ \Call{Gemini}{system prompt, $C$, $H$, $m$} \Comment{on failure return 503, store nothing}
+\State $cites \gets$ references written in $reply$
+\State $cites \gets \{\,c \in cites : c \in C \text{ and } c \text{ exists in \code{verses}}\,\}$
+\State store $m$ and $reply$ with $cites$, model name and token counts
+\State \Return $reply$, $cites$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Quiz Generation}
+Each lesson quiz has five questions of fixed types (root, meaning, fill in the blank, part of speech, root). Every question, distractor and hidden word comes from corpus rows, and questions are generated from a stored seed so the same attempt can always be reproduced. Algorithm~\ref{alg:distractors} shows how wrong options are chosen so that they are plausible: options with the same part of speech and a similar length are preferred, and the search widens only when there are not enough of them. The answer key never leaves the server.
+
+\begin{algorithm}[H]
+\caption{Choose distractors for a quiz question}
+\label{alg:distractors}
+\begin{algorithmic}[1]
+\Require correct answer $a$ with part of speech $pos$, candidate values $K$ from the corpus, seeded random generator $g$
+\Ensure four shuffled options and the index of the correct one
+\State remove from $K$ empty values, placeholder roots, the answer's own root and anything equal to $a$
+\State $T_1 \gets$ same $pos$ and similar length; \quad $T_2 \gets$ same $pos$, any length
+\State $T_3 \gets$ other $pos$, similar length; \quad $T_4 \gets$ other $pos$, any length
+\State $D \gets \emptyset$
+\ForAll{tier $T$ in $(T_1, T_2, T_3, T_4)$}
+    \State add to $D$ up to $3 - |D|$ unused values sampled from $T$ with $g$
+\EndFor
+\If{$|D| < 3$} \State raise \textit{QuizGenerationError} (reported as HTTP 409)
+\EndIf
+\State $O \gets$ shuffle$(\{a\} \cup D)$ with $g$
+\State \Return $O$, position of $a$ in $O$
+\end{algorithmic}
+\end{algorithm}
+
+The placement test uses the same generator to build a fixed set of 20 questions (five of each type). A score of 0 to 7 places the learner at beginner level, 8 to 14 at intermediate and 15 to 20 at advanced. Lessons are grouped into the same three bands: the 40 most frequent roots are beginner lessons, ranks 41 to 120 are intermediate and ranks 121 to 300 are advanced.
+
+\section{External APIs/SDKs}
+Table~\ref{tab:apis} lists the third-party services, SDKs and datasets used in the implementation.
+
+{\footnotesize
+\renewcommand{\arraystretch}{1.25}
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{|L{2.9cm}|L{3.0cm}|L{3.3cm}|L{4.3cm}|}
+\caption{External APIs, SDKs and Datasets Used}\label{tab:apis}\\*
+\hline
+\textbf{API and version} & \textbf{Description} & \textbf{Purpose of usage} & \textbf{API endpoint/function/class used} \\ \hline
+\endfirsthead
+\hline
+\textbf{API and version} & \textbf{Description} & \textbf{Purpose of usage} & \textbf{API endpoint/function/class used} \\ \hline
+\endhead
+Google Gen AI SDK (google-genai $\geq$ 1.0), model gemini-3.5-flash-lite & Google's Python SDK for the Gemini language models & AI tutor answers and i'rab explanations & \code{genai.Client}, \code{client.aio.models.generate_content}, \code{client.aio.models.generate_content_stream} \\ \hline
+CAMeL Tools ($\geq$ 1.6) \cite{obeid2020} & Arabic NLP toolkit from NYU Abu Dhabi & Morphological analysis of words that are not in the corpus & \code{MorphologyDB.builtin_db()}, \code{Analyzer}, \code{BERTUnfactored}\allowbreak\code{Disambiguator.pretrained()} \cite{inoue2021} \\ \hline
+CamelParser2.0 \cite{elshabrawy2023} with SuPar & Neural Arabic dependency parser (biaffine \cite{dozat2017}) producing CATiB labels \cite{habash2009catib} & Grammatical parsing of new, non-Quranic sentences & Our sidecar: \texttt{GET} \code{/health}, \texttt{POST} \code{/parse}; internally \code{supar.Parser.load}, \code{Parser.predict} \\ \hline
+Farasa (QCRI) \cite{abdelali2016} & Arabic segmenter and parser & Optional second parser behind the same sidecar contract & Sidecar \texttt{POST} \code{/parse} (reported unavailable when the research jars are not installed) \\ \hline
+Tanzil text and metadata \cite{tanzil} & Verified Quranic text, translations and \code{quran-data.xml} & Verse text, translations, juz/hizb/page boundaries & Local files loaded by \code{ingest_quran.py} and \code{generate_quran_metadata.py} \\ \hline
+Quranic Arabic Corpus \cite{dukes2010} & Word-by-word morphology of the Quran & Roots, lemmas, parts of speech and features & Local morphology file loaded at ingestion \\ \hline
+Extended Quranic Treebank \cite{eqtb2025} & Syntactic annotation of the whole Quran (CC BY 4.0) & Roles, heads and i'rab for every word & Local \code{Quranic.csv} loaded by \code{ingest_quran.py} and \code{backfill_nahw_syntax.py} \\ \hline
+Supabase PostgreSQL with asyncpg & Managed PostgreSQL database & Production database & \code{postgresql+asyncpg://} connection URL \\ \hline
+Render & Cloud hosting for web services & Hosting the FastAPI backend & Build: \texttt{uv sync}, \texttt{alembic upgrade head}; start: \code{uvicorn}; health check \code{/health/live} \\ \hline
+Ktor client 3.3 & Kotlin multiplatform HTTP client & All client--server communication & \code{HttpClient}, \code{ContentNegotiation}, \code{HttpTimeout} \\ \hline
+PyJWT and bcrypt & Token signing and password hashing libraries & Authentication & \code{jwt.encode}, \code{jwt.decode}, \code{bcrypt.hashpw}, \code{bcrypt.checkpw} \\ \hline
+Redis (redis-py, optional) & In-memory key--value store & Caching read-only corpus endpoints & \code{redis.asyncio.from_url}, then \code{get} and \code{set} with expiry \\ \hline
+\end{longtable}
+}
+
+\section{Testing Details}
+Testing went on throughout development rather than at the end. Every backend feature was added together with its tests, and the full suite ran before every merge. The backend tests use \code{pytest} with an in-memory SQLite database that is created fresh for each test, and they send real HTTP requests to the application through an in-process client, so routing, validation, authentication and database behaviour are all exercised together. External services are never called in tests: the language model is replaced by a scripted fake that can return chosen answers, stream chunks or fail on purpose, and the parser sidecar is replaced by a fake HTTP client. This let us test failure paths, such as a timeout or a malformed reply, that would be hard to trigger with the real services. The client has its own unit tests for state handling, scoring and data models, written in common Kotlin so that they run on every platform.
+
+\subsection{Unit Testing}
+Table~\ref{tab:unit_tests} shows a selection of the test cases, each taken directly from the automated suite. The test identifier refers to the module, and the actual result is the outcome of the latest run.
+
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.2}
+\begin{longtable}{|L{1.3cm}|L{2.4cm}|L{2.0cm}|L{2.7cm}|L{2.5cm}|L{1.45cm}|L{0.85cm}|}
+\caption{Unit Test Cases}\label{tab:unit_tests}\\*
+\hline
+\textbf{Test case ID} & \textbf{Test objective} & \textbf{Precondition} & \textbf{Steps / test data} & \textbf{Expected result} & \textbf{Actual result} & \textbf{Pass/ fail} \\ \hline
+\endfirsthead
+\hline
+\textbf{Test case ID} & \textbf{Test objective} & \textbf{Precondition} & \textbf{Steps / test data} & \textbf{Expected result} & \textbf{Actual result} & \textbf{Pass/ fail} \\ \hline
+\endhead
+TC-AUTH-01 & Register a new learner & Email not registered & POST /auth/register with name, email, 8+ character password & 201 with user data, access and refresh tokens & As expected & Pass \\ \hline
+TC-AUTH-02 & Reject duplicate email & Account already exists & Register again with the same email & 409 ``Email is already registered'' & As expected & Pass \\ \hline
+TC-AUTH-03 & Reject wrong password & Registered account & POST /auth/login with an incorrect password & 401, no tokens issued & As expected & Pass \\ \hline
+TC-AUTH-04 & Rotate refresh tokens & Logged in & Call /auth/refresh, then reuse the old refresh token & New pair issued; old token rejected with 401 & As expected & Pass \\ \hline
+TC-QRN-01 & Diacritic-insensitive search & Al-Fatiha seeded & Search with an undiacritised Arabic word & Matching verse returned with \code{matched_field} & As expected & Pass \\ \hline
+TC-SARF-01 & Analyse a Quranic word from the corpus & Corpus words seeded & POST /morphology/analyze with a word from 1:1 & Corpus root and lemma, \texttt{source = corpus} & As expected & Pass \\ \hline
+TC-SARF-02 & Fall back when CAMeL Tools is missing & CAMeL not available & Analyse a word that is not in the corpus & Rule-based result, \texttt{source = rules} & As expected & Pass \\ \hline
+TC-SARF-03 & Mark weak-root conjugation as unsupported & None & Conjugate a weak root in a derived form & \texttt{supported = false} with a reason, no invented forms & As expected & Pass \\ \hline
+TC-NAHW-01 & Corpus match wins over machine parser & Verse seeded & POST /nahw/parse with the verse text and parser = farasa & \texttt{source = corpus}, gold tokens, sidecar not called & As expected & Pass \\ \hline
+TC-NAHW-02 & Refuse unknown claimed Quranic text & None & Parse text not in corpus with \texttt{is\_quranic = true} & 404, no sidecar call & As expected & Pass \\ \hline
+TC-NAHW-03 & Report parser timeout & Fake sidecar times out & Parse non-Quranic text & 504 ``Nahw parsing timed out'' & As expected & Pass \\ \hline
+TC-TUT-01 & Answer and store a tutor message & Logged in, fake model & POST /tutor/chat ``Explain 1:2'' & Reply with citation 1:2; both messages stored & As expected & Pass \\ \hline
+TC-TUT-02 & Drop invented citations & Fake model cites a verse not in context & Send a message and read the citations & Unknown reference removed from citations & As expected & Pass \\ \hline
+TC-TUT-03 & Enforce daily message limit & Limit already reached & Send one more message & 429 before the model is called & As expected & Pass \\ \hline
+TC-SRS-01 & ``Again'' resets a card to learning & Card in review & Apply rating 1 & State learning, interval 1 day, ease reduced & As expected & Pass \\ \hline
+TC-SRS-02 & ``Easy'' graduates a new card at once & New card & Apply rating 4 & State review, interval 4 days & As expected & Pass \\ \hline
+TC-SRS-03 & Undo restores exact state & One review done & \texttt{POST} \code{/srs/reviews/{id}/undo} & All six scheduling fields restored, XP reversed & As expected & Pass \\ \hline
+TC-PATH-01 & Quiz hides the answer key & Unlocked lesson & \texttt{POST} \code{/path/lessons/{id}/quiz} & Five questions, no correct option or explanation in the response & As expected & Pass \\ \hline
+TC-PATH-02 & Grade a perfect quiz & Quiz started & Submit all correct answers & 5/5, passed, XP awarded & As expected & Pass \\ \hline
+TC-PATH-03 & Prevent double submission & Quiz already submitted & Submit the same attempt again & 409 & As expected & Pass \\ \hline
+TC-PATH-04 & Placement by score & Logged in & Submit 12 correct answers out of 20 & Level set to intermediate & As expected & Pass \\ \hline
+TC-GAME-01 & Daily challenge is idempotent & Logged in & Complete today's challenge twice & Second attempt reports \code{already_completed}, no extra XP & As expected & Pass \\ \hline
+\end{longtable}
+}
+
+\subsection{Integration and API Testing}
+Because the route tests run the whole application stack, from the HTTP request through the service to the database, most of the suite also acts as integration testing. Table~\ref{tab:test_summary} summarises the backend suite by module. In total it contains 442 test functions; parametrised tests expand this to 529 test cases. In the latest run, 524 passed. The remaining five are corpus-integrity checks that only run against the fully ingested database (for example, that there are exactly 6,236 verses and 77,429 words) and are executed separately on a machine that has it. We also verified the database migrations by upgrading, downgrading and upgrading again, and the deployment configuration through dedicated tests.
+
+\begin{table}[H]
+\centering
+\caption{Backend Test Suite Summary by Module}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{|L{4.6cm}|c|L{7.2cm}|}
+\hline
+\textbf{Module} & \textbf{Tests} & \textbf{Main areas covered} \\ \hline
+User and access & 10 & Registration, login, token rotation, logout, password hashing \\ \hline
+Quran browser & 39 & Surahs, verses, juz, search, bookmarks, ingestion, metadata \\ \hline
+Sarf engine & 54 & Analysis sources, clitics, ranking, conjugation, word families \\ \hline
+Nahw parser & 79 & Verse annotations, role mapping, corpus-first parsing, sidecar errors, explainer \\ \hline
+AI tutor & 65 & Context building, citations, limits, sessions, streaming, LLM client \\ \hline
+Vocabulary SRS & 45 & SM-2 rules, queues, caps, suspend, undo, decks, starter deck \\ \hline
+Learning path & 75 & Lessons, prerequisites, quiz generation, grading, placement, progress \\ \hline
+Gamification & 33 & XP ledger, streaks, badges, leaderboard, daily challenge, notifications \\ \hline
+Administration and infrastructure & 42 & Admin roles and audit, health checks, cache, configuration, migrations, demo seed \\ \hline
+\textbf{Total} & \textbf{442} & \\ \hline
+\end{tabular}
+\label{tab:test_summary}
+\end{table}
+
+On the client side, 62 unit tests in 13 test files cover session and reader state, lesson and placement scoring, the dependency-tree builder used in the Nahw view, notification and gamification data models, settings storage and the handling of repeated form submissions.
+
+\subsection{Evaluation of the Language Components}
+Unit tests show that the code behaves as designed, but they cannot show whether the linguistic output is correct. For that we built separate evaluation scripts that compare the system with the gold-standard corpus.
+
+\textbf{Root extraction.} We sampled 1,000 words at a time from the even-numbered surahs, while all lexicon and remapping data was built only from the odd-numbered surahs, so no answer could leak into the prediction. We report accuracy on words that have a real root, which is the target set in our requirements (ACC-3). Table~\ref{tab:sarf_eval} shows the results. The final configuration (whole-verse BERT disambiguation with lemma-based root remapping) passed the 90\% target on all three samples. On a stricter held-out set, every word in surahs 100 to 114 with that range removed from the lexicon, it reached 87.1\%, so we report the target as met on the test samples but not yet on every held-out region. Without the remapping step, the analyser alone reaches 77 to 80\%, and most of its remaining errors were spelling conventions for weak roots rather than truly wrong roots.
+
+\begin{table}[H]
+\centering
+\caption{Root Extraction Accuracy on Words with a Real Root}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{|L{6.2cm}|c|c|}
+\hline
+\textbf{Evaluation set (configuration: BERT + lemma remap)} & \textbf{Correct / total} & \textbf{Accuracy} \\ \hline
+Test split, sample seed 1 & 598 / 634 & 94.3\% \\ \hline
+Test split, sample seed 42 & 574 / 632 & 90.8\% \\ \hline
+Test split, sample seed 7 & 598 / 657 & 91.0\% \\ \hline
+Held-out surahs 100--114 (all eligible words) & 202 / 232 & 87.1\% \\ \hline
+\end{tabular}
+\label{tab:sarf_eval}
+\end{table}
+
+\textbf{AI tutor.} We wrote a fixed set of 30 questions: 10 about roots and meanings, 10 about the grammar of a named verse, and 10 that the tutor should refuse or redirect (legal rulings, personal memory, and a verse that does not exist, 200:1). Each question is linked to the exact database values it should agree with, and the script checks automatically that every question was answered, that every citation exists in the database, that refusal questions were refused, and that any long Arabic passage in the answer matches the stored verse text. In the run with \code{gemini-3.5-flash-lite}, the tutor passed 29 of the 30 checks (10/10, 9/10 and 10/10 per group). The single miss was a false alarm: the check flagged a grammar term written in Arabic script that was not Quranic text, and the grammatical claims in that answer matched the corpus. A typical answer arrived in about 2.4 seconds.
+
+\textbf{Grammatical parsing.} We built an evaluation harness that scores role labels and head words against the treebank and calls the parser sidecars directly. A full accuracy measurement of the machine parser has not been completed yet, so we do not claim any accuracy figure for it. This matters less than it may seem, because every Quranic verse is shown with its verified treebank annotation and the machine parser is used only for new sentences. We did measure speed: after we changed the sidecar to load its model once at start-up instead of once per request, the first parse after a restart took 18.7 seconds and later parses about 6.4 seconds, down from 26 to 79 seconds before.
+
+\subsection{Code Quality Checks}
+Alongside the tests, the backend passes \code{ruff} linting with no warnings and \code{mypy} in strict mode with no type errors across all 86 source modules, and \texttt{alembic check} confirms that the models and the migrations describe the same schema.

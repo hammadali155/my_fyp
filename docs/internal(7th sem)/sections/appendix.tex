@@ -1,0 +1,245 @@
+\clearpage
+\appendix
+\section*{Appendices}
+\addcontentsline{toc}{chapter}{Appendices}
+
+% Keep section and table numbering as A.1, A.2...
+\setcounter{chapter}{1}
+\setcounter{section}{0}
+\setcounter{figure}{0}
+\setcounter{table}{0}
+\renewcommand{\thesection}{A.\arabic{section}}
+\renewcommand{\thefigure}{A.\arabic{figure}}
+\renewcommand{\thetable}{A.\arabic{table}}
+
+\section*{Appendix A: Additional Detailed Use Cases}
+\addcontentsline{toc}{section}{Appendix A: Additional Detailed Use Cases}
+This appendix continues the detailed use cases from Section 2.1 in the same format.
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{|L{3.5cm}|L{10.2cm}|}
+\caption{Detailed Use Case UC-05: Take a Lesson Quiz}\\*
+\hline
+\textbf{ID} & UC-05 \\* \hline
+\textbf{Name} & Take a lesson quiz \\* \hline
+\textbf{Short Description} & The learner answers five questions about the lesson's root and receives a score with explanations. \\* \hline
+\textbf{Goal} & Check understanding of the lesson and turn mistakes into review material. \\ \hline
+\textbf{Preconditions} & The learner is logged in and the lesson is unlocked. \\ \hline
+\textbf{Success End Condition} & The attempt is graded and stored, XP is awarded on the first attempt, and missed words are added to the lesson's flashcard deck. \\ \hline
+\textbf{Failed End Condition} & The quiz cannot be generated (409) or submitted, and the learner sees an error. \\ \hline
+\textbf{Actor} & Learner \\ \hline
+\textbf{Trigger} & The learner taps ``Start quiz'' on a lesson. \\ \hline
+\textbf{Normal Flow} & 1. The app calls \texttt{POST} \code{/path/lessons/{id}/quiz}.\newline 2. The system builds five questions from corpus rows with a stored seed and keeps the answer key on the server.\newline 3. The learner answers each question.\newline 4. The app submits the answers to \texttt{POST} \code{/path/quiz/{attempt}/submit}.\newline 5. The system grades the answers, stores them with explanations, awards 2 XP per correct answer on the first attempt, and creates flashcards for wrong answers.\newline 6. The app shows the score; with 4 or more correct the learner can complete the lesson. \\ \hline
+\textbf{Alternative Flows} & 1a. The lesson is locked: the system returns 409.\newline 4a. The attempt was already submitted: 409.\newline 4b. An answer refers to a question that does not exist: 422.\newline 6a. Fewer than 4 correct: the learner reviews the explanations and may try again. \\ \hline
+\textbf{Includes} & Create flashcards (UC-04) \\ \hline
+\textbf{Frequency of Use} & Once or more per lesson. \\ \hline
+\end{longtable}
+}
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{|L{3.5cm}|L{10.2cm}|}
+\caption{Detailed Use Case UC-06: View the I'rab of a Verse}\\*
+\hline
+\textbf{ID} & UC-06 \\* \hline
+\textbf{Name} & View the i'rab of a verse \\* \hline
+\textbf{Short Description} & The learner opens the grammatical analysis of a Quranic verse. \\* \hline
+\textbf{Goal} & See the role, case and head of each word, and how the words connect. \\ \hline
+\textbf{Preconditions} & None; available to guests. \\ \hline
+\textbf{Success End Condition} & Each word is shown with its colour-coded role and i'rab, and the dependency tree is drawn. \\ \hline
+\textbf{Failed End Condition} & The verse has no annotation and the system says so explicitly. \\ \hline
+\textbf{Actor} & Guest, Learner \\ \hline
+\textbf{Trigger} & The learner taps ``View i'rab'' under a verse in the reader, or opens the grammar view from the daily challenge. \\ \hline
+\textbf{Normal Flow} & 1. The app calls \texttt{GET} \code{/nahw/verse/{surah}/{ayah}}.\newline 2. The system joins the verse's words with their treebank annotations.\newline 3. The system returns the Arabic role label, a short English role, the i'rab, the head word (including heads in a neighbouring verse) and the sentence index.\newline 4. The app colours each word by role and draws the dependency tree.\newline 5. The learner taps a word to see the full explanation. \\ \hline
+\textbf{Alternative Flows} & 2a. The verse does not exist: 404.\newline 3a. The verse exists but has no annotations: the response says \texttt{has\_annotations = false} with a message, and nothing is guessed.\newline 5a. The learner asks for an AI explanation of the word's i'rab (login required). \\ \hline
+\textbf{Includes} & None \\ \hline
+\textbf{Frequency of Use} & Often during Quran reading. \\ \hline
+\end{longtable}
+}
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{|L{3.5cm}|L{10.2cm}|}
+\caption{Detailed Use Case UC-07: Complete the Daily Challenge}\\*
+\hline
+\textbf{ID} & UC-07 \\* \hline
+\textbf{Name} & Complete the daily challenge \\* \hline
+\textbf{Short Description} & The learner identifies the root of a Quranic word chosen for the day. \\* \hline
+\textbf{Goal} & Practise briefly every day and keep the streak alive. \\ \hline
+\textbf{Preconditions} & The learner is logged in. \\ \hline
+\textbf{Success End Condition} & The answer is graded, XP is awarded once, and the challenge is marked completed for the day. \\ \hline
+\textbf{Failed End Condition} & The answer is not recorded and the learner can try again. \\ \hline
+\textbf{Actor} & Learner \\ \hline
+\textbf{Trigger} & The learner opens the daily challenge card on Home. \\ \hline
+\textbf{Normal Flow} & 1. The app calls \texttt{GET} \code{/challenges/daily}.\newline 2. The system derives the day's word and three distractor roots deterministically from the date and the corpus.\newline 3. The learner chooses a root.\newline 4. The app calls \texttt{POST} \code{/challenges/daily/complete}.\newline 5. The system grades the answer, records the completion and awards XP.\newline 6. The app highlights the correct root and offers to show the verse's grammar. \\ \hline
+\textbf{Alternative Flows} & 4a. The challenge was already completed today: the system returns the earlier result with no extra XP.
+ewline 4b. Wrong challenge key or option: the request is rejected. \\ \hline
+\textbf{Includes} & View i'rab of a verse (UC-06) \\ \hline
+\textbf{Frequency of Use} & Once a day. \\ \hline
+\end{longtable}
+}
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{|L{3.5cm}|L{10.2cm}|}
+\caption{Detailed Use Case UC-08: Show or Hide a Lesson (Administrator)}\\*
+\hline
+\textbf{ID} & UC-08 \\* \hline
+\textbf{Name} & Show or hide a lesson \\* \hline
+\textbf{Short Description} & An administrator hides a lesson that needs review, or shows it again. \\* \hline
+\textbf{Goal} & Control which lessons learners can see without editing Quranic content. \\ \hline
+\textbf{Preconditions} & The user is logged in with the administrator role. \\ \hline
+\textbf{Success End Condition} & The lesson's visibility changes and an audit record is written. \\ \hline
+\textbf{Failed End Condition} & Nothing changes; a non-administrator receives 403. \\ \hline
+\textbf{Actor} & Administrator \\ \hline
+\textbf{Trigger} & The administrator toggles a lesson in the content screen. \\ \hline
+\textbf{Normal Flow} & 1. The app lists lessons with \texttt{GET} \code{/admin/content/lessons}.\newline 2. The administrator toggles visibility.\newline 3. The app calls \texttt{PATCH} \code{/admin/content/lessons/{id}/visibility}.\newline 4. The system updates the lesson and writes an audit row with the old and new values. \\ \hline
+\textbf{Alternative Flows} & 3a. The lesson does not exist: 404. \\ \hline
+\textbf{Includes} & None \\ \hline
+\textbf{Frequency of Use} & Rarely. \\ \hline
+\end{longtable}
+}
+
+\clearpage
+\setcounter{table}{0}
+\renewcommand{\thetable}{B.\arabic{table}}
+\section*{Appendix B: API Endpoint Reference}
+\addcontentsline{toc}{section}{Appendix B: API Endpoint Reference}
+The backend exposes 80 endpoints. The health endpoints are also available at the root path for the hosting platform's health checks; all other endpoints are under \code{/api/v1}. ``Auth'' shows whether the endpoint requires a logged-in user (a bearer access token); corpus, morphology and grammar read endpoints are public so that guests can use them. The interactive documentation generated by FastAPI is available at \code{/docs} on the running server.
+
+{\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{|L{1.3cm}|L{6.0cm}|L{4.9cm}|L{0.9cm}|}
+\caption{API Endpoints of the Jawhar Backend}\\
+\hline
+\textbf{Method} & \textbf{Endpoint} & \textbf{Purpose} & \textbf{Auth} \\ \hline
+\endfirsthead
+\hline
+\textbf{Method} & \textbf{Endpoint} & \textbf{Purpose} & \textbf{Auth} \\ \hline
+\endhead
+\code{GET} & \code{/health} & Full Health Check & No \\ \hline
+\code{GET} & \code{/health/ready} & Readiness Probe & No \\ \hline
+\code{GET} & \code{/health/live} & Liveness Probe & No \\ \hline
+\code{GET} & \code{/api/v1/health} & Full Health Check & No \\ \hline
+\code{GET} & \code{/api/v1/health/ready} & Readiness Probe & No \\ \hline
+\code{GET} & \code{/api/v1/health/live} & Liveness Probe & No \\ \hline
+\code{GET} & \code{/api/v1/admin/users} & Read-only list of accounts (no credentials or tokens) & Yes \\ \hline
+\code{GET} & \code{/api/v1/admin/content/lessons} & Read-only list of generated lessons and their visibility & Yes \\ \hline
+\code{GET} & \code{/api/v1/admin/audit} & Read-only administrative action log & Yes \\ \hline
+\code{PATCH} & \code{/api/v1/admin/content/lessons/{lesson_id}/visibility} & Set a generated lesson's visibility; no other lesson field is mutable & Yes \\ \hline
+\code{POST} & \code{/api/v1/auth/register} & Register a new learner account & No \\ \hline
+\code{POST} & \code{/api/v1/auth/login} & Log in with email and password & No \\ \hline
+\code{POST} & \code{/api/v1/auth/refresh} & Refresh an expired access token using a refresh token & No \\ \hline
+\code{POST} & \code{/api/v1/auth/logout} & Revoke the refresh token / log out session & Yes \\ \hline
+\code{GET} & \code{/api/v1/auth/me} & Get current logged in user profile & Yes \\ \hline
+\code{PATCH} & \code{/api/v1/auth/me} & Update current logged in user profile preferences & Yes \\ \hline
+\code{POST} & \code{/api/v1/bookmarks} & Create or update a bookmark for a verse & Yes \\ \hline
+\code{GET} & \code{/api/v1/bookmarks} & List the current user's bookmarks, optionally filtered by collection & Yes \\ \hline
+\code{DELETE} & \code{/api/v1/bookmarks/{bookmark_id}} & Delete one of the current user's bookmarks & Yes \\ \hline
+\code{GET} & \code{/api/v1/decks} & List the current user's decks with per-state card counts & Yes \\ \hline
+\code{POST} & \code{/api/v1/decks} & Create a custom deck & Yes \\ \hline
+\code{GET} & \code{/api/v1/decks/{deck_id}} & Get a deck and its cards (owner-scoped) & Yes \\ \hline
+\code{DELETE} & \code{/api/v1/decks/{deck_id}} & Delete a deck and its cards & Yes \\ \hline
+\code{POST} & \code{/api/v1/decks/starter} & Provision an idempotent starter deck of corpus-backed cards & Yes \\ \hline
+\code{POST} & \code{/api/v1/decks/{deck_id}/words} & Add a word to a deck by word\_id (duplicates rejected) & Yes \\ \hline
+\code{POST} & \code{/api/v1/decks/{deck_id}/words/bulk} & Add several words to a deck in one request & Yes \\ \hline
+\code{GET} & \code{/api/v1/progress/summary} & Show the current user's real XP, streak and badge summary & Yes \\ \hline
+\code{GET} & \code{/api/v1/progress/leaderboard} & Rank active learners by weekly or all-time XP & Yes \\ \hline
+\code{GET} & \code{/api/v1/progress/badges} & List the current user's badge catalog with earned status & Yes \\ \hline
+\code{GET} & \code{/api/v1/challenges/daily} & Get today's deterministic corpus-derived daily challenge & Yes \\ \hline
+\code{POST} & \code{/api/v1/challenges/daily/complete} & Submit today's daily challenge answer (idempotent per day) & Yes \\ \hline
+\code{GET} & \code{/api/v1/nahw/parsers} & Report which Nahw parser sidecars are available & No \\ \hline
+\code{POST} & \code{/api/v1/nahw/parse} & Parse free text with the corpus treebank or the Nahw parser sidecar & No \\ \hline
+\code{GET} & \code{/api/v1/nahw/verse/{surah_number}/{ayah_number}} & Get Nahw (syntax) annotations for a verse & No \\ \hline
+\code{GET} & \code{/api/v1/nahw/explain/{word_id}} & Explain one word's i'rab grounded in stored word, verse and treebank data & Yes \\ \hline
+\code{GET} & \code{/api/v1/notifications/settings} & Get the authenticated user's notification preferences & Yes \\ \hline
+\code{PATCH} & \code{/api/v1/notifications/settings} & Update the authenticated user's notification preferences & Yes \\ \hline
+\code{GET} & \code{/api/v1/notifications} & List the authenticated user's in-app notifications, newest first & Yes \\ \hline
+\code{POST} & \code{/api/v1/notifications/{notification_id}/read} & Mark one of the authenticated user's notifications as read & Yes \\ \hline
+\code{DELETE} & \code{/api/v1/notifications/{notification_id}} & Delete one of the authenticated user's notifications & Yes \\ \hline
+\code{GET} & \code{/api/v1/quran/surahs} & List all 114 Surahs of the Holy Quran & No \\ \hline
+\code{GET} & \code{/api/v1/quran/juz} & List the 30 Juz with their start/end verse and verse count & No \\ \hline
+\code{GET} & \code{/api/v1/quran/surahs/{surah_id}} & Get details of a specific Surah by ID or number & No \\ \hline
+\code{GET} & \code{/api/v1/quran/roots} & List roots ranked by occurrence count, with optional filters & No \\ \hline
+\code{GET} & \code{/api/v1/quran/verses} & List Quranic verses with pagination, optional surah or juz filtering & No \\ \hline
+\code{GET} & \code{/api/v1/quran/surahs/{surah_number}/verses/{ayah_number}} & Get a verse by surah number and ayah number with words and morphology & No \\ \hline
+\code{GET} & \code{/api/v1/quran/verses/{verse_id}} & Get a single verse by ID with its word-by-word breakdown & No \\ \hline
+\code{GET} & \code{/api/v1/quran/search} & Search the Quran text (Arabic normalized / Imlaei) and translations & No \\ \hline
+\code{POST} & \code{/api/v1/morphology/analyze} & Analyze Word & No \\ \hline
+\code{POST} & \code{/api/v1/morphology/conjugate} & Conjugate & No \\ \hline
+\code{GET} & \code{/api/v1/morphology/segment} & Segment Word & No \\ \hline
+\code{GET} & \code{/api/v1/morphology/forms} & List Verb Forms & No \\ \hline
+\code{GET} & \code{/api/v1/morphology/word-family/{root}} & Get Word Family & No \\ \hline
+\code{GET} & \code{/api/v1/morphology/patterns} & List Patterns & No \\ \hline
+\code{GET} & \code{/api/v1/morphology/roots/{root}} & Get Root Concordance & No \\ \hline
+\code{GET} & \code{/api/v1/path/plan} & Get the current user's personalized learning path & Yes \\ \hline
+\code{GET} & \code{/api/v1/path/progress} & Get learning-path counts, streak and recent quiz results & Yes \\ \hline
+\code{GET} & \code{/api/v1/path/lessons} & List lessons in the user's level band with derived lock state & Yes \\ \hline
+\code{POST} & \code{/api/v1/path/lessons/{lesson_id}/quiz} & Start a five-question lesson quiz; answers are graded server-side & Yes \\ \hline
+\code{POST} & \code{/api/v1/path/quiz/{attempt_id}/submit} & Grade a lesson quiz attempt and award XP & Yes \\ \hline
+\code{GET} & \code{/api/v1/path/assess} & Get the fixed twenty-question placement assessment & Yes \\ \hline
+\code{POST} & \code{/api/v1/path/assess} & Grade the placement assessment and set the user's level & Yes \\ \hline
+\code{POST} & \code{/api/v1/path/lessons/{lesson_id}/complete} & Mark a lesson complete, award XP and unlock dependants & Yes \\ \hline
+\code{GET} & \code{/api/v1/path/lessons/{lesson_id}} & Get one lesson's content; 409 when locked & Yes \\ \hline
+\code{POST} & \code{/api/v1/srs/cards} & Create a new SRS flashcard for the authenticated user & Yes \\ \hline
+\code{GET} & \code{/api/v1/srs/due} & Fetch cards due for review right now & Yes \\ \hline
+\code{POST} & \code{/api/v1/srs/review} & Submit a review rating for a card (1=Again, 2=Hard, 3=Good, 4=Easy) & Yes \\ \hline
+\code{GET} & \code{/api/v1/srs/stats} & Get SRS learning statistics and streak for the authenticated user & Yes \\ \hline
+\code{DELETE} & \code{/api/v1/srs/cards/{card_id}} & Delete a specific SRS card (and all its review history) & Yes \\ \hline
+\code{POST} & \code{/api/v1/srs/cards/{card_id}/suspend} & Suspend an SRS card so it no longer appears in the due queue & Yes \\ \hline
+\code{POST} & \code{/api/v1/srs/cards/{card_id}/unsuspend} & Unsuspend an SRS card so it can appear in the due queue again & Yes \\ \hline
+\code{POST} & \code{/api/v1/srs/reviews/{review_log_id}/undo} & Undo a review, restore the card snapshot, and reverse its XP effect & Yes \\ \hline
+\code{GET} & \code{/api/v1/srs/review-log} & List recent SRS review logs for the authenticated user & Yes \\ \hline
+\code{GET} & \code{/api/v1/srs/caps} & Get daily SRS new-card cap usage for the authenticated user & Yes \\ \hline
+\code{POST} & \code{/api/v1/tutor/chat} & Send a message to the AI Tutor and store the exchange & Yes \\ \hline
+\code{POST} & \code{/api/v1/tutor/chat/stream} & Send a message to the AI Tutor and stream the reply over server-sent events & Yes \\ \hline
+\code{GET} & \code{/api/v1/tutor/sessions} & List the authenticated user's tutor conversations & Yes \\ \hline
+\code{GET} & \code{/api/v1/tutor/sessions/{session_id}} & Get one of the authenticated user's tutor conversations with messages & Yes \\ \hline
+\code{DELETE} & \code{/api/v1/tutor/sessions/{session_id}} & Delete one of the authenticated user's tutor conversations & Yes \\ \hline
+\code{GET} & \code{/} & API Root Status & No \\ \hline
+\end{longtable}
+}
+
+\clearpage
+\setcounter{table}{0}
+\renewcommand{\thetable}{C.\arabic{table}}
+\section*{Appendix C: Database Tables}
+\addcontentsline{toc}{section}{Appendix C: Database Tables}
+Table C.1 lists all 26 tables with their columns. Every table also has \code{created_at} and \code{updated_at} timestamps, which are omitted for brevity. PK marks a primary key and FK a foreign key with the table it refers to.
+
+{\footnotesize
+\renewcommand{\arraystretch}{1.2}
+\begin{longtable}{|L{3.4cm}|L{10.3cm}|}
+\caption{Database Tables and Columns}\\
+\hline
+\textbf{Table} & \textbf{Columns} \\ \hline
+\endfirsthead
+\hline
+\textbf{Table} & \textbf{Columns} \\ \hline
+\endhead
+\code{users} & id (PK), email, name, password\_hash, role, native\_lang, ui\_lang, level, learning\_goal, streak\_days, last\_review\_date, last\_activity\_date, xp, is\_active, onb\_complete \\ \hline
+\code{refresh_tokens} & id (PK), user\_id (FK $\rightarrow$ users), token\_hash, expires\_at, revoked\_at \\ \hline
+\code{admin_audit} & id (PK), admin\_id (FK $\rightarrow$ users), action, target\_type, target\_id, details\_json \\ \hline
+\code{surahs} & id (PK), number, name\_arabic, name\_transliteration, name\_english, revelation\_place, verse\_count \\ \hline
+\code{verses} & id (PK), surah\_id (FK $\rightarrow$ surahs), ayah\_number, text\_uthmani, text\_imlaei, translation\_en, translation\_ur, juz\_number, hizb\_number, page\_number \\ \hline
+\code{words} & id (PK), verse\_id (FK $\rightarrow$ verses), position, text\_uthmani, text\_imlaei, translation\_en, transliteration, root, lemma, pos\_tag, pattern, tense, voice, gender, number, person, features\_json \\ \hline
+\code{nahw_annotations} & id (PK), verse\_id (FK $\rightarrow$ verses), word\_id (FK $\rightarrow$ words), token\_index, role, dep\_type, head\_index, head\_surah\_number, head\_ayah\_number, irab, sentence\_index \\ \hline
+\code{bookmarks} & id (PK), user\_id (FK $\rightarrow$ users), verse\_id (FK $\rightarrow$ verses), note, collection \\ \hline
+\code{decks} & id (PK), user\_id (FK $\rightarrow$ users), name, is\_default \\ \hline
+\code{srs_cards} & id (PK), user\_id (FK $\rightarrow$ users), word\_id (FK $\rightarrow$ words), item\_type, deck\_id (FK $\rightarrow$ decks), front, back, hint, surah\_number, ayah\_number, state, ease\_factor, interval\_days, repetitions, lapses, due\_date, last\_reviewed\_at, suspended, suspended\_at \\ \hline
+\code{srs_review_logs} & id (PK), card\_id (FK $\rightarrow$ srs\_cards), user\_id (FK $\rightarrow$ users), rating, review\_duration\_ms, previous\_interval\_days, new\_interval\_days, previous\_ease\_factor, new\_ease\_factor, undone, previous\_state, new\_state, previous\_due\_date, previous\_repetitions, previous\_lapses, reviewed\_at \\ \hline
+\code{lessons} & id (PK), title, module, level, sequence, content\_json, est\_minutes, root, visible \\ \hline
+\code{lesson_prerequisites} & lesson\_id (PK), requires\_lesson\_id (PK) \\ \hline
+\code{lesson_words} & id (PK), lesson\_id (FK $\rightarrow$ lessons), word\_id (FK $\rightarrow$ words), kind, sort\_order \\ \hline
+\code{user_lessons} & id (PK), user\_id (FK $\rightarrow$ users), lesson\_id (FK $\rightarrow$ lessons), status, score, completed\_at \\ \hline
+\code{quiz_attempts} & id (PK), user\_id (FK $\rightarrow$ users), lesson\_id (FK $\rightarrow$ lessons), kind, seed, questions\_json, answer\_key\_json, status, score, total, completed\_at \\ \hline
+\code{quiz_answers} & id (PK), attempt\_id (FK $\rightarrow$ quiz\_attempts), question\_index, option\_id, is\_correct, explanation \\ \hline
+\code{assessment_attempts} & id (PK), user\_id (FK $\rightarrow$ users), score, placed\_level, answers\_json, completed\_at \\ \hline
+\code{chat_sessions} & id (PK), user\_id (FK $\rightarrow$ users), title \\ \hline
+\code{chat_messages} & id (PK), session\_id (FK $\rightarrow$ chat\_sessions), role, content, citations\_json, retrieved\_verse\_ids, model, prompt\_tokens, completion\_tokens, incomplete \\ \hline
+\code{xp_events} & id (PK), user\_id (FK $\rightarrow$ users), amount, reason, related\_id \\ \hline
+\code{badges} & id (PK), slug, label, icon, criteria\_json \\ \hline
+\code{user_badges} & id (PK), user\_id (FK $\rightarrow$ users), badge\_id (FK $\rightarrow$ badges), earned\_at \\ \hline
+\code{daily_challenge_completions} & id (PK), user\_id (FK $\rightarrow$ users), challenge\_date, challenge\_key, score \\ \hline
+\code{notification_settings} & id (PK), user\_id (FK $\rightarrow$ users), in\_app\_enabled, email\_enabled, push\_enabled, reminder\_time \\ \hline
+\code{notifications} & id (PK), user\_id (FK $\rightarrow$ users), type, title, body, data\_json, related\_id, read\_at \\ \hline
+\end{longtable}
+}

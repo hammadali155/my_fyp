@@ -1,0 +1,37 @@
+digraph act {
+    graph [rankdir=TB, fontname="Liberation Serif", nodesep=0.35, ranksep=0.32, pad=0.2];
+    node  [fontname="Liberation Serif", fontsize=11, shape=box, style="rounded,filled", fillcolor="#eef3fb", color="#2f5597", margin="0.16,0.06"];
+    edge  [fontname="Liberation Serif", fontsize=10, color="#333333", arrowsize=0.7];
+    start [shape=circle, style=filled, fillcolor=black, label="", width=0.22];
+    end   [shape=doublecircle, style=filled, fillcolor=black, label="", width=0.16];
+    d_auth [shape=diamond, label="Logged in?", fillcolor="#fff6e5", color="#b26a00", margin=0.02];
+    d_lock [shape=diamond, label="Lesson\nunlocked?", fillcolor="#fff6e5", color="#b26a00", margin=0.02];
+    d_pass [shape=diamond, label="Score\n>= 4 / 5?", fillcolor="#fff6e5", color="#b26a00", margin=0.02];
+
+    login [label="Log in or register"];
+    path  [label="Open learning path\n(GET /path/plan)"];
+    pick  [label="Select a lesson"];
+    locked[label="Show lesson as locked\n(finish prerequisites first)"];
+    study [label="Study root, common forms\nand Quranic example"];
+    quiz  [label="Start quiz: server generates\n5 corpus-based questions"];
+    answer[label="Answer each question"];
+    submit[label="Submit: server grades,\nstores answers, awards XP"];
+    srs   [label="Wrong words become\nflashcards in lesson deck"];
+    retry [label="Show explanations;\noffer quiz retry"];
+    done  [label="Mark lesson complete,\n+20 XP, unlock dependants"];
+    streak[label="Update streak, XP ledger\nand badges"];
+
+    start -> d_auth;
+    d_auth -> login [xlabel="no "];
+    login -> path;
+    d_auth -> path [label=" yes"];
+    path -> pick -> d_lock;
+    d_lock -> locked [xlabel="no "];
+    locked -> pick [style=dashed];
+    d_lock -> study [label=" yes"];
+    study -> quiz -> answer -> submit -> srs -> d_pass;
+    d_pass -> retry [xlabel="no "];
+    retry -> quiz [style=dashed];
+    d_pass -> done [label=" yes"];
+    done -> streak -> end;
+}

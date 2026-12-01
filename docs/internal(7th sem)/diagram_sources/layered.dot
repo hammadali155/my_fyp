@@ -1,0 +1,63 @@
+digraph layered {
+    graph [rankdir=TB, fontname="Liberation Serif", fontsize=13, nodesep=0.12, ranksep=0.42, pad=0.2, compound=true];
+    node  [fontname="Liberation Serif", fontsize=11, shape=box, style="rounded,filled", penwidth=1.1, margin="0.10,0.06", height=0.42];
+    edge  [color="#555555", arrowsize=0.8, penwidth=1.2];
+
+    subgraph cluster_client {
+        label="CLIENT TIER  (Kotlin Multiplatform app)"; style="rounded,filled"; fillcolor="#f3f7fd"; color="#2f5597"; fontcolor="#2f5597";
+        subgraph cluster_ui {
+            label="Presentation layer: Compose screens + Jawhar design system"; style="rounded"; color="#9db3d8"; fontsize=11;
+            node [fillcolor="#e1ebf8", color="#2f5597"];
+            s1 [label="Home &\nOnboarding"]; s2 [label="Learning path\n& Lessons"]; s3 [label="Quran reader\n& Search"]; s4 [label="Sarf engine\n& Conjugation"];
+            s5 [label="Nahw input\n& result tree"]; s6 [label="AI Tutor\nchat"]; s7 [label="Flashcards\n& Decks"]; s8 [label="Profile, Badges,\nLeaderboard"];
+        }
+        subgraph cluster_cdata {
+            label="Client logic layer"; style="rounded"; color="#9db3d8"; fontsize=11;
+            node [fillcolor="#ffffff", color="#2f5597"];
+            c1 [label="JNav (route stack)"]; c2 [label="ScreenSession\n(reader / review state)"]; c3 [label="AppState + Session\n(tokens, theme)"]; c4 [label="ApiClient (Ktor)\n+ DTOs"];
+        }
+    }
+
+    subgraph cluster_server {
+        label="SERVER TIER  (FastAPI backend on Render)"; style="rounded,filled"; fillcolor="#f2faf3"; color="#2e7d32"; fontcolor="#2e7d32";
+        subgraph cluster_api {
+            label="API layer: /api/v1 routers (JWT auth, validation with Pydantic)"; style="rounded"; color="#a5d6a7"; fontsize=11;
+            node [fillcolor="#e3f3e5", color="#2e7d32"];
+            r1 [label="auth"]; r2 [label="quran"]; r3 [label="morphology"]; r4 [label="nahw"]; r5 [label="tutor"]; r6 [label="srs / decks\nbookmarks"]; r7 [label="path"]; r8 [label="progress\nchallenges"]; r9 [label="notifications\nadmin, health"];
+        }
+        subgraph cluster_svc {
+            label="Service layer: business logic"; style="rounded"; color="#a5d6a7"; fontsize=11;
+            node [fillcolor="#ffffff", color="#2e7d32"];
+            v1 [label="AuthService"]; v2 [label="QuranService"]; v3 [label="MorphologyService\nCamelService\nConjugationService"]; v4 [label="NahwService\nNahwExplainService"]; v5 [label="TutorService\nTutorContextService\nLLMClient"]; v6 [label="SRSService\nDeckService"]; v7 [label="PathService\nQuizService"]; v8 [label="ProgressService\nChallengeService\nLeaderboardService"];
+        }
+        subgraph cluster_dal {
+            label="Data access layer"; style="rounded"; color="#a5d6a7"; fontsize=11;
+            node [fillcolor="#ffffff", color="#2e7d32"];
+            d1 [label="SQLAlchemy 2.0 async models (26 tables)"]; d2 [label="Alembic migrations"]; d3 [label="CacheClient (Redis, optional)"];
+        }
+    }
+
+    subgraph cluster_ext {
+        label="DATA & EXTERNAL SERVICES"; style="rounded,filled"; fillcolor="#fff8ec"; color="#b26a00"; fontcolor="#b26a00";
+        node [fillcolor="#ffffff", color="#b26a00"];
+        e1 [label="PostgreSQL\n(Supabase)", shape=cylinder]; e2 [label="Redis", shape=cylinder]; e3 [label="CAMeL Tools\n(+ BERT disambiguator)"]; e4 [label="CamelParser2.0\nsidecar :8765"]; e5 [label="Google Gemini\nAPI"];
+    }
+
+    {rank=same; s1; s2; s3; s4; s5; s6; s7; s8;}
+    {rank=same; c1; c2; c3; c4;}
+    {rank=same; r1; r2; r3; r4; r5; r6; r7; r8; r9;}
+    {rank=same; v1; v2; v3; v4; v5; v6; v7; v8;}
+    {rank=same; d1; d2; d3;}
+    {rank=same; e1; e2; e3; e4; e5;}
+
+    s4 -> c2 [lhead=cluster_cdata, ltail=cluster_ui];
+    c4 -> r5 [lhead=cluster_api, ltail=cluster_cdata, label="  HTTPS / JSON", fontname="Liberation Serif", fontsize=10];
+    r4 -> v4 [lhead=cluster_svc, ltail=cluster_api];
+    v2 -> d1 [lhead=cluster_dal, ltail=cluster_svc];
+    d1 -> e1 [ltail=cluster_dal];
+    d3 -> e2;
+    v3 -> e3 [style=dashed, constraint=false];
+    v4 -> e4 [style=dashed, constraint=false];
+    v5 -> e5 [style=dashed, constraint=false];
+    s1 -> c1 [style=invis]; c1 -> r1 [style=invis]; r1 -> v1 [style=invis]; v1 -> d1 [style=invis]; d2 -> e3 [style=invis];
+}

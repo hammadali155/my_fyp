@@ -1,0 +1,53 @@
+digraph dfd1 {
+    graph [rankdir=TB, fontname="Liberation Serif", nodesep=0.3, ranksep=0.7, pad=0.2, splines=true];
+    node  [fontname="Liberation Serif", fontsize=11];
+    edge  [fontname="Liberation Serif", fontsize=10, color="#333333", arrowsize=0.6];
+
+    node [shape=box, style=filled, fillcolor="#f2f2f2", color="#333333"];
+    learner [label="Learner", width=2.0, height=0.55];
+    gemini  [label="Google Gemini"];
+    parser  [label="CamelParser2.0 sidecar"];
+
+    node [shape=box, style="rounded,filled", fillcolor="#eef3fb", color="#2f5597", width=1.25, height=0.75, fontsize=12];
+    p1 [label="1.0\nAuthenticate\nuser"];
+    p2 [label="2.0\nBrowse &\nsearch Quran"];
+    p3 [label="3.0\nAnalyse\nmorphology"];
+    p4 [label="4.0\nAnalyse\nsyntax (Nahw)"];
+    p5 [label="5.0\nAnswer tutor\nquestions"];
+    p6 [label="6.0\nRun path\n& quizzes"];
+    p7 [label="7.0\nSchedule\nreviews (SRS)"];
+    p8 [label="8.0\nTrack progress\n& badges"];
+
+    node [shape=record, style=filled, fillcolor="#fff8ec", color="#b26a00", fontsize=10];
+    d1 [shape=plaintext, style="", label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="5" COLOR="#b26a00"><TR><TD SIDES="TLB" BGCOLOR="#fff8ec"><B>D1</B></TD><TD SIDES="TB" BGCOLOR="#fff8ec">Users,<BR/>tokens</TD></TR></TABLE>>];
+    d2 [shape=plaintext, style="", label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="5" COLOR="#b26a00"><TR><TD SIDES="TLB" BGCOLOR="#fff8ec"><B>D2</B></TD><TD SIDES="TB" BGCOLOR="#fff8ec">Quran corpus:<BR/>surahs, verses, words</TD></TR></TABLE>>];
+    d3 [shape=plaintext, style="", label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="5" COLOR="#b26a00"><TR><TD SIDES="TLB" BGCOLOR="#fff8ec"><B>D3</B></TD><TD SIDES="TB" BGCOLOR="#fff8ec">Nahw<BR/>annotations</TD></TR></TABLE>>];
+    d4 [shape=plaintext, style="", label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="5" COLOR="#b26a00"><TR><TD SIDES="TLB" BGCOLOR="#fff8ec"><B>D4</B></TD><TD SIDES="TB" BGCOLOR="#fff8ec">Chat sessions<BR/>&amp; messages</TD></TR></TABLE>>];
+    d5 [shape=plaintext, style="", label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="5" COLOR="#b26a00"><TR><TD SIDES="TLB" BGCOLOR="#fff8ec"><B>D5</B></TD><TD SIDES="TB" BGCOLOR="#fff8ec">Lessons, attempts<BR/>&amp; answers</TD></TR></TABLE>>];
+    d6 [shape=plaintext, style="", label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="5" COLOR="#b26a00"><TR><TD SIDES="TLB" BGCOLOR="#fff8ec"><B>D6</B></TD><TD SIDES="TB" BGCOLOR="#fff8ec">Decks, cards<BR/>&amp; review logs</TD></TR></TABLE>>];
+    d7 [shape=plaintext, style="", label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="5" COLOR="#b26a00"><TR><TD SIDES="TLB" BGCOLOR="#fff8ec"><B>D7</B></TD><TD SIDES="TB" BGCOLOR="#fff8ec">XP events, badges,<BR/>notifications</TD></TR></TABLE>>];
+
+    learner -> p1 [dir=both, label="login /\ntokens"];
+    learner -> p2 [dir=both, label="query /\nverses"];
+    learner -> p3 [dir=both, label="word /\nanalysis"];
+    learner -> p4 [dir=both, label="sentence /\ni'rab tree"];
+    learner -> p5 [dir=both, label="question /\nreply"];
+    learner -> p6 [dir=both, label="answers /\nscore"];
+    learner -> p7 [dir=both, label="rating /\ndue cards"];
+    learner -> p8 [dir=back, label="streak,\nbadges"];
+
+    p1 -> d1 [dir=both];
+    d2 -> p2; d2 -> p3; d3 -> p4; d2 -> p5; d3 -> p5;
+    p5 -> d4; d2 -> p6; p6 -> d5 [dir=both];
+    p7 -> d6 [dir=both]; p8 -> d7;
+    p6 -> p7 [label="missed\nwords", constraint=false];
+    p7 -> p8 [label="XP", constraint=false];
+    p4 -> parser [dir=both, label="text / parse"];
+    p5 -> gemini [dir=both, label="prompt / answer"];
+
+    {rank=same; p1 -> p2 -> p3 -> p4 [style=invis];}
+    {rank=same; p5 -> p6 -> p7 -> p8 [style=invis];}
+    p1 -> p5 [style=invis]; p4 -> p8 [style=invis];
+    {rank=same; d1 -> d2 -> d3 -> parser [style=invis];}
+    {rank=same; d4 -> gemini -> d5 -> d6 -> d7 [style=invis];}
+}

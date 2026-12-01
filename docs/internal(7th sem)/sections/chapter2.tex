@@ -1,0 +1,268 @@
+%\chapter{Project Requirements}
+This chapter describes what Jawhar must do and how well it must do it. We first identify who uses the system, then describe their interactions through use cases, and finally list the functional and non-functional requirements. The requirements were written at the start of the project in our product and technical requirement documents and were refined as the system took shape; the versions below match the system as it was built.
+
+\section{Use-case/Event Response Table/Storyboarding}
+We chose use cases to describe how people interact with Jawhar, because most of the system's behaviour is triggered directly by a learner's action and each action has a clear goal and outcome. Table~\ref{tab:user_classes} introduces the user classes, Figure~\ref{fig:usecase_diagram} shows the use case diagram, and the most important use cases are described in detail afterwards. Further detailed use cases are given in Appendix A.
+
+\begin{table}[H]
+\centering
+\caption{User Classes of the System}
+\renewcommand{\arraystretch}{1.3}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{L{0.18\textwidth} L{0.82\textwidth}}
+\hline
+\textbf{User class} & \textbf{Description} \\ \hline
+Guest & A visitor who has not created an account. A guest can read the Quran, search it, analyse words and view the i'rab of verses, which lets new users try the app before committing. Progress, flashcards and tutor conversations are not available to guests because they are stored per account. \\ \hline
+Learner & The main user of Jawhar: a self-paced student of Quranic Arabic, typically between 15 and 50 years old, with little or no formal training in Arabic grammar. A learner follows the learning path, takes quizzes, reviews flashcards, asks the AI tutor questions and tracks streaks and badges. Learners use the app on a phone for short daily sessions, and occasionally on a desktop or the web. \\ \hline
+Administrator & A member of staff responsible for the platform. An administrator can see the list of users and lessons, read the audit log and hide or show lessons. Administrators cannot change Quranic text or annotations; this restriction is deliberate to protect accuracy. \\ \hline
+External services & Google Gemini (language model used by the tutor and the i'rab explainer) and the CamelParser2.0 sidecar (dependency parser for new sentences). They are not human users, but they appear in the use case diagram because some use cases depend on them. \\ \hline
+\end{tabular}%
+}
+\label{tab:user_classes}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[height=0.78\textheight]{images/usecase.pdf}
+    \caption{Use Case Diagram of Jawhar}
+    \label{fig:usecase_diagram}
+\end{figure}
+
+The detailed use cases below follow the template format. Each one lists its goal, preconditions, the normal flow of events, alternative flows and the outcome.
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{|L{3.5cm}|L{10.2cm}|}
+\caption{Detailed Use Case UC-01: Register and Log In}\label{tab:uc01}\\*
+\hline
+\textbf{ID} & UC-01 \\* \hline
+\textbf{Name} & Register and log in \\* \hline
+\textbf{Short Description} & A new user creates an account, or an existing user signs in, so that progress can be saved. \\* \hline
+\textbf{Goal} & The user holds a valid access token and refresh token and reaches the Home screen. \\ \hline
+\textbf{Preconditions} & The app is installed and can reach the backend (local or deployed). \\ \hline
+\textbf{Success End Condition} & The account exists, tokens are issued, and the Home screen shows the learner's name, streak and XP. \\ \hline
+\textbf{Failed End Condition} & No token is issued and the user stays on the sign-up or log-in screen with an error message. \\ \hline
+\textbf{Actor} & Guest \\ \hline
+\textbf{Trigger} & The user taps ``Sign up'' or ``Log in''. \\ \hline
+\textbf{Normal Flow} & 1. The user enters name, email and password (minimum 8 characters).\newline 2. The app sends the details to \texttt{POST} \code{/auth/register}.\newline 3. The system checks that the email is not already registered, hashes the password with bcrypt and creates the account.\newline 4. The system returns an access token and a refresh token.\newline 5. The app opens the placement test, then the Home screen. \\ \hline
+\textbf{Alternative Flows} & 2a. Email already registered: the system returns 409 and the app suggests logging in.\newline 2b. Log in instead: the app calls \texttt{POST} \code{/auth/login}; a wrong password returns 401 and the app shows ``Incorrect email or password''.\newline 2c. The user chooses guest mode and skips registration. \\ \hline
+\textbf{Includes} & None \\ \hline
+\textbf{Frequency of Use} & Once per new user; log in after logout or token expiry. \\ \hline
+\textbf{Assumptions} & The user has a working email address; email verification is not required in this version. \\ \hline
+\end{longtable}
+}
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{|L{3.5cm}|L{10.2cm}|}
+\caption{Detailed Use Case UC-02: Analyse a Word (Sarf)}\label{tab:uc02}\\*
+\hline
+\textbf{ID} & UC-02 \\* \hline
+\textbf{Name} & Analyse a word \\* \hline
+\textbf{Short Description} & The learner enters or taps an Arabic word and sees how it is built: root, pattern, lemma, part of speech and features. \\* \hline
+\textbf{Goal} & Understand the morphology of a word and where its root appears in the Quran. \\ \hline
+\textbf{Preconditions} & None; guests can use this feature. \\ \hline
+\textbf{Success End Condition} & The analysis is displayed together with its source (corpus, CAMeL Tools or rules). \\ \hline
+\textbf{Failed End Condition} & The system cannot analyse the input and shows a clear message instead of a guessed root. \\ \hline
+\textbf{Actor} & Guest, Learner \\ \hline
+\textbf{Trigger} & The learner types a word in the Sarf engine or taps a word in the Quran reader and chooses ``Analyse''. \\ \hline
+\textbf{Normal Flow} & 1. The app sends the word to \texttt{POST} \code{/morphology/analyze}.\newline 2. The system normalises the text and splits attached clitics (such as \textit{wa-} or \textit{bi-}).\newline 3. The system looks for an exact match, then a stem match, in the 77,429 corpus words.\newline 4. The system returns the root, lemma, pattern, part of speech, verb form and feature labels, marked \texttt{source = corpus}.\newline 5. The app displays the analysis and offers links to the word family, conjugation table and root concordance. \\ \hline
+\textbf{Alternative Flows} & 3a. The word is not in the corpus: the system analyses it with CAMeL Tools and marks the result \texttt{source = camel}.\newline 3b. CAMeL Tools is not installed or finds nothing: rule-based analysis is used and marked \texttt{source = rules}.\newline 5a. The learner adds the word to a flashcard deck. \\ \hline
+\textbf{Includes} & None \\ \hline
+\textbf{Frequency of Use} & Several times per study session. \\ \hline
+\end{longtable}
+}
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{|L{3.5cm}|L{10.2cm}|}
+\caption{Detailed Use Case UC-03: Ask the AI Tutor}\label{tab:uc03}\\*
+\hline
+\textbf{ID} & UC-03 \\* \hline
+\textbf{Name} & Chat with the AI tutor \\* \hline
+\textbf{Short Description} & The learner asks a grammar or vocabulary question and receives an answer grounded in Quranic data. \\* \hline
+\textbf{Goal} & Get a trustworthy explanation with verified verse citations. \\ \hline
+\textbf{Preconditions} & The learner is logged in, the daily message limit (40) has not been reached and a Gemini API key is configured. \\ \hline
+\textbf{Success End Condition} & The answer is shown with citations that exist in the database, and both messages are saved in the session. \\ \hline
+\textbf{Failed End Condition} & No answer is stored; the learner sees an error with a retry option. \\ \hline
+\textbf{Actor} & Learner (primary), Google Gemini (secondary) \\ \hline
+\textbf{Trigger} & The learner sends a message from the tutor screen, or opens the tutor from a word or verse. \\ \hline
+\textbf{Normal Flow} & 1. The app sends the message (and the session ID, if continuing) to \texttt{POST} \code{/tutor/chat}.\newline 2. The system checks the daily limit.\newline 3. The system finds any verse references in the message (such as ``2:255'' or a surah name) and builds a context block with the verse text, translation, words and i'rab from the database.\newline 4. The system adds recent conversation history within a token budget and sends everything to Gemini with the tutor system prompt.\newline 5. The system extracts citations from the reply and keeps only those that appear in the context and exist in the database.\newline 6. The system stores the question and answer and returns the reply. \\ \hline
+\textbf{Alternative Flows} & 2a. Daily limit reached: the system returns 429 with a clear message.\newline 3a. A reference does not exist (for example 200:1): it is reported as ``not found in the corpus'' instead of being guessed.\newline 4a. Gemini is unavailable or not configured: the system returns 503 and nothing is stored.\newline 4b. The question is out of scope (for example a legal ruling): the tutor politely declines. \\ \hline
+\textbf{Includes} & Build tutor context \\ \hline
+\textbf{Frequency of Use} & A few times per day per active learner. \\ \hline
+\end{longtable}
+}
+
+{\small
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{|L{3.5cm}|L{10.2cm}|}
+\caption{Detailed Use Case UC-04: Review Flashcards}\label{tab:uc04}\\*
+\hline
+\textbf{ID} & UC-04 \\* \hline
+\textbf{Name} & Review flashcards \\* \hline
+\textbf{Short Description} & The learner reviews the vocabulary cards that are due today and rates how well each one was remembered. \\* \hline
+\textbf{Goal} & Strengthen long-term memory of Quranic vocabulary with minimum daily effort. \\ \hline
+\textbf{Preconditions} & The learner is logged in and has at least one card (a 50-word starter deck is created automatically). \\ \hline
+\textbf{Success End Condition} & Every reviewed card has a new due date, the review is logged, and XP and streak are updated. \\ \hline
+\textbf{Failed End Condition} & The review is not saved and the card remains due. \\ \hline
+\textbf{Actor} & Learner \\ \hline
+\textbf{Trigger} & The learner taps ``Start session'' on Home or ``Start review'' in Vocabulary. \\ \hline
+\textbf{Normal Flow} & 1. The app requests the due queue from \texttt{GET} \code{/srs/due}.\newline 2. The app shows the front of a card (Arabic word and transliteration).\newline 3. The learner reveals the back (meaning, root, pattern and an example verse).\newline 4. The learner rates the card: Again, Hard, Good or Easy.\newline 5. The system applies the SM-2 variant, saves a review log and awards XP.\newline 6. Steps 2 to 5 repeat until the queue is empty, then a summary is shown. \\ \hline
+\textbf{Alternative Flows} & 4a. The learner undoes the last review; the system restores the card's exact previous state and removes the XP.\newline 4b. The learner suspends a card; it no longer appears in the queue.\newline 1a. The daily limit of new cards is reached; only review cards are shown. \\ \hline
+\textbf{Includes} & None \\ \hline
+\textbf{Frequency of Use} & Once or twice a day. \\ \hline
+\end{longtable}
+}
+
+\section{Functional Requirements}
+The functional requirements are organised by module, in the same order as Section 1.4. Each requirement has an identifier so that it can be traced to the design and to the tests in Chapter 4.
+
+\subsection{User and Access Management}
+Following are the requirements for the user and access management module:
+\begin{enumerate}
+    \item \textbf{FR-AUTH-01:} The system shall allow a user to register with a name, a unique email address and a password of at least 8 characters.
+    \item \textbf{FR-AUTH-02:} The system shall authenticate a user with email and password and return an access token and a refresh token.
+    \item \textbf{FR-AUTH-03:} The system shall issue a new token pair when a valid refresh token is presented and shall revoke the old refresh token.
+    \item \textbf{FR-AUTH-04:} The system shall revoke refresh tokens on logout.
+    \item \textbf{FR-AUTH-05:} The system shall allow a logged-in user to view and update their name, level, interface language and learning goal.
+    \item \textbf{FR-AUTH-06:} The app shall offer a guest mode that allows reading and analysis features without an account.
+\end{enumerate}
+
+\subsection{Quran Browser}
+Following are the requirements for the Quran browser module:
+\begin{enumerate}
+    \item \textbf{FR-QURAN-01:} The system shall list all 114 surahs and all 30 juz with their verse ranges.
+    \item \textbf{FR-QURAN-02:} The system shall return the verses of a surah or a juz page by page, each with its words and English translation.
+    \item \textbf{FR-QURAN-03:} The system shall search the Arabic text without regard to diacritics, and the English translation, and report which field matched.
+    \item \textbf{FR-QURAN-04:} The app shall show the root, lemma and part of speech of any word the learner taps.
+    \item \textbf{FR-QURAN-05:} The system shall let a learner bookmark a verse with an optional note and collection, and list or delete bookmarks.
+\end{enumerate}
+
+\subsection{Sarf Engine}
+Following are the requirements for the morphology module:
+\begin{enumerate}
+    \item \textbf{FR-SARF-01:} The system shall return the root, lemma, pattern, part of speech and grammatical features of an Arabic word.
+    \item \textbf{FR-SARF-02:} The system shall prefer corpus data, fall back to CAMeL Tools and then to rule-based analysis, and shall report which source was used.
+    \item \textbf{FR-SARF-03:} The system shall segment attached clitics (prefixes and suffixes) from a word.
+    \item \textbf{FR-SARF-04:} The system shall identify the verb form (I to X) of a verb.
+    \item \textbf{FR-SARF-05:} The system shall generate past, present and imperative conjugation tables for sound roots, and shall state clearly when a root type is not supported.
+    \item \textbf{FR-SARF-06:} The system shall list the word family of a root grouped by part of speech, with a real example verse for each group.
+    \item \textbf{FR-SARF-07:} The system shall list every Quranic occurrence of a root (root concordance).
+\end{enumerate}
+
+\subsection{Nahw Parser}
+Following are the requirements for the syntax module:
+\begin{enumerate}
+    \item \textbf{FR-NAHW-01:} The system shall return, for any verse, each word's grammatical role in Arabic and English, its i'rab, its head word and its sentence index, taken from the treebank.
+    \item \textbf{FR-NAHW-02:} The system shall answer with an explicit message, and never a guess, when a verse has no annotations.
+    \item \textbf{FR-NAHW-03:} When parsing free text, the system shall first check the corpus and return gold annotations if the text is a known verse.
+    \item \textbf{FR-NAHW-04:} The system shall send non-Quranic text to the selected machine parser and label the result with the parser's name.
+    \item \textbf{FR-NAHW-05:} The system shall refuse to machine-parse text that the user declares to be Quranic but that is not found in the corpus.
+    \item \textbf{FR-NAHW-06:} The app shall display roles with distinct colours and as a dependency tree, and show full details when a word is tapped.
+    \item \textbf{FR-NAHW-07:} The system shall explain the i'rab of a single word using only that word's stored data.
+\end{enumerate}
+
+\subsection{AI Tutor}
+Following are the requirements for the AI tutor module:
+\begin{enumerate}
+    \item \textbf{FR-TUTOR-01:} The system shall answer a learner's message using a context block built only from database records.
+    \item \textbf{FR-TUTOR-02:} The system shall resolve verse references written as ``surah:ayah'' or as surah names, and shall mark unresolved references as not found.
+    \item \textbf{FR-TUTOR-03:} The system shall return only citations that appear in the context and exist in the database.
+    \item \textbf{FR-TUTOR-04:} The system shall store conversations in sessions that the learner can list, resume and delete.
+    \item \textbf{FR-TUTOR-05:} The system shall limit each learner to a configurable number of messages per day (40 by default).
+    \item \textbf{FR-TUTOR-06:} The system shall support streaming answers token by token.
+\end{enumerate}
+
+\subsection{Vocabulary SRS}
+Following are the requirements for the spaced repetition module:
+\begin{enumerate}
+    \item \textbf{FR-SRS-01:} The system shall schedule reviews with an SM-2 variant using ratings from 1 (Again) to 4 (Easy).
+    \item \textbf{FR-SRS-02:} The system shall return a due queue, optionally limited to one deck, and cap the number of new cards per day.
+    \item \textbf{FR-SRS-03:} Each card shall show the word, its meaning, root, pattern and an example verse from the corpus.
+    \item \textbf{FR-SRS-04:} The system shall let the learner undo the last review and restore the card's exact previous state.
+    \item \textbf{FR-SRS-05:} The system shall let the learner suspend and unsuspend cards, and create, view and delete decks.
+    \item \textbf{FR-SRS-06:} The system shall provide a starter deck of 50 frequent corpus words without creating duplicates.
+\end{enumerate}
+
+\subsection{Adaptive Learning Path}
+Following are the requirements for the learning path module:
+\begin{enumerate}
+    \item \textbf{FR-PATH-01:} The system shall provide a fixed 20-question placement test and set the learner's level from the score.
+    \item \textbf{FR-PATH-02:} The system shall show lessons as locked, available, in progress or completed according to prerequisites and level.
+    \item \textbf{FR-PATH-03:} The system shall generate a five-question quiz for a lesson from corpus data, without exposing the answer key to the client.
+    \item \textbf{FR-PATH-04:} The system shall grade a quiz on the server, return explanations, and create flashcards for wrongly answered words.
+    \item \textbf{FR-PATH-05:} The system shall mark a lesson complete, award XP and unlock dependent lessons.
+    \item \textbf{FR-PATH-06:} The system shall report progress: lessons per band, words and roots learned, quiz history and SRS statistics.
+\end{enumerate}
+
+\subsection{Gamification and Engagement}
+Following are the requirements for the gamification module:
+\begin{enumerate}
+    \item \textbf{FR-GAME-01:} The system shall record every XP award in a ledger and maintain a daily streak in UTC.
+    \item \textbf{FR-GAME-02:} The system shall award badges once each when their criteria are met.
+    \item \textbf{FR-GAME-03:} The system shall rank learners weekly and of all time, always including the current learner.
+    \item \textbf{FR-GAME-04:} The system shall generate one corpus-based daily challenge per day and accept one completion per day.
+    \item \textbf{FR-GAME-05:} The system shall create an in-app notification when a badge is earned, unless the learner has disabled in-app notifications.
+\end{enumerate}
+
+\subsection{Administration}
+Following are the requirements for the administration module:
+\begin{enumerate}
+    \item \textbf{FR-ADMIN-01:} The system shall restrict administration endpoints to users with the administrator role.
+    \item \textbf{FR-ADMIN-02:} The system shall list users, lessons and audit records with paging.
+    \item \textbf{FR-ADMIN-03:} The system shall allow an administrator to hide or show a lesson and shall record the change in the audit log.
+    \item \textbf{FR-ADMIN-04:} The system shall provide no way to edit Quranic text, translations or annotations.
+\end{enumerate}
+
+\section{Non-Functional Requirements}
+The following quality requirements are written to be specific and verifiable. Where a requirement is enforced in code, the value given is the configured default.
+
+\subsection{Reliability}
+\begin{itemize}
+    \item \textbf{REL-1:} When an external service (Gemini or the parser sidecar) fails, the API shall return a clear error (502, 503 or 504) and shall never return an empty successful response or invent content.
+    \item \textbf{REL-2:} Transient errors from the language model shall be retried up to 2 times with back-off before an error is reported.
+    \item \textbf{REL-3:} A failed tutor generation shall not count as a completed exchange; partial streamed answers shall be stored and marked incomplete.
+    \item \textbf{REL-4:} The optional Redis cache shall fail safe: if Redis is unavailable, the API shall continue to work without caching.
+    \item \textbf{REL-5:} Database schema changes shall be applied only through versioned migrations that can be upgraded and downgraded.
+\end{itemize}
+
+\subsection{Usability}
+\begin{itemize}
+    \item \textbf{USE-1:} All Arabic text shall be displayed right-to-left in Uthmani script with full diacritics.
+    \item \textbf{USE-2:} Grammatical analysis shall use plain English labels alongside the classical Arabic terms, so that beginners can follow it.
+    \item \textbf{USE-3:} Every screen that loads data shall show a loading state and, on failure, an error message with a ``Try again'' action.
+    \item \textbf{USE-4:} A learner shall be able to reach the word analysis of any verse word with a single tap from the Quran reader.
+    \item \textbf{USE-5:} Machine-generated analysis shall always be visibly labelled and distinguishable from verified corpus data.
+\end{itemize}
+
+\subsection{Performance}
+\begin{itemize}
+    \item \textbf{PER-1:} Corpus read endpoints (surahs, verses, words) shall respond within 500 ms at the 95th percentile on the deployed server once it is awake.
+    \item \textbf{PER-2:} Word analysis from the corpus shall complete within 3 seconds.
+    \item \textbf{PER-3:} A tutor reply shall normally arrive within 5 seconds; the client shall allow up to 60 seconds before timing out.
+    \item \textbf{PER-4:} Machine parsing of a new sentence shall complete within the 120-second timeout; after the parser model is loaded, typical sentences parse in a few seconds.
+    \item \textbf{PER-5:} Search results shall be paginated with at most 50 results per page.
+\end{itemize}
+
+\subsection{Security}
+\begin{itemize}
+    \item \textbf{SEC-1:} Passwords shall be stored only as bcrypt hashes with cost factor 12 \cite{provos1999bcrypt}.
+    \item \textbf{SEC-2:} Access tokens shall be signed JSON Web Tokens \cite{jwt_rfc7519} that expire within 60 minutes; refresh tokens shall expire within 7 days, be stored only as SHA-256 hashes and be rotated on use.
+    \item \textbf{SEC-3:} Every query for personal data (cards, decks, bookmarks, sessions, notifications) shall be filtered by the authenticated user; another user's resource shall return 404.
+    \item \textbf{SEC-4:} Users shall not be able to give themselves the administrator role through registration or profile updates.
+    \item \textbf{SEC-5:} API keys and secrets shall be read from environment variables and never stored in the code repository.
+\end{itemize}
+
+\subsection{Accuracy and Data Integrity}
+\begin{itemize}
+    \item \textbf{ACC-1:} Quranic text and translations shall be stored exactly as in the source files, without any normalisation or editing.
+    \item \textbf{ACC-2:} Any verse reference produced by code or by the language model shall be checked against the verses table before it is shown.
+    \item \textbf{ACC-3:} Root extraction shall reach at least 90\% accuracy on root-bearing words in a held-out evaluation sample compared with the corpus.
+\end{itemize}
+
+\subsection{Portability and Maintainability}
+\begin{itemize}
+    \item \textbf{POR-1:} The client shall be built from one shared Kotlin codebase for Android, desktop (JVM) and the web (WebAssembly), with iOS support prepared.
+    \item \textbf{MNT-1:} The backend shall pass its automated test suite, the \code{ruff} linter and \code{mypy} strict type checking before any change is accepted.
+\end{itemize}

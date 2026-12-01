@@ -1,0 +1,84 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{mathptmx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,backgrounds,arrows.meta,calc}
+\definecolor{cblue}{HTML}{2F5597}\definecolor{cblueL}{HTML}{E1EBF8}\definecolor{cblueBG}{HTML}{F3F7FD}
+\definecolor{cgreen}{HTML}{2E7D32}\definecolor{cgreenL}{HTML}{E3F3E5}\definecolor{cgreenBG}{HTML}{F2FAF3}
+\definecolor{corange}{HTML}{B26A00}\definecolor{corangeBG}{HTML}{FFF8EC}
+\begin{document}
+\begin{tikzpicture}[
+  font=\small,
+  m/.style={draw=#1, rounded corners=3pt, fill=white, minimum height=9.5mm, minimum width=19mm, align=center, inner sep=2pt, line width=0.6pt},
+  layer/.style={draw=#1, rounded corners=6pt, line width=0.9pt, inner sep=7pt},
+  ltitle/.style={font=\footnotesize\bfseries, text=#1, anchor=north west},
+  arr/.style={-{Stealth[length=2.6mm]}, line width=0.9pt, draw=black!70},
+]
+% Presentation
+\node[m=cblue, fill=cblueL] (p1) {Home \&\\Onboarding};
+\node[m=cblue, fill=cblueL, right=2mm of p1] (p2) {Learning path\\\& Lessons};
+\node[m=cblue, fill=cblueL, right=2mm of p2] (p3) {Quran reader\\\& Search};
+\node[m=cblue, fill=cblueL, right=2mm of p3] (p4) {Sarf engine\\\& Conjugation};
+\node[m=cblue, fill=cblueL, right=2mm of p4] (p5) {Nahw parser\\\& tree view};
+\node[m=cblue, fill=cblueL, right=2mm of p5] (p6) {AI Tutor\\chat};
+\node[m=cblue, fill=cblueL, right=2mm of p6] (p7) {Flashcards\\\& Decks};
+\node[m=cblue, fill=cblueL, right=2mm of p7] (p8) {Profile \&\\Gamification};
+% client logic
+\node[m=cblue, minimum width=38mm, below=12mm of p1.south west, anchor=north west] (c1) {JNav route stack\\+ ScreenSession state};
+\node[m=cblue, minimum width=38mm, right=3.3mm of c1] (c2) {AppState + Session\\(tokens, theme, guest)};
+\node[m=cblue, minimum width=38mm, right=3.3mm of c2] (c3) {ApiClient (Ktor)\\+ serializable DTOs};
+\node[m=cblue, minimum width=38mm, right=3.3mm of c3] (c4) {Jawhar design system\\(colours, type, motion)};
+% API
+\node[m=cgreen, fill=cgreenL, minimum width=15.5mm, below=22mm of c1.south west, anchor=north west] (a1) {auth};
+\foreach \n/\t [remember=\n as \last (initially 1)] in {2/quran,3/morphology,4/nahw,5/tutor,6/srs \&\\decks,7/path,8/progress\\challenges,9/notifications\\admin}{
+  \node[m=cgreen, fill=cgreenL, minimum width=15.5mm, right=2.2mm of a\last] (a\n) {\t};
+}
+% services
+\node[m=cgreen, minimum width=24.6mm, below=12mm of a1.south west, anchor=north west] (v1) {Auth \&\\QuranService};
+\node[m=cgreen, minimum width=24.6mm, right=2.3mm of v1] (v2) {Morphology, Camel\\\& Conjugation};
+\node[m=cgreen, minimum width=24.6mm, right=2.3mm of v2] (v3) {Nahw \&\\NahwExplain};
+\node[m=cgreen, minimum width=24.6mm, right=2.3mm of v3] (v4) {Tutor, Context\\\& LLMClient};
+\node[m=cgreen, minimum width=24.6mm, right=2.3mm of v4] (v5) {SRS, Deck \&\\Bookmark};
+\node[m=cgreen, minimum width=24.6mm, right=2.3mm of v5] (v6) {Path, Quiz,\\Progress, Challenge};
+% data access
+\node[m=cgreen, minimum width=60mm, below=12mm of v1.south west, anchor=north west] (d1) {SQLAlchemy 2.0 async models (26 tables)};
+\node[m=cgreen, minimum width=42mm, right=3mm of d1] (d2) {Alembic migrations};
+\node[m=cgreen, minimum width=51mm, right=3mm of d2] (d3) {CacheClient (Redis, optional)};
+% external
+\node[m=corange, minimum width=29.4mm, below=22mm of d1.south west, anchor=north west] (e1) {PostgreSQL\\(Supabase)};
+\node[m=corange, minimum width=29.4mm, right=3.4mm of e1] (e2) {Redis\\(optional)};
+\node[m=corange, minimum width=29.4mm, right=3.4mm of e2] (e3) {CAMeL Tools\\+ BERT model};
+\node[m=corange, minimum width=29.4mm, right=3.4mm of e3] (e4) {CamelParser2.0\\sidecar};
+\node[m=corange, minimum width=29.4mm, right=3.4mm of e4] (e5) {Google Gemini\\API};
+
+\begin{scope}[on background layer]
+ \node[fit=(p1)(p8), inner sep=0pt] (B1) {};
+ \node[fit=(c1)(c4), inner sep=0pt] (B2) {};
+ \node[fit=(a1)(a9), inner sep=0pt] (B3) {};
+ \node[fit=(v1)(v6), inner sep=0pt] (B4) {};
+ \node[fit=(d1)(d3), inner sep=0pt] (B5) {};
+ \node[fit=(e1)(e5), inner sep=0pt] (B6) {};
+ \node[layer=cblue, fill=cblueBG, fit=(B1)(B2), inner xsep=13pt, inner ysep=13pt, yshift=8pt] (T1) {};
+ \node[layer=cgreen, fill=cgreenBG, fit=(B3)(B5), inner xsep=13pt, inner ysep=13pt, yshift=8pt] (T2) {};
+ \node[layer=corange, fill=corangeBG, fit=(B6), inner xsep=13pt, inner ysep=10pt, yshift=5pt] (T3) {};
+ \node[layer=cblue!55, fill=white, fit=(B1), inner xsep=6pt, inner ysep=5pt, yshift=4pt] (L1) {};
+ \node[layer=cblue!55, fill=white, fit=(B2), inner xsep=6pt, inner ysep=5pt, yshift=4pt] (L2) {};
+ \node[layer=cgreen!55, fill=white, fit=(B3), inner xsep=6pt, inner ysep=5pt, yshift=4pt] (L3) {};
+ \node[layer=cgreen!55, fill=white, fit=(B4), inner xsep=6pt, inner ysep=5pt, yshift=4pt] (L4) {};
+ \node[layer=cgreen!55, fill=white, fit=(B5), inner xsep=6pt, inner ysep=5pt, yshift=4pt] (L5) {};
+\end{scope}
+\node[ltitle=cblue, font=\small\bfseries, inner sep=3pt] at (T1.north west) {CLIENT TIER: Kotlin Multiplatform app (Android, Desktop, Web, iOS)};
+\node[ltitle=cblue, inner sep=2pt] at (L1.north west) {Presentation layer (Compose Multiplatform screens)};
+\node[ltitle=cblue, inner sep=2pt] at (L2.north west) {Client logic layer};
+\node[ltitle=cgreen, font=\small\bfseries, inner sep=3pt] at (T2.north west) {SERVER TIER: Jawhar API (Python 3.11, FastAPI, deployed on Render)};
+\node[ltitle=cgreen, inner sep=2pt] at (L3.north west) {API layer: FastAPI routers under /api/v1 (JWT auth, Pydantic validation)};
+\node[ltitle=cgreen, inner sep=2pt] at (L4.north west) {Service layer (business logic)};
+\node[ltitle=cgreen, inner sep=2pt] at (L5.north west) {Data access layer};
+\node[ltitle=corange, font=\small\bfseries, inner sep=3pt] at (T3.north west) {DATA AND EXTERNAL SERVICES};
+
+\draw[arr] ($(L1.south)+(30mm,0)$) -- ($(L2.north)+(30mm,0)$);
+\draw[arr, {Stealth[length=2.6mm]}-{Stealth[length=2.6mm]}] ($(T1.south)+(30mm,0)$) -- node[right, font=\footnotesize]{HTTPS + JSON, bearer token} ($(T2.north)+(30mm,0)$);
+\draw[arr] ($(L3.south)+(30mm,0)$) -- ($(L4.north)+(30mm,0)$);
+\draw[arr] ($(L4.south)+(30mm,0)$) -- ($(L5.north)+(30mm,0)$);
+\draw[arr, {Stealth[length=2.6mm]}-{Stealth[length=2.6mm]}] ($(T2.south)+(30mm,0)$) -- node[right, font=\footnotesize]{SQL, cache, HTTP calls} ($(T3.north)+(30mm,0)$);
+\end{tikzpicture}
+\end{document}

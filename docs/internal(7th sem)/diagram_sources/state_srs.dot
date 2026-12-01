@@ -1,0 +1,24 @@
+digraph st {
+    graph [rankdir=TB, fontname="Liberation Serif", nodesep=0.9, ranksep=0.75, pad=0.2];
+    node  [fontname="Liberation Serif", fontsize=13, shape=box, style="rounded,filled", fillcolor="#eef3fb", color="#2f5597", width=1.3, height=0.55];
+    edge  [fontname="Liberation Serif", fontsize=11, color="#333333", arrowsize=0.7];
+    init [shape=circle, style=filled, fillcolor=black, label="", width=0.22, height=0.22, fixedsize=true];
+    new  [label="New"];
+    learning [label="Learning"];
+    review [label="Review"];
+    graduated [label="Graduated\n(mastered)", fillcolor="#e3f3e5", color="#2e7d32"];
+    suspended [label="Suspended\n(hidden from queue)", fillcolor="#f2f2f2", color="#777777", style="rounded,filled,dashed"];
+
+    init -> new [label="card created\n(from word, lesson or deck)"];
+    new -> learning [label="Again / Hard / Good\n(first review, 1 day)"];
+    new -> review [label="Easy\n(4 days)"];
+    learning -> learning [label="Again\n(1 day, ease - 0.20)"];
+    learning -> review [label="Hard / Good (2 days)\nEasy (4 days)"];
+    review -> review [label="Hard: x1.2   Good: x ease\nEasy: x ease x 1.3"];
+    review -> learning [label="Again (lapse)"];
+    review -> graduated [label="interval > 21 days"];
+    graduated -> learning [label="Again (lapse)"];
+    graduated -> graduated [label="Hard / Good / Easy"];
+    {new learning review graduated} -> suspended [style=dashed, color="#777777", label="", arrowhead=vee];
+    suspended -> review [style=dashed, color="#777777", label="unsuspend\n(state kept)", constraint=false, arrowhead=vee];
+}

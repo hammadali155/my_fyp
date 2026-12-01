@@ -1,0 +1,31 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{mathptmx}
+\usepackage{tikz}
+\usepackage[underline=false]{pgf-umlsd}
+\begin{document}
+\footnotesize
+\begin{sequencediagram}
+  \newthread[white]{u}{Learner (App)}
+  \newinst[3.4]{api}{Morphology router}
+  \newinst[1.8]{ms}{MorphologyService}
+  \newinst[2.2]{db}{Database}
+  \newinst[2.2]{cam}{CamelService}
+
+  \begin{call}{u}{POST /morphology/analyze (word)}{api}{root, pattern, features, source}
+    \begin{call}{api}{analyze\_word(word)}{ms}{analysis}
+      \begin{callself}{ms}{normalise text, split clitics}{}
+      \end{callself}
+      \begin{call}{ms}{exact / stem lookup in words}{db}{corpus row or none}
+      \end{call}
+      \begin{sdblock}{alt}{[not found in corpus]}
+        \begin{call}{ms}{analyze\_with\_camel(stem)}{cam}{best analysis or none}
+        \end{call}
+        \begin{callself}{ms}{rule-based fallback if needed}{}
+        \end{callself}
+      \end{sdblock}
+      \begin{callself}{ms}{detect verb form I--X, label features}{}
+      \end{callself}
+    \end{call}
+  \end{call}
+\end{sequencediagram}
+\end{document}

@@ -1,0 +1,50 @@
+digraph usecase {
+    graph [rankdir=LR, fontname="Liberation Serif", fontsize=14, nodesep=0.16, ranksep=1.0, pad=0.2, splines=true];
+    node  [fontname="Liberation Serif", fontsize=12];
+    edge  [fontname="Liberation Serif", fontsize=10, arrowhead=none, color="#444444"];
+
+    guest   [label="Guest", shape=none, image="actor.png", labelloc=b, imagepos=tc, height=1.6, width=0.9];
+    learner [label="Learner", shape=none, image="actor.png", labelloc=b, imagepos=tc, height=1.6, width=0.9];
+    admin   [label="Administrator", shape=none, image="actor.png", labelloc=b, imagepos=tc, height=1.6, width=1.1];
+
+    gemini  [label="Google Gemini\n(external AI service)", shape=box, style="rounded,dashed", color="#666666"];
+    parser  [label="CamelParser2.0\nsidecar (external)", shape=box, style="rounded,dashed", color="#666666"];
+
+    subgraph cluster_sys {
+        label="Jawhar Platform";
+        labeljust=c;
+        style="rounded";
+        color="#333333";
+        penwidth=1.4;
+        node [shape=ellipse, style=filled, fillcolor="#eef3fb", color="#2f5597", width=2.6];
+        uc_reg    [label="Register / Log in"];
+        uc_read   [label="Read Quran by Surah or Juz"];
+        uc_search [label="Search the Quran"];
+        uc_word   [label="Analyse a word (Sarf)"];
+        uc_nahw   [label="View i'rab of a verse"];
+        uc_conj   [label="View conjugation table"];
+        uc_family [label="Explore word family"];
+        uc_parse  [label="Parse a new sentence"];
+        uc_tutor  [label="Chat with AI Tutor"];
+        uc_explain[label="Explain a word's i'rab"];
+        uc_assess [label="Take placement test"];
+        uc_path   [label="Follow learning path"];
+        uc_quiz   [label="Take lesson quiz"];
+        uc_srs    [label="Review flashcards"];
+        uc_deck   [label="Manage decks & bookmarks"];
+        uc_game   [label="Daily challenge, badges\n& leaderboard"];
+        uc_notif  [label="Manage notifications"];
+        uc_users  [label="View users & audit log"];
+        uc_lesson [label="Show / hide lessons"];
+    }
+
+    guest -> {uc_reg uc_read uc_search uc_word uc_nahw};
+    learner -> {uc_conj uc_family uc_parse uc_tutor uc_explain uc_assess uc_path uc_quiz uc_srs uc_deck uc_game uc_notif};
+    admin -> {uc_users uc_lesson};
+
+    uc_tutor -> gemini; uc_explain -> gemini; uc_parse -> parser;
+
+    learner -> guest [arrowhead=empty, color="#222222", constraint=false, xlabel=" generalises ", fontsize=9];
+    admin -> learner [arrowhead=empty, color="#222222", constraint=false, xlabel=" generalises ", fontsize=9];
+    uc_quiz -> uc_path [style=dashed, arrowhead=vee, color="#2f5597", fontcolor="#2f5597", constraint=false, xlabel="<<extend>>"];
+}
