@@ -283,6 +283,9 @@ suspend fun ApiClient.srsCaps(): SrsCapsDto =
 suspend fun ApiClient.getDecks(): List<DeckDto> =
     authorizedGet("$currentBaseUrl/api/v1/decks").body<DeckListDto>().items
 
+suspend fun ApiClient.provisionStarterDeck(): DeckDto =
+    authorizedPost("$currentBaseUrl/api/v1/decks/starter", kotlinx.serialization.json.JsonObject(emptyMap())).body()
+
 suspend fun ApiClient.deckDetail(deckId: Int): DeckDetailResponseDto =
     authorizedGet("$currentBaseUrl/api/v1/decks/$deckId").body()
 

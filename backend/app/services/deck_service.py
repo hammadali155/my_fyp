@@ -17,6 +17,9 @@ logger = get_logger("services.deck")
 
 STATES = ("new", "learning", "review", "graduated")
 
+STARTER_DECK_NAME = "Starter Deck"
+STARTER_DECK_SIZE = 50
+
 
 class DeckService:
     def __init__(self, db: AsyncSession):
@@ -117,6 +120,50 @@ class DeckService:
             added += 1
         await self.db.commit()
         return added, skipped, card_ids
+
+    async def ensure_starter_deck(self, user_id: int, *, size: int = STARTER_DECK_SIZE) -> DeckResponse:
+        deck = (
+            await self.db.execute(
+                select(Deck).where(Deck.user_id == user_id, Deck.name == STARTER_DECK_NAME)
+            )
+        ).scalar_one_or_none()
+        if deck is None:
+            deck = Deck(user_id=user_id, name=STARTER_DECK_NAME, is_default=False)
+            self.db.add(deck)
+            await self.db.commit()
+            await self.db.refresh(deck)
+
+        from app.services.frequency_service import FrequencyService
+
+        roots = await FrequencyService(self.db).root_frequencies(limit=size)
+        word_ids: list[int] = []
+        for root, _count in roots:
+            candidate = (
+                await self.db.execute(
+                    select(Word.id)
+                    .where(
+                        Word.root == root,
+                        Word.translation_en.is_not(None),
+                        Word.translation_en != "",
+                    )
+                    .order_by(Word.id.asc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if candidate is None:
+                candidate = (
+                    await self.db.execute(
+                        select(Word.id).where(Word.root == root).order_by(Word.id.asc()).limit(1)
+                    )
+                ).scalar_one_or_none()
+            if candidate is not None:
+                word_ids.append(candidate)
+
+        if word_ids:
+            await self.add_words(user_id=user_id, deck_id=deck.id, word_ids=word_ids)
+
+        counts = await self._state_counts(user_id, deck.id)
+        return self._to_response(deck, counts)
 
     async def delete_deck(self, user_id: int, deck_id: int) -> None:
         deck = await self.get_deck(user_id, deck_id)

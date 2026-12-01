@@ -52,6 +52,16 @@ async def get_deck(deck_id: int, db: DbSession, current_user: CurrentUser) -> De
 
 
 @router.post(
+    "/starter",
+    response_model=DeckResponse,
+    summary="Provision an idempotent starter deck of corpus-backed cards",
+)
+async def ensure_starter_deck(db: DbSession, current_user: CurrentUser) -> DeckResponse:
+    service = DeckService(db)
+    return await service.ensure_starter_deck(user_id=current_user.id)
+
+
+@router.post(
     "/{deck_id}/words",
     response_model=DeckWordAddResponse,
     summary="Add a word to a deck by word_id (duplicates rejected)",

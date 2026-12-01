@@ -29,6 +29,7 @@ import com.meher.jawhar.data.api.SrsCardDto
 import com.meher.jawhar.data.api.DeckDto
 import com.meher.jawhar.data.api.DeckDetailResponseDto
 import com.meher.jawhar.data.api.deckDetail
+import com.meher.jawhar.data.api.provisionStarterDeck
 import com.meher.jawhar.data.api.deleteDeck
 import com.meher.jawhar.data.api.getDecks
 import com.meher.jawhar.data.api.srsCaps
@@ -232,7 +233,14 @@ fun VocabularyScreen() {
 
     LaunchedEffect(Unit) {
         try {
-            decks = api.getDecks()
+            var loaded = api.getDecks()
+            if (loaded.isEmpty()) {
+                try {
+                    api.provisionStarterDeck()
+                    loaded = api.getDecks()
+                } catch (e: Exception) { }
+            }
+            decks = loaded
             dueCount = api.srsDue().size
         } catch (e: Exception) { } finally { loading = false }
     }
