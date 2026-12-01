@@ -104,6 +104,7 @@ fun HomeScreen() {
     var plan by remember { mutableStateOf<com.meher.jawhar.data.api.PathPlanResponseDto?>(null) }
     var challenge by remember { mutableStateOf<com.meher.jawhar.data.api.DailyChallengeResponseDto?>(null) }
     var challengeAvailable by remember { mutableStateOf(false) }
+    var showInbox by remember { mutableStateOf(false) }
 
     LaunchedEffect(isLoggedIn, retryTick) {
         plan = null
@@ -147,17 +148,31 @@ fun HomeScreen() {
         back = false,
         tab = JTab.Home,
         right = JI.Bell,
+        onRight = { showInbox = true },
         overlay = {
             if (isLoggedIn) {
                 val shape = CapsuleShape
                 Row(
-                    Modifier.align(Alignment.TopStart).padding(top = top + 8.dp, start = 16.dp).height(48.dp).softShadow(shape, 14.dp, 0.3f).clip(shape).background(c.bgSurface.copy(alpha = 0.92f)).padding(horizontal = 16.dp),
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = top + 8.dp, start = 16.dp)
+                        .height(48.dp)
+                        .jawharGlass(
+                            shape = shape,
+                            tintColor = c.bgSurface,
+                            fallbackAlpha = 0.92f,
+                            shadowElevation = 14.dp,
+                        )
+                        .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     JIcon(JI.Flame, size = 22.dp, tint = c.onAccentContainer)
                     JText("$streak days", t.labelL, c.onSurface)
                 }
+            }
+            if (showInbox) {
+                NotificationInboxSheet(onDismiss = { showInbox = false })
             }
         },
     ) {

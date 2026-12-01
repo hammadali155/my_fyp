@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Slider
@@ -126,14 +127,32 @@ fun JFloatingButton(
         targetValue = if (pressed) size / 4 else size / 2,
         animationSpec = motion(JawharMotion.spatialDefault<Dp>()),
     )
-    val shape = SquircleShape(corner)
-    Box(
+    val glassShape = RoundedCornerShape(corner)
+    val fallbackShape = SquircleShape(corner)
+    val boxModifier = if (filled) {
         modifier
             .size(size)
-            .softShadow(shape, 14.dp, 0.3f)
-            .clip(shape)
-            .background(if (filled) c.primary else c.bgSurface.copy(alpha = 0.92f))
-            .clickable(interactionSource = source, indication = null, onClick = onClick),
+            .jawharGlass(
+                shape = glassShape,
+                fallbackShape = fallbackShape,
+                tintColor = c.primary,
+                fallbackAlpha = 1f,
+                minGlassAlpha = 0.78f,
+                shadowElevation = 14.dp,
+            )
+    } else {
+        modifier
+            .size(size)
+            .jawharGlass(
+                shape = glassShape,
+                fallbackShape = fallbackShape,
+                tintColor = c.bgSurface,
+                fallbackAlpha = 0.92f,
+                shadowElevation = 14.dp,
+            )
+    }
+    Box(
+        boxModifier.clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         JIcon(icon, size = 22.dp, tint = if (filled) c.onPrimary else c.onSurface)
@@ -146,9 +165,12 @@ fun JGlassPill(text: String, modifier: Modifier = Modifier) {
     Box(
         modifier
             .height(44.dp)
-            .softShadow(CapsuleShape, 14.dp, 0.3f)
-            .clip(CapsuleShape)
-            .background(c.bgSurface.copy(alpha = 0.92f))
+            .jawharGlass(
+                shape = CapsuleShape,
+                tintColor = c.bgSurface,
+                fallbackAlpha = 0.92f,
+                shadowElevation = 14.dp,
+            )
             .padding(horizontal = 22.dp),
         contentAlignment = Alignment.Center,
     ) {

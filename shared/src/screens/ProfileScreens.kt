@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -44,6 +47,9 @@ import com.meher.jawhar.data.api.updateNotificationSettings
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
 import com.meher.jawhar.nav.LocalNav
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 @Composable
@@ -241,8 +247,22 @@ fun ProfileScreen() {
     val streak = user?.streak_days ?: 0
     val xp = user?.xp ?: 0
     val level = user?.level ?: "beginner"
+    val top = LocalTopInset.current
 
-    Page(back = false, tab = JTab.Profile, right = JI.Sliders, onRight = { nav.go(Dest.Settings) }) {
+    Page(
+        back = false,
+        tab = JTab.Profile,
+        overlay = {
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(top = top + 8.dp, end = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                JFloatingButton(JI.Edit, { nav.go(Dest.EditProfile) }, size = 40.dp)
+                JFloatingButton(JI.Sliders, { nav.go(Dest.Settings) })
+            }
+        },
+    ) {
         if (apiFailed) {
             Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load your profile", apiErrorMsg ?: "Jawhar couldn't reach the server. Check your connection and try again.")
@@ -276,7 +296,6 @@ fun SettingsScreen(showLogout: Boolean = false, showDelete: Boolean = false) {
     val scope = rememberCoroutineScope()
     val c = Jawhar.colors
     val t = Jawhar.type
-    var reminders by remember { mutableStateOf(AppState.notificationsEnabled) }
     var logout by remember { mutableStateOf(showLogout) }
     var delete by remember { mutableStateOf(showDelete) }
     Page(overlay = {
@@ -294,20 +313,22 @@ fun SettingsScreen(showLogout: Boolean = false, showDelete: Boolean = false) {
     }) {
         JText("Settings", t.headlineL, c.onSurface)
         JSectionLabel("Account")
-        JListItem("Edit profile", icon = JI.User, onClick = { nav.go(Dest.EditProfile) })
         JListItem("Password", icon = JI.Lock, onClick = { nav.go(Dest.Forgot) })
         JSectionLabel("Learning")
         JListItem("Daily goal", icon = JI.Target, trailing = { JText("${AppState.dailyGoalMinutes} min", t.labelL, c.onSurfaceVariant); JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle) }, onClick = { nav.go(Dest.DailyGoal) })
-        JListItem("Reminders", icon = JI.Bell, trailing = {
-            JSwitch(reminders, {
-                reminders = it
-                AppState.updateNotificationsEnabled(it)
-            })
-        }, onClick = { nav.go(Dest.NotifSettings) })
+        JListItem(
+            "In-app notifications",
+            subtitle = "Badge unlocks & reminders in Home bell (no OS push permission needed)",
+            icon = JI.Bell,
+            onClick = { nav.go(Dest.NotifSettings) },
+        )
         JSectionLabel("Appearance")
-        JListItem("Theme", icon = JI.Moon, trailing = { JText(AppState.themeMode.name, t.labelL, c.onSurfaceVariant); JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle) }, onClick = { nav.go(Dest.Appearance) })
-        JListItem("App Font", icon = JI.Doc, trailing = { JText(AppState.appFont.displayName, t.labelL, c.onSurfaceVariant); JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle) }, onClick = { nav.go(Dest.Appearance) })
-        JListItem("Reading options", icon = JI.Sliders, onClick = { nav.go(Dest.Appearance) })
+        JListItem(
+            "Appearance & reading",
+            subtitle = "${AppState.themeMode.name} · ${AppState.appFont.displayName} · Glass ${if (AppState.liquidGlassEnabled) "On" else "Off"} · Text & display",
+            icon = JI.Sliders,
+            onClick = { nav.go(Dest.Appearance) },
+        )
         JSectionLabel("More")
         JListItem("Help and About", icon = JI.Help, onClick = { nav.go(Dest.Help) })
         JListItem("Log out", icon = JI.Logout, tile = c.errorContainer, tileTint = c.error, onClick = { logout = true })
@@ -379,6 +400,24 @@ fun EditProfileScreen() {
 }
 
 @Composable
+private fun GlassSliderRow(
+    label: String,
+    valueText: String,
+    fraction: Float,
+    onFractionChange: (Float) -> Unit,
+) {
+    val c = Jawhar.colors
+    val t = Jawhar.type
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            JText(label, t.labelL, c.onSurface)
+            JText(valueText, t.labelM, c.primary)
+        }
+        JSlider(fraction.coerceIn(0f, 1f), onFractionChange)
+    }
+}
+
+@Composable
 fun AppearanceScreen() {
     val c = Jawhar.colors
     val t = Jawhar.type
@@ -401,6 +440,7 @@ fun AppearanceScreen() {
     var size by remember { mutableStateOf(AppState.arabicTextSize) }
     var translit by remember { mutableStateOf(AppState.showTransliteration) }
     var translation by remember { mutableStateOf(AppState.showTranslation) }
+    var liquidGlass by remember { mutableStateOf(AppState.liquidGlassEnabled) }
     Page {
         BigTitle("Appearance")
         JSectionLabel("Theme")
@@ -412,6 +452,94 @@ fun AppearanceScreen() {
                 else -> ThemeMode.Dark
             })
         })
+        JListItem("Liquid Glass", subtitle = "Refractive lens & vibrancy on floating controls", icon = JI.Spark, trailing = {
+            JSwitch(liquidGlass, {
+                liquidGlass = it
+                AppState.updateLiquidGlassEnabled(it)
+            })
+        })
+        if (liquidGlass) {
+            var blurDp by remember { mutableStateOf(AppState.glassBlur) }
+            var refrHeight by remember { mutableStateOf(AppState.glassRefractionHeight) }
+            var refrAmount by remember { mutableStateOf(AppState.glassRefractionAmount) }
+            var tintOpacity by remember { mutableStateOf(AppState.glassTintOpacity) }
+            var depthEffect by remember { mutableStateOf(AppState.glassDepthEffect) }
+            var chromatic by remember { mutableStateOf(AppState.glassChromaticAberration) }
+            val previewBackdrop = rememberLayerBackdrop()
+
+            JCard(Modifier.fillMaxWidth(), radius = 28.dp, padding = 16.dp) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(112.dp)
+                        .clip(SquircleShape(20.dp)),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .layerBackdrop(previewBackdrop)
+                            .background(Brush.linearGradient(listOf(c.primary, c.info, c.accent)))
+                            .starOrnaments(c.onPrimary, StarSpec(60.dp, 20.dp, 140.dp, 0.25f), StarSpec(260.dp, 70.dp, 120.dp, 0.22f))
+                            .padding(16.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            JArabic("بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ", t.arabicTitle, c.onPrimary)
+                            JText("Drag sliders below to tune refraction", t.bodyS, c.onPrimary.copy(alpha = 0.85f))
+                        }
+                    }
+                    CompositionLocalProvider(LocalBackdrop provides previewBackdrop) {
+                        JGlassPill("Live glass preview", Modifier.align(Alignment.Center))
+                    }
+                }
+                GlassSliderRow("Blur radius", "${blurDp.roundToInt()} dp", blurDp / 24f) { f ->
+                    val v = f * 24f
+                    blurDp = v
+                    AppState.updateGlassBlur(v)
+                }
+                GlassSliderRow("Refraction height", "${refrHeight.roundToInt()} dp", refrHeight / 32f) { f ->
+                    val v = f * 32f
+                    refrHeight = v
+                    AppState.updateGlassRefractionHeight(v)
+                }
+                GlassSliderRow("Refraction amount", "${refrAmount.roundToInt()} dp", refrAmount / 48f) { f ->
+                    val v = f * 48f
+                    refrAmount = v
+                    AppState.updateGlassRefractionAmount(v)
+                }
+                GlassSliderRow("Tint opacity", "${(tintOpacity * 100).roundToInt()}%", (tintOpacity - 0.05f) / 0.80f) { f ->
+                    val v = 0.05f + f * 0.80f
+                    tintOpacity = v
+                    AppState.updateGlassTintOpacity(v)
+                }
+                JListItem("3D depth edge", icon = JI.Layers, trailing = {
+                    JSwitch(depthEffect, {
+                        depthEffect = it
+                        AppState.updateGlassDepthEffect(it)
+                    })
+                })
+                JListItem("Chromatic dispersion", icon = JI.Spark, trailing = {
+                    JSwitch(chromatic, {
+                        chromatic = it
+                        AppState.updateGlassChromaticAberration(it)
+                    })
+                })
+                JButton(
+                    "Reset glass defaults",
+                    {
+                        AppState.resetGlassDefaults()
+                        blurDp = AppState.glassBlur
+                        refrHeight = AppState.glassRefractionHeight
+                        refrAmount = AppState.glassRefractionAmount
+                        tintOpacity = AppState.glassTintOpacity
+                        depthEffect = AppState.glassDepthEffect
+                        chromatic = AppState.glassChromaticAberration
+                    },
+                    style = JButtonStyle.Tonal,
+                    height = 42.dp,
+                )
+            }
+        }
         JSectionLabel("App Font")
         JText("Default is device system font. You can change to any other font:", t.bodyS, c.onSurfaceVariant)
         AppFont.values().forEach { fontOption ->
@@ -470,26 +598,11 @@ fun AppearanceScreen() {
 
 @Composable
 fun NotificationSettingsScreen() {
-    val c = Jawhar.colors
-    val t = Jawhar.type
-    val items = listOf(
-        Triple("Daily reminder", "Every day at 8:00 PM", JI.Bell), Triple("Streak reminders", "Before your streak ends", JI.Flame), Triple("Daily challenge", "When a new one is ready", JI.Target),
-        Triple("Leaderboard updates", "Weekly results on Monday", JI.Trophy), Triple("Product news", "New features and tips", JI.Info),
-    )
-    val states = remember { mutableStateOf(listOf(AppState.notificationsEnabled, true, true, false, false)) }
-    Page {
-        BigTitle("Notifications")
-        items.forEachIndexed { i, (title, sub, ic) ->
-            JListItem(title, subtitle = sub, icon = ic, trailing = {
-                JSwitch(states.value[i], { v ->
-                    states.value = states.value.toMutableList().also { it[i] = v }
-                    if (i == 0) AppState.updateNotificationsEnabled(v)
-                })
-            })
-        }
-        JListItem("Reminder time", icon = JI.Clock, trailing = { JText("8:00 PM", t.labelL, c.onSurfaceVariant); JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle) })
-        JInfoCard("Quiet hours", "Reminders follow your phone Do Not Disturb settings.", icon = JI.Moon)
+    if (!AppState.isLoggedIn() && !AppState.galleryEnabled) {
+        RedirectToGetStarted()
+        return
     }
+    NotificationSettingsScreenWired()
 }
 
 @Composable
@@ -638,7 +751,17 @@ fun LeaderboardScreen() {
         cta = {
             if (current != null) {
                 Row(
-                    Modifier.fillMaxWidth().softShadow(SquircleShape(28.dp), 14.dp, 0.3f).clip(SquircleShape(28.dp)).background(c.primaryContainer).padding(horizontal = 16.dp, vertical = 16.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .jawharGlass(
+                            shape = RoundedCornerShape(28.dp),
+                            fallbackShape = SquircleShape(28.dp),
+                            tintColor = c.primaryContainer,
+                            fallbackAlpha = 1f,
+                            minGlassAlpha = 0.72f,
+                            shadowElevation = 14.dp,
+                        )
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -708,6 +831,17 @@ fun NotificationSettingsScreenWired() {
     var pendingUpdate by remember { mutableStateOf<kotlinx.serialization.json.JsonObject?>(null) }
 
     LaunchedEffect(retryTick) {
+        if (AppState.galleryEnabled && !AppState.isLoggedIn()) {
+            settings = com.meher.jawhar.data.api.NotificationSettingsDto(
+                id = 0,
+                in_app_enabled = true,
+                email_enabled = false,
+                push_enabled = false,
+                reminder_time = "20:00",
+            )
+            loading = false
+            return@LaunchedEffect
+        }
         loading = true
         try {
             settings = api.notificationSettings()

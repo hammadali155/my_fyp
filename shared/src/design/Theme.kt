@@ -29,6 +29,8 @@ object Jawhar {
 fun JawharTheme(
     dark: Boolean = isSystemInDarkTheme(),
     appFont: AppFont = AppFont.System,
+    liquidGlassEnabled: Boolean = true,
+    glassConfig: JawharGlassConfig = JawharGlassConfig(),
     content: @Composable () -> Unit,
 ) {
     val c = if (dark) JawharDarkColors else JawharLightColors
@@ -50,7 +52,12 @@ fun JawharTheme(
             outline = c.outline, outlineVariant = c.outlineVariant,
         )
     }
-    CompositionLocalProvider(LocalJawharColors provides c, LocalJawharType provides type) {
+    CompositionLocalProvider(
+        LocalJawharColors provides c,
+        LocalJawharType provides type,
+        LocalLiquidGlassEnabled provides liquidGlassEnabled,
+        LocalGlassConfig provides glassConfig,
+    ) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }

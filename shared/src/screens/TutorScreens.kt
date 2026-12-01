@@ -55,9 +55,12 @@ fun BoxScope.Composer(value: String, onValueChange: (String) -> Unit) {
             .fillMaxWidth()
             .padding(start = 24.dp, end = 24.dp, bottom = bottom)
             .height(56.dp)
-            .softShadow(CapsuleShape, 14.dp, 0.3f)
-            .clip(CapsuleShape)
-            .background(c.bgSurface.copy(alpha = 0.95f))
+            .jawharGlass(
+                shape = CapsuleShape,
+                tintColor = c.bgSurface,
+                fallbackAlpha = 0.95f,
+                shadowElevation = 14.dp,
+            )
             .padding(start = 20.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -245,9 +248,14 @@ fun TutorInputBar(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 12.dp)
-            .background(c.bgSurface.copy(alpha = 0.95f))
-            .clip(CapsuleShape)
-            .softShadow(CapsuleShape, 14.dp, 0.3f),
+            .height(56.dp)
+            .jawharGlass(
+                shape = CapsuleShape,
+                tintColor = c.bgSurface,
+                fallbackAlpha = 0.95f,
+                shadowElevation = 14.dp,
+            )
+            .padding(start = 20.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

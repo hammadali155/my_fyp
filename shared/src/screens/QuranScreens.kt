@@ -428,7 +428,17 @@ fun AyahReaderScreen(showPopup: Boolean = false) {
         cta = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                    Modifier.weight(1f).height(56.dp).softShadow(CapsuleShape, 14.dp, 0.3f).clip(CapsuleShape).background(c.bgSurface.copy(alpha = 0.94f)).tappable { val v = selectedVerse(); if (!analysing && v != null) analyse(v) }.padding(horizontal = 22.dp),
+                    Modifier
+                        .weight(1f)
+                        .height(56.dp)
+                        .jawharGlass(
+                            shape = CapsuleShape,
+                            tintColor = c.bgSurface,
+                            fallbackAlpha = 0.94f,
+                            shadowElevation = 14.dp,
+                        )
+                        .tappable { val v = selectedVerse(); if (!analysing && v != null) analyse(v) }
+                        .padding(horizontal = 22.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {

@@ -52,7 +52,13 @@ fun App() {
         ThemeMode.Light -> false
         ThemeMode.Dark -> true
     }
-    JawharTheme(dark = dark, appFont = AppState.appFont) {
+    UpdateSystemBars(dark = dark)
+    JawharTheme(
+        dark = dark,
+        appFont = AppState.appFont,
+        liquidGlassEnabled = AppState.liquidGlassEnabled,
+        glassConfig = AppState.glassConfig(),
+    ) {
         val nav = remember { JNav(Dest.Splash) }
         val session = remember { ScreenSession() }
         val canHandleBack = nav.canGoBack || (nav.current in Dest.TabDestinations && nav.current != Dest.Home)

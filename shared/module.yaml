@@ -16,6 +16,7 @@ dependencies:
   - $compose.hotReload.runtimeApi
   - $libs.androidx.lifecycle.viewmodel.compose
   - $libs.androidx.lifecycle.runtime.compose
+  - $libs.kyant.backdrop
 
 dependencies@android:
   - $compose.uiTooling

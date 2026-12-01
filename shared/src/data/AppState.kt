@@ -10,6 +10,7 @@ import com.meher.jawhar.data.api.Session
 import com.meher.jawhar.data.storage.SettingsStorage
 import com.meher.jawhar.data.storage.createSettingsStorage
 import com.meher.jawhar.design.AppFont
+import com.meher.jawhar.design.JawharGlassConfig
 
 val LocalApi = compositionLocalOf { ApiClient() }
 
@@ -31,6 +32,13 @@ object AppState {
     var showTranslation by mutableStateOf(true)
     var dailyGoalMinutes by mutableStateOf(10)
     var notificationsEnabled by mutableStateOf(true)
+    var liquidGlassEnabled by mutableStateOf(true)
+    var glassBlur by mutableStateOf(6f)
+    var glassRefractionHeight by mutableStateOf(16f)
+    var glassRefractionAmount by mutableStateOf(24f)
+    var glassTintOpacity by mutableStateOf(0.35f)
+    var glassDepthEffect by mutableStateOf(true)
+    var glassChromaticAberration by mutableStateOf(true)
 
     init {
         loadSettings()
@@ -55,6 +63,13 @@ object AppState {
         showTranslation = storage.getBoolean("settings.show_translation", true)
         dailyGoalMinutes = storage.getInt("settings.daily_goal_minutes", 10)
         notificationsEnabled = storage.getBoolean("settings.notifications_enabled", true)
+        liquidGlassEnabled = storage.getBoolean("settings.liquid_glass_enabled", true)
+        glassBlur = storage.getFloat("settings.glass_blur", 6f).coerceIn(0f, 24f)
+        glassRefractionHeight = storage.getFloat("settings.glass_refraction_height", 16f).coerceIn(0f, 32f)
+        glassRefractionAmount = storage.getFloat("settings.glass_refraction_amount", 24f).coerceIn(0f, 48f)
+        glassTintOpacity = storage.getFloat("settings.glass_tint_opacity", 0.35f).coerceIn(0.05f, 0.85f)
+        glassDepthEffect = storage.getBoolean("settings.glass_depth_effect", true)
+        glassChromaticAberration = storage.getBoolean("settings.glass_chromatic_aberration", true)
     }
 
     fun updateThemeMode(mode: ThemeMode) {
@@ -96,6 +111,63 @@ object AppState {
         notificationsEnabled = enabled
         storage.putBoolean("settings.notifications_enabled", enabled)
     }
+
+    fun updateLiquidGlassEnabled(enabled: Boolean) {
+        liquidGlassEnabled = enabled
+        storage.putBoolean("settings.liquid_glass_enabled", enabled)
+    }
+
+    fun updateGlassBlur(blurDp: Float) {
+        val v = blurDp.coerceIn(0f, 24f)
+        glassBlur = v
+        storage.putFloat("settings.glass_blur", v)
+    }
+
+    fun updateGlassRefractionHeight(heightDp: Float) {
+        val v = heightDp.coerceIn(0f, 32f)
+        glassRefractionHeight = v
+        storage.putFloat("settings.glass_refraction_height", v)
+    }
+
+    fun updateGlassRefractionAmount(amountDp: Float) {
+        val v = amountDp.coerceIn(0f, 48f)
+        glassRefractionAmount = v
+        storage.putFloat("settings.glass_refraction_amount", v)
+    }
+
+    fun updateGlassTintOpacity(opacity: Float) {
+        val v = opacity.coerceIn(0.05f, 0.85f)
+        glassTintOpacity = v
+        storage.putFloat("settings.glass_tint_opacity", v)
+    }
+
+    fun updateGlassDepthEffect(enabled: Boolean) {
+        glassDepthEffect = enabled
+        storage.putBoolean("settings.glass_depth_effect", enabled)
+    }
+
+    fun updateGlassChromaticAberration(enabled: Boolean) {
+        glassChromaticAberration = enabled
+        storage.putBoolean("settings.glass_chromatic_aberration", enabled)
+    }
+
+    fun resetGlassDefaults() {
+        updateGlassBlur(6f)
+        updateGlassRefractionHeight(16f)
+        updateGlassRefractionAmount(24f)
+        updateGlassTintOpacity(0.35f)
+        updateGlassDepthEffect(true)
+        updateGlassChromaticAberration(true)
+    }
+
+    fun glassConfig(): JawharGlassConfig = JawharGlassConfig(
+        blurDp = glassBlur,
+        refractionHeightDp = glassRefractionHeight,
+        refractionAmountDp = glassRefractionAmount,
+        tintOpacity = glassTintOpacity,
+        depthEffect = glassDepthEffect,
+        chromaticAberration = glassChromaticAberration,
+    )
 
     fun isLoggedIn(): Boolean = Session.accessToken != null
     fun isAuthenticated(): Boolean = Session.accessToken != null || isGuestMode

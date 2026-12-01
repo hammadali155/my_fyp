@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +40,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 enum class JTab(val label: String, val icon: JI) {
     Home("Home", JI.Home),
@@ -50,20 +54,24 @@ enum class JTab(val label: String, val icon: JI) {
 @Composable
 fun JFloatingNav(selected: JTab, onSelect: (JTab) -> Unit, modifier: Modifier = Modifier) {
     val c = Jawhar.colors
+    val glassActive = isLiquidGlassActive()
     Row(
         modifier
             .fillMaxWidth()
             .height(68.dp)
-            .softShadow(CapsuleShape, 16.dp, 0.3f)
-            .clip(CapsuleShape)
-            .background(c.bgSurface.copy(alpha = 0.94f))
+            .jawharGlass(
+                shape = CapsuleShape,
+                tintColor = c.bgSurface,
+                fallbackAlpha = 0.94f,
+                shadowElevation = 16.dp,
+            )
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         JTab.values().forEach { tab ->
             val on = tab == selected
             val animatedTabBg by animateColorAsState(
-                targetValue = if (on) c.primaryContainer else Color.Transparent,
+                targetValue = if (on) c.primaryContainer.copy(alpha = if (glassActive) 0.52f else 1f) else Color.Transparent,
                 animationSpec = motion(JawharMotion.effectsDefault()),
             )
             val animatedTint by animateColorAsState(
@@ -119,9 +127,14 @@ fun JDialog(
             Modifier
                 .align(Alignment.Center)
                 .width(312.dp)
-                .softShadow(SquircleShape(34.dp), 24.dp, 0.4f)
-                .clip(SquircleShape(34.dp))
-                .background(c.bgSurface)
+                .jawharGlass(
+                    shape = RoundedCornerShape(34.dp),
+                    fallbackShape = SquircleShape(34.dp),
+                    tintColor = c.bgSurface,
+                    fallbackAlpha = 1f,
+                    minGlassAlpha = 0.78f,
+                    shadowElevation = 24.dp,
+                )
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -171,9 +184,14 @@ fun JBottomSheet(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .softShadow(SquircleTop(48.dp), 24.dp, 0.4f)
-                    .clip(SquircleTop(48.dp))
-                    .background(c.bgSurface)
+                    .jawharGlass(
+                        shape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp),
+                        fallbackShape = SquircleTop(48.dp),
+                        tintColor = c.bgSurface,
+                        fallbackAlpha = 1f,
+                        minGlassAlpha = 0.78f,
+                        shadowElevation = 24.dp,
+                    )
                     .padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 24.dp + LocalBottomInset.current),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -208,17 +226,21 @@ fun JScreen(
     val top = LocalTopInset.current
     val extraBottom = (LocalBottomInset.current - 24.dp).coerceAtLeast(0.dp)
     val hasBottom = tab != null || cta != null
+    val backdrop = rememberLayerBackdrop()
+    val glassActive = LocalLiquidGlassEnabled.current && !JawharMotion.reduced && com.kyant.backdrop.isRenderEffectSupported()
     Box(modifier.fillMaxSize().background(background)) {
-        val base = Modifier.fillMaxSize()
-        Column(
-            (if (scroll) base.verticalScroll(scrollState ?: rememberScrollState()) else base).padding(horizontal = horizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            Spacer(Modifier.height((top + topSpace - spacing).coerceAtLeast(0.dp)))
-            content()
-            Spacer(Modifier.height(if (hasBottom) 120.dp else 32.dp))
+        Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(background)) {
+            val base = Modifier.fillMaxSize()
+            Column(
+                (if (scroll) base.verticalScroll(scrollState ?: rememberScrollState()) else base).padding(horizontal = horizontalPadding),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                Spacer(Modifier.height((top + topSpace - spacing).coerceAtLeast(0.dp)))
+                content()
+                Spacer(Modifier.height(if (hasBottom) 120.dp else 32.dp))
+            }
         }
-        if (hasBottom) {
+        if (hasBottom && !glassActive) {
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -227,21 +249,23 @@ fun JScreen(
                     .background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to background, 1f to background)),
             )
         }
-        if (tab != null) {
-            Box(Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 22.dp + extraBottom)) {
-                JFloatingNav(tab, onTab)
+        CompositionLocalProvider(LocalBackdrop provides backdrop) {
+            if (tab != null) {
+                Box(Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 22.dp + extraBottom)) {
+                    JFloatingNav(tab, onTab)
+                }
             }
-        }
-        if (cta != null) {
-            Box(Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 22.dp + extraBottom)) {
-                cta()
+            if (cta != null) {
+                Box(Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 22.dp + extraBottom)) {
+                    cta()
+                }
             }
+            Box(Modifier.fillMaxWidth().padding(top = top + 8.dp, start = 16.dp, end = 16.dp)) {
+                if (onBack != null) JFloatingButton(backIcon, onBack, Modifier.align(Alignment.CenterStart))
+                if (title != null) JGlassPill(title, Modifier.align(Alignment.Center))
+                if (rightIcon != null) JFloatingButton(rightIcon, onRight, Modifier.align(Alignment.CenterEnd))
+            }
+            if (overlay != null) overlay()
         }
-        Box(Modifier.fillMaxWidth().padding(top = top + 8.dp, start = 16.dp, end = 16.dp)) {
-            if (onBack != null) JFloatingButton(backIcon, onBack, Modifier.align(Alignment.CenterStart))
-            if (title != null) JGlassPill(title, Modifier.align(Alignment.Center))
-            if (rightIcon != null) JFloatingButton(rightIcon, onRight, Modifier.align(Alignment.CenterEnd))
-        }
-        if (overlay != null) overlay()
     }
 }

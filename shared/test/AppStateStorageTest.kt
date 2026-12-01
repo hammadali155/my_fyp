@@ -145,5 +145,31 @@ class AppStateStorageTest {
 
         AppState.updateOnboardingCompleted(true)
         assertTrue(AppState.onboardingCompleted)
+
+        AppState.updateLiquidGlassEnabled(false)
+        assertFalse(AppState.liquidGlassEnabled)
+        AppState.updateLiquidGlassEnabled(true)
+        assertTrue(AppState.liquidGlassEnabled)
+
+        AppState.updateGlassBlur(10f)
+        assertEquals(10f, AppState.glassBlur)
+        AppState.updateGlassRefractionHeight(20f)
+        assertEquals(20f, AppState.glassRefractionHeight)
+        AppState.updateGlassRefractionAmount(32f)
+        assertEquals(32f, AppState.glassRefractionAmount)
+        AppState.updateGlassTintOpacity(0.25f)
+        assertEquals(0.25f, AppState.glassTintOpacity)
+        AppState.updateGlassDepthEffect(false)
+        assertFalse(AppState.glassDepthEffect)
+        AppState.updateGlassChromaticAberration(false)
+        assertFalse(AppState.glassChromaticAberration)
+
+        AppState.resetGlassDefaults()
+        assertEquals(6f, AppState.glassBlur)
+        assertEquals(16f, AppState.glassRefractionHeight)
+        assertEquals(24f, AppState.glassRefractionAmount)
+        assertEquals(0.35f, AppState.glassTintOpacity)
+        assertTrue(AppState.glassDepthEffect)
+        assertTrue(AppState.glassChromaticAberration)
     }
 }
