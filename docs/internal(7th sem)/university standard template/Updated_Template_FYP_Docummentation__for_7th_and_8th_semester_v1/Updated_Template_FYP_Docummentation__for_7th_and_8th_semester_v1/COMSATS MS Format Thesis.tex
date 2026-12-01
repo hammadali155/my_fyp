@@ -1,0 +1,216 @@
+
+\documentclass[A4paper,12pt]{report}
+\usepackage[centertags]{amsmath}
+\usepackage{chapterbib}
+\usepackage{amsfonts}
+\usepackage{ulem}
+\usepackage{amssymb}
+\usepackage{tocloft}
+\usepackage{amsthm}
+\usepackage{epsfig}
+\usepackage[table,xcdraw]{xcolor}
+\usepackage{graphicx}
+\usepackage{newlfont}
+\usepackage{pdflscape}
+\usepackage{hyperref}
+\usepackage{mathtools}
+
+\usepackage{ragged2e}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{sectsty}
+\usepackage{amsmath,latexsym}
+\usepackage{amssymb}
+\usepackage{etoolbox}
+\usepackage{longtable}
+\usepackage{tocloft}
+\usepackage{setspace}
+\usepackage{amsfonts}
+\usepackage{amsthm}
+\usepackage{float}
+\usepackage{epsfig}
+\usepackage{epstopdf}
+\usepackage{textpos}
+\usepackage{placeins}
+% for not including : after figure/table number in caption
+\usepackage[labelsep=space]{caption}
+%\usepackage{caption}
+\usepackage{color}
+\usepackage{tocloft}
+\usepackage{setspace,kantlipsum}
+\usepackage[hmargin=1.4in,hmargin=1.4in]{geometry}
+\usepackage{mathptmx}
+\usepackage{titlesec}
+% next 3 lines for reducing space to default before and after section/headings etc.
+\titlespacing{\section}{0pt}{\parskip}{-\parskip}
+\titlespacing{\subsection}{0pt}{\parskip}{-\parskip}
+\titlespacing{\subsubsection}{0pt}{\parskip}{-\parskip}
+
+\usepackage{lscape}
+\makeatletter
+\setlength{\@fptop}{0pt}
+\makeatother
+\usepackage{booktabs,threeparttable}
+\sectionfont{\fontsize{13.5}{15}\selectfont}%                   Faculty of Grad Studies insists on this!?
+\subsectionfont{\fontsize{12.5}{15}\selectfont}
+\newgeometry{left=1.5in,right=1.0in,top=1in,bottom=1in}
+% THEOREMS ---------------------------------------------------------------
+\theoremstyle{plain}
+\newtheorem{thm}{Theorem}[section]
+\newtheorem{cor}[thm]{Corollary}
+\newtheorem{lem}[thm]{Lemma}
+\newtheorem{Proposition}[thm]{Proposition}
+\newtheorem{opn}[thm]{}
+\renewcommand\cftchapfont{\fontsize{13}{13}\selectfont\bfseries}
+\renewcommand\cftsecfont{\fontsize{13}{13}\selectfont}
+\renewcommand\cftsubsecfont{\fontsize{13}{13}\selectfont}
+\renewcommand\cftloftitlefont{\fontsize{14.5}{14.5}\selectfont\bfseries}
+\renewcommand\cftlottitlefont{\fontsize{14.5}{14.5}\selectfont\bfseries}
+\renewcommand\cfttoctitlefont{\fontsize{14.5}{14.5}\selectfont\bfseries}
+%\chapternumberfont{\centering\fontsize{17}{17}\selectfont}
+%\chaptertitlefont{\centering\fontsize{17}{17}\selectfont\vfill}
+%\titleclass{\chapter}{page}
+\titleformat{\chapter}[display]{\filcenter\bfseries\fontsize{17}{17}\selectfont}{{\chaptername} \thechapter}{17pt}{}%[\break]%[\vfill]
+\titlespacing{\chapter}{0pt}{6ex plus 1fill}{10ex plus 1fill}
+\theoremstyle{definition}
+\newtheorem{defn}{Definition}[section]
+\renewcommand*\listfigurename{\par\hbox{LIST OF FIGURES \strut}\hrule height .05cm}
+\renewcommand*\listtablename{\par\hbox{LIST OF TABLES \strut}\hrule height .05cm}
+\theoremstyle{remark}
+\newtheorem{rem}{Remark}[section]
+%\titleformat{\chapter}[display]
+%{\normalfont\huge\bfseries\centering}{\centering\chaptertitlename\ \thechapter}{100pt}{\Huge}
+%\titlespacing{\chapter}
+%{50pt}{50pt}{40pt}
+%\renewcommand*{\refname}{} % This will define heading of bibliography to be empty, so you can...
+\renewcommand{\cftpartleader}{\cftdotfill{\cftdotsep}} % for parts
+\renewcommand{\cftchapleader}{\cftdotfill{\cftdotsep}} % for chapters
+\renewcommand\bibname{}
+%for table of content, figure, and table pages. setting space before and after
+\renewcommand\cftbeforetoctitleskip{0cm}
+\renewcommand\cftbeforeloftitleskip{0cm}
+\renewcommand\cftbeforelottitleskip{0cm}
+\renewcommand\cftaftertoctitleskip{0.5cm}
+\renewcommand\cftafterloftitleskip{0.5cm}
+\renewcommand\cftafterlottitleskip{0.5cm}
+% for having equal length in table of content entries (chapters)
+%\setlength\cftparskip{-2pt}
+\setlength\cftbeforechapskip{0pt}
+
+\numberwithin{equation}{section}
+\renewcommand{\theequation}{\thesection.\arabic{equation}}
+\renewcommand{\contentsname}{\hfill TABLE OF CONTENTS \hfill}
+\titleformat*{\section}{\large\bfseries}
+\titleformat*{\subsection}{\fontsize{4.6mm}{4.6mm}\selectfont\bfseries}
+\renewcommand*\cftfigpresnum{Fig~}
+\settowidth{\cftfignumwidth}{\cftfigpresnum}
+\renewcommand{\cftfigaftersnumb}{\quad\quad~}
+\newlength\mylen
+\settowidth{\mylen}{\cfttabpresnum\cfttabaftersnum}
+\addtolength{\cfttabnumwidth}{\mylen}
+\setlength\cfttabindent{0pt}
+\setlength\cftfigindent{0pt}
+\newcolumntype{a}{>{\columncolor{classicrose}}S{p{8.5cm}}}
+
+
+
+%for having equal space in list
+\makeatletter
+%\show\@chapter of table 
+\def\@chapter[#1]#2{\ifnum \c@secnumdepth >\m@ne
+                         \refstepcounter{chapter}%
+                         \typeout{\@chapapp\space\thechapter.}%
+                         \addcontentsline{toc}{chapter}%
+                                   {\protect\numberline{\thechapter}#1}%
+                    \else
+                      \addcontentsline{toc}{chapter}{#1}%
+                    \fi
+                    \chaptermark{#1}%
+%                    \addtocontents{lof}{\protect\addvspace{10\p@}}% 
+%                    \addtocontents{lot}{\protect\addvspace{10\p@}}%
+                    \if@twocolumn
+                      \@topnewpage[\@makechapterhead{#2}]%
+                    \else
+                      \@makechapterhead{#2}%
+                      \@afterheading
+                    \fi}
+\makeatother
+
+%for having equal space in references
+\let\oldthebibliography\thebibliography
+\let\endoldthebibliography\endthebibliography
+\renewenvironment{thebibliography}[1]{
+  \begin{oldthebibliography}{#1}
+    \setlength{\itemsep}{0em}
+   % \setlength{\parskip}{0em}
+}
+{
+  \end{oldthebibliography}
+}
+
+\begin{document}
+
+% INITIAL PAGES
+\input{sections/initial_pages}
+
+% CHAPTER 1
+\begin{spacing}{1.5}
+\pagenumbering{arabic}% Arabic page numbers (and reset to 1)
+\chapter{Introduction}
+\thispagestyle{empty}
+\end{spacing}
+\newpage
+
+\begin{spacing}{1.5}
+\vspace{1cm} % adjust space after title
+\input{sections/chapter1}
+\end{spacing}
+
+% CHAPTER 2
+\chapter{Project Requirements}
+\thispagestyle{empty}
+\newpage
+\begin{spacing}{1.5}
+\input{sections/chapter2}
+\end{spacing}
+
+% CHAPTER 3
+\chapter{System Overview}
+\thispagestyle{empty}
+\newpage
+\begin{spacing}{1.5}
+\input{sections/chapter3}
+\end{spacing}
+
+% CHAPTER 4
+\chapter{Implementation and Testing}
+\thispagestyle{empty}
+\newpage
+\begin{spacing}{1.5}
+\input{sections/chapter4}
+\end{spacing}
+\newpage
+
+% CHAPTER 5
+\chapter{Conclusion and Future Work}
+\thispagestyle{empty}
+\newpage
+\begin{spacing}{1.5}
+\input{sections/conclusions}
+\end{spacing}
+
+\clearpage
+\section*{References}
+\addcontentsline{toc}{chapter}{References}
+\begingroup
+  \renewcommand{\chapter}[2]{} % Suppresses the template's automatic chapter title page
+  \bibliographystyle{plain}
+  \bibliography{project_references}
+\endgroup
+
+% CHAPTER APPENDIX
+\input{sections/appendix}
+
+\end{document}
+
+
