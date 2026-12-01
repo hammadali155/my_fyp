@@ -4,10 +4,14 @@ Status recorded 2026-11-30. The fixed sample definition, exclusions and held-out
 
 | Parser | Status |
 | --- | --- |
-| CamelParser2.0 (MLE + CATiB) | **NOT MEASURED — sidecar unavailable; fake-adapter validation only** |
+| CamelParser2.0 (MLE + CATiB) | **NOT MEASURED — baseline not rerun after the 2026-12-01 sidecar fix; fake-adapter validation only** |
 | Farasa / ArabicRBGParser | **NOT MEASURED — real QCRI artifacts absent** |
 
 No accuracy numbers are claimed. No real scoring stdout or disagreement CSV was produced, so none is checked in.
+
+## Sidecar timeout root cause (fixed 2026-12-01)
+
+The vendored `dependency_parser/biaff_parser.py::parse` called `Parser.load(parse_model)` on every `/parse` request, reloading the BERT/CATiB model each time. Measured parses took 26–79s while the backend aborted at 30s; the frontend reported a timeout/unreachable error. The sidecar now loads the SuPar parser once at startup and reuses it, and `/health` reports `loaded:true` only after that initialization completes. The backend timeout is 120s and an actual parser timeout returns `504` instead of the misleading `503`. After the fix, the same machine measured 18.7s for the first request after restart and 6.4s for the next (a 16-token sentence took 5.8s). The 1000-verse baseline has not been rerun.
 
 ## Protocol (for a rerun with a working sidecar)
 

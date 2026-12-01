@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     nahw_parser_url: str = "http://localhost:8765"
     nahw_farasa_parser_url: str = "http://localhost:8766"
     nahw_default_parser: str = "camelparser2.0"
-    nahw_parser_timeout_seconds: float = 30.0
+    nahw_parser_timeout_seconds: float = 120.0
 
     redis_url: str = "redis://localhost:6379/0"
     cache_enabled: bool = False

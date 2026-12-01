@@ -399,6 +399,29 @@ async def test_parse_accepts_farasa_parser_selection(client, seed_quran_data, mo
 
 
 @pytest.mark.asyncio
+async def test_parse_timeout_returns_504(client, seed_quran_data, monkeypatch):
+    class _TimeoutClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, json):
+            raise httpx.TimeoutException("timed out")
+
+    monkeypatch.setattr(httpx, "AsyncClient", _TimeoutClient)
+
+    resp = await client.post("/api/v1/nahw/parse", json={"text": "كتب الطالب"})
+
+    assert resp.status_code == 504
+    assert "timed out" in resp.json()["detail"].lower()
+
+
+@pytest.mark.asyncio
 async def test_parse_rejects_unknown_parser(client, seed_quran_data):
     resp = await client.post("/api/v1/nahw/parse", json={"text": "كتب الطالب", "parser": "stanza"})
     assert resp.status_code == 422

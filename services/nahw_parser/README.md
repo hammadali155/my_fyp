@@ -40,13 +40,14 @@ Set in `backend/.env` or environment:
 NAHW_PARSER_URL=http://127.0.0.1:8765
 NAHW_FARASA_PARSER_URL=http://127.0.0.1:8766
 NAHW_DEFAULT_PARSER=camelparser2.0
-NAHW_PARSER_TIMEOUT_SECONDS=15
+NAHW_PARSER_TIMEOUT_SECONDS=120
 ```
 
-The backend tries corpus-first Nahw. If text is not in the corpus and is not marked Quranic, it routes `POST /nahw/parse` to the selected parser (`parser`: `camelparser2.0` or `farasa`; default `NAHW_DEFAULT_PARSER`) and returns machine-parsed tokens labeled by parser name. If the selected sidecar is unreachable, backend returns `503`; malformed/empty payload returns `502`.
+The backend tries corpus-first Nahw. If text is not in the corpus and is not marked Quranic, it routes `POST /nahw/parse` to the selected parser (`parser`: `camelparser2.0` or `farasa`; default `NAHW_DEFAULT_PARSER`) and returns machine-parsed tokens labeled by parser name. If the selected sidecar is unreachable, backend returns `503`; a timeout returns `504`; malformed/empty payload returns `502`.
 
 ## Notes
 
+- The dependency parser is loaded once during startup and reused for every request; `/health` reports `loaded:true` only after that model is ready.
 - CATiB rows are normalized in `app.py` (`dep_label ---/--/_ -> ROOT`, `pos` from `ud=` feature).
 - This is a machine parser, not corpus gold. The frontend labels non-corpus parse results as machine-parsed with the parser name.
 - For Farasa, run `services/farasa_nahw_parser/` (see its README for QCRI research-only license and manual artifact requirements) and select `"parser":"farasa"` from the backend/UI.

@@ -533,7 +533,7 @@ fun NahwInputScreen() {
                 Box(Modifier.size(28.dp).clip(CircleShape).background(c.bgSurfaceHigh).tappable { text = "" }, contentAlignment = Alignment.Center) { JIcon(JI.Close, size = 14.dp, tint = c.onSurfaceVariant, strokeWidth = 2.dp) }
             }
         }
-        JText("The first machine parse can take up to ~15 seconds while the model warms up.", t.bodyS, c.onSurfaceSubtle)
+        JText("Parsing can take a few seconds; the parser model is warmed when the sidecar starts.", t.bodyS, c.onSurfaceSubtle)
         if (loading) {
             JSkeleton(Modifier.fillMaxWidth().height(120.dp), radius = 34.dp)
         }

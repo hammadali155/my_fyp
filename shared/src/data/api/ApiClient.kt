@@ -3,6 +3,7 @@ package com.meher.jawhar.data.api
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.patch
@@ -341,6 +342,7 @@ suspend fun ApiClient.nahwParse(
 ): NahwParseResponseDto =
     http.post("$currentBaseUrl/api/v1/nahw/parse") {
         contentType(ContentType.Application.Json)
+        timeout { requestTimeoutMillis = 120_000 }
         setBody(NahwParseRequestDto(text, isQuranic, parser))
     }.body()
 
