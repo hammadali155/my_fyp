@@ -26,6 +26,7 @@ Learners study Classical Arabic through the Quran. Core domains:
 ## Current State (update this section as work lands)
 
 Done and tested:
+- Render deploy fixes (2026-12-01): `af458d94019b` is dialect-aware (PostgreSQL direct check constraints, SQLite batch rebuild; the downgrade now removes the checks), `Settings.database_url_asyncpg` maps Supabase `sslmode` to asyncpg `ssl` and `postgres://` to `postgresql+asyncpg://`, the Render build installs the `postgres` and `llm` extras with `--no-dev`/`--no-sync`, and `.github/workflows/keep-alive.yml` exists. The live `fyp-obss` redeploy and Supabase corpus seed remain manual. Tests: `backend/tests/test_migrations.py`, `backend/tests/test_config.py`.
 - Demo-fixes pass (2026-11-30, `docs/plans/2026-11-30-demo-fixes.md`, no commits): Nahw machine parsing for arbitrary sentences with `GET /api/v1/nahw/parsers` + `scripts/run_nahw_sidecar.sh` (CamelParser2.0 on :8765; Farasa reported unavailable, never silently faked); pure-Kotlin dependency forest (`shared/src/nahw/NahwTree.kt`, `NahwDisplay`, cross-verse, sentence headers, machine badge); reader "Analyse verse" on the selected ayah. Quran metadata embedded from Tanzil `quran-data.xml` (`backend/app/db/quran_metadata.py`, `app/services/quran_metadata.py`, `scripts/generate_quran_metadata.py`, `scripts/backfill_quran_metadata.py`, `GET /quran/juz`, bookmark `text_uthmani`/`translation_en`, `verses` juz/hizb/page backfilled 6236/6236); Quran tabs (Surahs/Juz/Bookmarks), reader paging + per-ayah bookmark toggle + Load more; Home continue-learning + daily challenge from `/path/plan` + `/challenges/daily`; Tutor composer send + `TutorChatArg`, server-detail 503, retry, New chat, `GET /api/v1/tutor/sessions/{id}` resume; idempotent `POST /decks/starter` (`STARTER_DECK_SIZE=50`, `provisionStarterDeck`, Vocabulary auto-provision once); NOTICE Tanzil `quran-data.xml` attribution; `backend/README.md` docs. Backend `uv sync --extra llm`.
 - `NOTE: scripts/seed_default_deck.py` keeps its own `Most Frequent Roots` seeding for its tested contract; provisioning for app users goes through `ensure_starter_deck`. Real Gemini smoke (2026-12-01, `GEMINI_MODEL=gemini-3.5-flash-lite`, 1,048,576 input / 65,536 output tokens): `POST /tutor/chat` answered in ~2.4s grounded on 1:1 (root `سمو`, citation 1:1); `/tutor/chat/stream` delivered token events + `done`; a fiqh question was refused; 200:1 was reported not found with `unresolved_references`. `llm_client` now maps both `httpx` and `httpx2` transport errors (google-genai 3.3 uses `httpx2`) to retryable `LLMTransientError`; default model moved from `gemini-2.0-flash` (rejected for new API keys) to `gemini-3.5-flash-lite`. The shared Ktor clients now use a 60s request / 10s connect timeout so a slow Tutor reply does not hit the platform default.
 - Remaining-phases integration (2026-11-30, branch `feat/demo-readiness`; not merged to `master`): shared `xp_events` ledger (`2f9c1a7e4b6d`), Redis cache, Nahw evaluation harness, SRS deferrals, admin/CMS, in-app notifications, and gamification are landed. Migration history is linear with head `9b3d5f7a1c42`; rate limiting remains explicitly out of scope.
@@ -268,25 +269,29 @@ The specs and code disagree in places; decide, then align both:
 
 **Backend:** Render free web service (native Python, not Docker — Render free tier doesn't support Docker) + Supabase free PostgreSQL.
 - `render.yaml` at repo root — declares the `jawhar-backend` service, `rootDir: backend`, health check at `/health/live`, auto-deploy on push.
-- **Render dashboard settings:**
-  - **Build command:** `pip install uv && uv sync --frozen --no-cache && uv run alembic upgrade head`
-  - **Start command:** `uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- **Render dashboard settings (existing `fyp-obss` service):**
+  - **Build command:** `pip install uv && uv sync --frozen --no-cache --no-dev --extra postgres --extra llm && uv run --no-sync alembic upgrade head`
+  - **Start command:** `uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+  - `--extra postgres` is required for asyncpg; `--extra llm` is required for the Tutor; `uv run --no-sync` keeps the built environment.
 - **Env vars to set in Render dashboard** (`.env` is gitignored; `.env.example` is the template):
-  - `DATABASE_URL` — Supabase PostgreSQL connection string (`postgresql+asyncpg://...`)
+  - `DATABASE_URL` — Supabase PostgreSQL connection string; use `?ssl=require` (asyncpg rejects libpq's `sslmode`; the app normalizes it, but `ssl` is explicit)
   - `JWT_SECRET` — strong random string (Render can generate)
   - `GEMINI_API_KEY` — only if using the AI tutor; leave empty to disable
+  - `GEMINI_MODEL` — `gemini-3.5-flash-lite`
+  - `PYTHON_VERSION` — `3.11.18`
   - `CORS_ORIGINS` — include your frontend/domain(s)
   - `DEBUG` — `false` in production
-- Supabase: create a free project, copy the PostgreSQL connection string (with `?sslmode=require` if needed) into `DATABASE_URL`.
+- Supabase: create a free project and copy the **Session Pooler** URI (port 5432). The transaction pooler (6543) also needs `&prepared_statement_cache_size=0`.
+- **Seed the corpus once** after the first successful deploy: from `backend/`, with `DATABASE_URL` pointed at Supabase, run `uv run --no-sync alembic upgrade head`, `uv run --no-sync python ../scripts/ingest_quran.py`, `uv run --no-sync python ../scripts/seed_lessons.py`. The corpus lives in gitignored `data/`; Render cannot seed it.
 
 **Keep-alive (Render free tier spins down after 15 min inactivity):**
-- External cron job (e.g. cron-job.org or UptimeRobot) pings `/health/live` every 5 minutes.
-- Set `RENDER_BACKEND_URL` secret in GitHub repo settings if using GitHub Actions instead.
+- `.github/workflows/keep-alive.yml` pings `/health/live` every 10 minutes.
+- Set `RENDER_BACKEND_URL` as a GitHub repository secret.
 
 **Frontend:**
 - Android: build APK locally (`./kotlin build`), distribute manually — no hosting needed.
 - Web (optional): `webApp` is a Compose Multiplatform wasm-js target; deploy to GitHub Pages / Netlify (free).
-- Desktop: local JVM app, users run it themselves — not hosted. Update `shared/src@jvm/data/api/ApiClient.jvm.kt` `defaultApiBaseUrl()` to your Render URL when live.
+- Desktop: local JVM app, users run it themselves — not hosted. If the Render URL changes, update `RENDER_API_BASE_URL` in `shared/src/data/api/ApiClient.kt`; keep `defaultApiBaseUrl()` pointing at localhost.
 
-**Before first deploy:** smoke-test locally — `uv sync && uv run alembic upgrade head && uv run fastapi dev app/main.py`, then `curl http://localhost:8000/health/live`.
+**Before first deploy:** smoke-test locally — `uv sync --extra postgres --extra llm && uv run alembic upgrade head && uv run fastapi dev app/main.py`, then `curl http://localhost:8000/health/live`.
 

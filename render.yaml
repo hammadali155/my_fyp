@@ -5,10 +5,12 @@ services:
     plan: free
     region: oregon
     rootDir: backend
-    buildCommand: "pip install uv && uv sync --frozen --no-cache && uv run alembic upgrade head"
-    startCommand: "uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT"
+    buildCommand: "pip install uv && uv sync --frozen --no-cache --no-dev --extra postgres --extra llm && uv run --no-sync alembic upgrade head"
+    startCommand: "uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port $PORT"
     healthCheckPath: /health/live
     envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.18"
       - key: DATABASE_URL
         sync: false
       - key: JWT_SECRET
@@ -26,7 +28,7 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
-        value: gemini-2.0-flash
+        value: gemini-3.5-flash-lite
       - key: DEBUG
         value: "false"
     autoDeploy: true
