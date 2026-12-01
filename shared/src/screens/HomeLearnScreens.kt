@@ -775,7 +775,10 @@ fun DailyChallengeScreen() {
         return
     }
     if (!AppState.isLoggedIn()) {
-        AuthWelcomeScreen(nav)
+        LaunchedEffect(Unit) {
+            nav.reset(Dest.GetStarted)
+        }
+        Box(Modifier.fillMaxSize())
         return
     }
 

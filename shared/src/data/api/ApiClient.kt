@@ -110,11 +110,46 @@ object Session {
     var accessToken: String? = null
     var refreshToken: String? = null
     var userName: String? = null
+    var userEmail: String? = null
+
+    fun save(
+        storage: com.meher.jawhar.data.storage.SettingsStorage,
+        access: String?,
+        refresh: String?,
+        name: String?,
+        email: String? = null,
+    ) {
+        accessToken = access
+        refreshToken = refresh
+        userName = name
+        if (email != null) userEmail = email
+
+        storage.putString("auth.access_token", access)
+        storage.putString("auth.refresh_token", refresh)
+        storage.putString("auth.user_name", name)
+        if (email != null) storage.putString("auth.user_email", email)
+    }
+
+    fun load(storage: com.meher.jawhar.data.storage.SettingsStorage) {
+        accessToken = storage.getString("auth.access_token")
+        refreshToken = storage.getString("auth.refresh_token")
+        userName = storage.getString("auth.user_name")
+        userEmail = storage.getString("auth.user_email")
+    }
 
     fun clear() {
+        clear(com.meher.jawhar.data.AppState.storage)
+    }
+
+    fun clear(storage: com.meher.jawhar.data.storage.SettingsStorage) {
         accessToken = null
         refreshToken = null
         userName = null
+        userEmail = null
+        storage.remove("auth.access_token")
+        storage.remove("auth.refresh_token")
+        storage.remove("auth.user_name")
+        storage.remove("auth.user_email")
     }
 }
 
@@ -124,9 +159,8 @@ object AuthApi {
             contentType(ContentType.Application.Json)
             setBody(LoginRequestDto(email, password))
         }.body()
-        Session.accessToken = res.tokens.access_token
-        Session.refreshToken = res.tokens.refresh_token
-        Session.userName = res.user.name
+        Session.save(com.meher.jawhar.data.AppState.storage, res.tokens.access_token, res.tokens.refresh_token, res.user.name, res.user.email)
+        com.meher.jawhar.data.AppState.updateOnboardingCompleted(true)
         return res
     }
 
@@ -135,9 +169,8 @@ object AuthApi {
             contentType(ContentType.Application.Json)
             setBody(RegisterRequestDto(email = email, name = name, password = password))
         }.body()
-        Session.accessToken = res.tokens.access_token
-        Session.refreshToken = res.tokens.refresh_token
-        Session.userName = res.user.name
+        Session.save(com.meher.jawhar.data.AppState.storage, res.tokens.access_token, res.tokens.refresh_token, res.user.name, res.user.email)
+        com.meher.jawhar.data.AppState.updateOnboardingCompleted(true)
         return res
     }
 
@@ -147,8 +180,7 @@ object AuthApi {
             contentType(ContentType.Application.Json)
             setBody(RefreshTokenRequestDto(refreshToken))
         }.body()
-        Session.accessToken = res.access_token
-        Session.refreshToken = res.refresh_token
+        Session.save(com.meher.jawhar.data.AppState.storage, res.access_token, res.refresh_token, Session.userName, Session.userEmail)
         return res
     }
 

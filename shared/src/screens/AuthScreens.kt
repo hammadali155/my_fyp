@@ -69,6 +69,8 @@ fun SplashScreen() {
         kotlinx.coroutines.delay(100)
         if (com.meher.jawhar.data.AppState.isLoggedIn()) {
             nav.reset(Dest.Home)
+        } else if (com.meher.jawhar.data.AppState.onboardingCompleted) {
+            nav.reset(Dest.GetStarted)
         } else {
             nav.go(Dest.Welcome1)
         }
@@ -82,6 +84,8 @@ fun SplashScreen() {
             .tappable {
                 if (com.meher.jawhar.data.AppState.isLoggedIn()) {
                     nav.reset(Dest.Home)
+                } else if (com.meher.jawhar.data.AppState.onboardingCompleted) {
+                    nav.reset(Dest.GetStarted)
                 } else {
                     nav.go(Dest.Welcome1)
                 }
@@ -219,6 +223,7 @@ fun WelcomeScreen(page: Int = 0) {
                                     pagerState.animateScrollToPage(currentPage + 1)
                                 }
                             } else {
+                                com.meher.jawhar.data.AppState.updateOnboardingCompleted(true)
                                 nav.go(Dest.GetStarted)
                             }
                         },
@@ -236,7 +241,10 @@ fun WelcomeScreen(page: Int = 0) {
                         .align(Alignment.TopEnd)
                         .padding(top = top + 10.dp, end = 24.dp)
                         .graphicsLayer { alpha = skipAlpha }
-                        .tappable(enabled = !isLast) { nav.go(Dest.GetStarted) },
+                        .tappable(enabled = !isLast) {
+                            com.meher.jawhar.data.AppState.updateOnboardingCompleted(true)
+                            nav.go(Dest.GetStarted)
+                        },
                 )
             }
         },

@@ -207,9 +207,17 @@ internal fun PlacementResultStep(picks: List<Int?>, onReview: () -> Unit, onBuil
 fun DailyGoalScreen() {
     val nav = LocalNav.current
     val c = Jawhar.colors
-    var picked by remember { mutableStateOf(1) }
     val goals = listOf(Triple("5", "Casual", "A few cards a day"), Triple("10", "Regular", "Steady, one short lesson"), Triple("15", "Serious", "A lesson and a review"), Triple("25", "Intense", "Fastest progress"))
-    Page(cta = { JButton("Continue", { nav.go(Dest.NotifPermission) }) }) {
+    val currentMinutes = com.meher.jawhar.data.AppState.dailyGoalMinutes
+    var picked by remember {
+        mutableStateOf(goals.indexOfFirst { it.first.toIntOrNull() == currentMinutes }.takeIf { it >= 0 } ?: 1)
+    }
+    Page(cta = {
+        JButton("Continue", {
+            com.meher.jawhar.data.AppState.updateDailyGoalMinutes(goals[picked].first.toInt())
+            if (nav.canGoBack) nav.back() else nav.go(Dest.NotifPermission)
+        })
+    }) {
         BigTitle("Set a daily goal", "How much time can you give Arabic each day?")
         goals.forEachIndexed { i, (m, t, sub) ->
             val on = picked == i

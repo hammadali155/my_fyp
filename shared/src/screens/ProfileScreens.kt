@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -132,6 +133,15 @@ fun LeaderboardScreenPreview() {
 }
 
 @Composable
+private fun RedirectToGetStarted() {
+    val nav = LocalNav.current
+    LaunchedEffect(Unit) {
+        nav.reset(Dest.GetStarted)
+    }
+    Box(Modifier.fillMaxSize())
+}
+
+@Composable
 fun BadgesScreen() {
     val nav = LocalNav.current
     val api = LocalApi.current
@@ -139,7 +149,7 @@ fun BadgesScreen() {
     val t = Jawhar.type
 
     if (!AppState.isLoggedIn()) {
-        AuthWelcomeScreen(nav)
+        RedirectToGetStarted()
         return
     }
 
@@ -202,7 +212,7 @@ fun ProfileScreen() {
     val t = Jawhar.type
 
     if (!AppState.isLoggedIn()) {
-        AuthWelcomeScreen(nav)
+        RedirectToGetStarted()
         return
     }
 
@@ -265,7 +275,7 @@ fun SettingsScreen(showLogout: Boolean = false, showDelete: Boolean = false) {
     val scope = rememberCoroutineScope()
     val c = Jawhar.colors
     val t = Jawhar.type
-    var reminders by remember { mutableStateOf(true) }
+    var reminders by remember { mutableStateOf(AppState.notificationsEnabled) }
     var logout by remember { mutableStateOf(showLogout) }
     var delete by remember { mutableStateOf(showDelete) }
     Page(overlay = {
@@ -276,17 +286,26 @@ fun SettingsScreen(showLogout: Boolean = false, showDelete: Boolean = false) {
                 nav.reset(Dest.GetStarted)
             }
         }, { logout = false }, icon = JI.Logout)
-        if (delete) JDialog("Delete your account?", "All progress, streaks and bookmarks will be permanently removed. This cannot be undone.", "Delete", { nav.reset(Dest.GetStarted) }, { delete = false }, icon = JI.Trash, destructive = true)
+        if (delete) JDialog("Delete your account?", "All progress, streaks and bookmarks will be permanently removed. This cannot be undone.", "Delete", {
+            AppState.logout()
+            nav.reset(Dest.GetStarted)
+        }, { delete = false }, icon = JI.Trash, destructive = true)
     }) {
         JText("Settings", t.headlineL, c.onSurface)
         JSectionLabel("Account")
         JListItem("Edit profile", icon = JI.User, onClick = { nav.go(Dest.EditProfile) })
         JListItem("Password", icon = JI.Lock, onClick = { nav.go(Dest.Forgot) })
         JSectionLabel("Learning")
-        JListItem("Daily goal", icon = JI.Target, trailing = { JText("10 min", t.labelL, c.onSurfaceVariant); JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle) }, onClick = { nav.go(Dest.DailyGoal) })
-        JListItem("Reminders", icon = JI.Bell, trailing = { JSwitch(reminders, { reminders = it }) }, onClick = { nav.go(Dest.NotifSettings) })
+        JListItem("Daily goal", icon = JI.Target, trailing = { JText("${AppState.dailyGoalMinutes} min", t.labelL, c.onSurfaceVariant); JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle) }, onClick = { nav.go(Dest.DailyGoal) })
+        JListItem("Reminders", icon = JI.Bell, trailing = {
+            JSwitch(reminders, {
+                reminders = it
+                AppState.updateNotificationsEnabled(it)
+            })
+        }, onClick = { nav.go(Dest.NotifSettings) })
         JSectionLabel("Appearance")
-        JListItem("Theme", icon = JI.Moon, trailing = { JText("System", t.labelL, c.onSurfaceVariant); JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle) }, onClick = { nav.go(Dest.Appearance) })
+        JListItem("Theme", icon = JI.Moon, trailing = { JText(AppState.themeMode.name, t.labelL, c.onSurfaceVariant); JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle) }, onClick = { nav.go(Dest.Appearance) })
+        JListItem("App Font", icon = JI.Doc, trailing = { JText(AppState.appFont.displayName, t.labelL, c.onSurfaceVariant); JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle) }, onClick = { nav.go(Dest.Appearance) })
         JListItem("Reading options", icon = JI.Sliders, onClick = { nav.go(Dest.Appearance) })
         JSectionLabel("More")
         JListItem("Help and About", icon = JI.Help, onClick = { nav.go(Dest.Help) })
@@ -378,29 +397,72 @@ fun AppearanceScreen() {
             ThemeMode.Dark -> 2
         }
     }
-    var size by remember { mutableStateOf(0.6f) }
-    var translit by remember { mutableStateOf(true) }
-    var translation by remember { mutableStateOf(true) }
+    var size by remember { mutableStateOf(AppState.arabicTextSize) }
+    var translit by remember { mutableStateOf(AppState.showTransliteration) }
+    var translation by remember { mutableStateOf(AppState.showTranslation) }
     Page {
         BigTitle("Appearance")
         JSectionLabel("Theme")
         JSegmented(listOf("System", "Light", "Dark"), themeIndex, { index ->
             themeIndex = index
-            AppState.themeMode = when (index) {
+            AppState.updateThemeMode(when (index) {
                 0 -> ThemeMode.System
                 1 -> ThemeMode.Light
                 else -> ThemeMode.Dark
-            }
+            })
         })
+        JSectionLabel("App Font")
+        JText("Default is device system font. You can change to any other font:", t.bodyS, c.onSurfaceVariant)
+        AppFont.values().forEach { fontOption ->
+            val selected = AppState.appFont == fontOption
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(SquircleShape(18.dp))
+                    .background(if (selected) c.primaryContainer else c.bgSurfaceVariant)
+                    .tappable { AppState.updateAppFont(fontOption) }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        JText(fontOption.displayName, t.titleS, if (selected) c.onPrimaryContainer else c.onSurface)
+                        if (fontOption == AppFont.System) {
+                            JTag("Default", background = c.bgSurface, color = c.onSurfaceVariant)
+                        }
+                    }
+                    JText(fontOption.description, t.bodyS, c.onSurfaceVariant)
+                }
+                if (selected) {
+                    Box(Modifier.size(24.dp).clip(CircleShape).background(c.primary), contentAlignment = Alignment.Center) {
+                        JIcon(JI.Check, size = 14.dp, tint = c.onPrimary, strokeWidth = 2.dp)
+                    }
+                }
+            }
+        }
         JSectionLabel("Arabic text size")
-        JSlider(size, { size = it })
+        JSlider(size, {
+            size = it
+            AppState.updateArabicTextSize(it)
+        })
         JCard(Modifier.fillMaxWidth(), radius = 34.dp, padding = 20.dp) {
             JArabic("ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ", t.arabicQuranL.copy(fontSize = (22 + 24 * size).sp, lineHeight = (40 + 40 * size).sp), c.onSurface, Modifier.fillMaxWidth())
             if (translit) JText("Al-ḥamdu lillāhi rabbil-’ālamīn", t.translit, c.onSurfaceVariant)
             if (translation) JText("Praise belongs to God, Lord of all the worlds.", t.bodyM, c.onSurface, Modifier.padding(top = 4.dp))
         }
-        JListItem("Show transliteration", icon = JI.Doc, trailing = { JSwitch(translit, { translit = it }) })
-        JListItem("Show translation", icon = JI.Globe, trailing = { JSwitch(translation, { translation = it }) })
+        JListItem("Show transliteration", icon = JI.Doc, trailing = {
+            JSwitch(translit, {
+                translit = it
+                AppState.updateShowTransliteration(it)
+            })
+        })
+        JListItem("Show translation", icon = JI.Globe, trailing = {
+            JSwitch(translation, {
+                translation = it
+                AppState.updateShowTranslation(it)
+            })
+        })
         JListItem("App language", icon = JI.Globe, trailing = { JText("English", t.labelL, c.onSurfaceVariant); JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle) })
     }
 }
@@ -413,11 +475,16 @@ fun NotificationSettingsScreen() {
         Triple("Daily reminder", "Every day at 8:00 PM", JI.Bell), Triple("Streak reminders", "Before your streak ends", JI.Flame), Triple("Daily challenge", "When a new one is ready", JI.Target),
         Triple("Leaderboard updates", "Weekly results on Monday", JI.Trophy), Triple("Product news", "New features and tips", JI.Info),
     )
-    val states = remember { mutableStateOf(listOf(true, true, true, false, false)) }
+    val states = remember { mutableStateOf(listOf(AppState.notificationsEnabled, true, true, false, false)) }
     Page {
         BigTitle("Notifications")
         items.forEachIndexed { i, (title, sub, ic) ->
-            JListItem(title, subtitle = sub, icon = ic, trailing = { JSwitch(states.value[i], { v -> states.value = states.value.toMutableList().also { it[i] = v } }) })
+            JListItem(title, subtitle = sub, icon = ic, trailing = {
+                JSwitch(states.value[i], { v ->
+                    states.value = states.value.toMutableList().also { it[i] = v }
+                    if (i == 0) AppState.updateNotificationsEnabled(v)
+                })
+            })
         }
         JListItem("Reminder time", icon = JI.Clock, trailing = { JText("8:00 PM", t.labelL, c.onSurfaceVariant); JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle) })
         JInfoCard("Quiet hours", "Reminders follow your phone Do Not Disturb settings.", icon = JI.Moon)
@@ -458,7 +525,7 @@ fun ProgressScreen() {
         return
     }
     if (!AppState.isLoggedIn()) {
-        AuthWelcomeScreen(nav)
+        RedirectToGetStarted()
         return
     }
 
@@ -537,7 +604,7 @@ fun LeaderboardScreen() {
         return
     }
     if (!AppState.isLoggedIn()) {
-        AuthWelcomeScreen(nav)
+        RedirectToGetStarted()
         return
     }
 
