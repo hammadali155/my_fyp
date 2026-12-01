@@ -96,35 +96,106 @@ fun buildJawharType(
     )
 }
 
+enum class AppFont(val displayName: String, val description: String) {
+    System("System", "Default device system font"),
+    PlusJakartaSans("Plus Jakarta Sans", "Modern geometric sans-serif"),
+    Amiri("Amiri", "Classical Arabic Naskh & serif"),
+    Scheherazade("Scheherazade New", "Traditional Quranic Arabic typography"),
+    NotoSans("Noto Sans", "Clean, high-legibility universal typography"),
+    Serif("System Serif", "Classic editorial serif typography"),
+}
+
 val DefaultJawharType: JawharType = buildJawharType(
-    display = FontFamily.Serif,
-    ui = FontFamily.SansSerif,
+    display = FontFamily.Default,
+    ui = FontFamily.Default,
     translit = FontFamily.Serif,
     quran = FontFamily.Serif,
     wordBold = FontFamily.Serif,
     wordRegular = FontFamily.Serif,
-    heading = FontFamily.Serif,
-    arabicUi = FontFamily.SansSerif,
+    heading = FontFamily.Default,
+    arabicUi = FontFamily.Default,
 )
 
 @Composable
-fun rememberJawharType(): JawharType {
-    val display = FontFamily(Font(Res.font.fraunces_semibold, FontWeight.SemiBold))
-    val ui = FontFamily(
+fun rememberJawharType(appFont: AppFont = AppFont.System): JawharType {
+    val amiriQuran = FontFamily(Font(Res.font.amiri_quran_regular, FontWeight.Normal))
+    val amiriBold = FontFamily(Font(Res.font.amiri_bold, FontWeight.Bold))
+    val scheherazadeBold = FontFamily(Font(Res.font.scheherazade_new_bold, FontWeight.Bold))
+    val scheherazadeRegular = FontFamily(Font(Res.font.scheherazade_new_regular, FontWeight.Normal))
+    val newsreaderItalic = FontFamily(Font(Res.font.newsreader_italic, FontWeight.Normal, FontStyle.Italic))
+    val frauncesSemiBold = FontFamily(Font(Res.font.fraunces_semibold, FontWeight.SemiBold))
+    val plusJakarta = FontFamily(
         Font(Res.font.plus_jakarta_sans_regular, FontWeight.Normal),
         Font(Res.font.plus_jakarta_sans_medium, FontWeight.Medium),
         Font(Res.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
         Font(Res.font.plus_jakarta_sans_bold, FontWeight.Bold),
     )
-    val translit = FontFamily(Font(Res.font.newsreader_italic, FontWeight.Normal, FontStyle.Italic))
-    val quran = FontFamily(Font(Res.font.amiri_quran_regular, FontWeight.Normal))
-    val wordBold = FontFamily(Font(Res.font.scheherazade_new_bold, FontWeight.Bold))
-    val wordRegular = FontFamily(Font(Res.font.scheherazade_new_regular, FontWeight.Normal))
-    val heading = FontFamily(Font(Res.font.amiri_bold, FontWeight.Bold))
-    val arabicUi = FontFamily(
+    val notoSansArabic = FontFamily(
         Font(Res.font.noto_sans_arabic_regular, FontWeight.Normal),
         Font(Res.font.noto_sans_arabic_medium, FontWeight.Medium),
         Font(Res.font.noto_sans_arabic_semibold, FontWeight.SemiBold),
     )
-    return buildJawharType(display, ui, translit, quran, wordBold, wordRegular, heading, arabicUi)
+
+    return when (appFont) {
+        AppFont.System -> buildJawharType(
+            display = FontFamily.Default,
+            ui = FontFamily.Default,
+            translit = FontFamily.Serif,
+            quran = amiriQuran,
+            wordBold = scheherazadeBold,
+            wordRegular = scheherazadeRegular,
+            heading = FontFamily.Default,
+            arabicUi = FontFamily.Default,
+        )
+        AppFont.PlusJakartaSans -> buildJawharType(
+            display = frauncesSemiBold,
+            ui = plusJakarta,
+            translit = newsreaderItalic,
+            quran = amiriQuran,
+            wordBold = scheherazadeBold,
+            wordRegular = scheherazadeRegular,
+            heading = amiriBold,
+            arabicUi = notoSansArabic,
+        )
+        AppFont.Amiri -> buildJawharType(
+            display = amiriBold,
+            ui = amiriQuran,
+            translit = newsreaderItalic,
+            quran = amiriQuran,
+            wordBold = amiriBold,
+            wordRegular = amiriQuran,
+            heading = amiriBold,
+            arabicUi = amiriBold,
+        )
+        AppFont.Scheherazade -> buildJawharType(
+            display = scheherazadeBold,
+            ui = scheherazadeRegular,
+            translit = newsreaderItalic,
+            quran = scheherazadeRegular,
+            wordBold = scheherazadeBold,
+            wordRegular = scheherazadeRegular,
+            heading = scheherazadeBold,
+            arabicUi = scheherazadeRegular,
+        )
+        AppFont.NotoSans -> buildJawharType(
+            display = notoSansArabic,
+            ui = notoSansArabic,
+            translit = newsreaderItalic,
+            quran = amiriQuran,
+            wordBold = scheherazadeBold,
+            wordRegular = scheherazadeRegular,
+            heading = notoSansArabic,
+            arabicUi = notoSansArabic,
+        )
+        AppFont.Serif -> buildJawharType(
+            display = FontFamily.Serif,
+            ui = FontFamily.Serif,
+            translit = newsreaderItalic,
+            quran = amiriQuran,
+            wordBold = scheherazadeBold,
+            wordRegular = scheherazadeRegular,
+            heading = FontFamily.Serif,
+            arabicUi = FontFamily.Serif,
+        )
+    }
 }

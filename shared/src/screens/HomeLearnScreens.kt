@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -83,7 +84,10 @@ fun HomeScreen() {
     val top = LocalTopInset.current
 
     if (!AppState.isAuthenticated()) {
-        AuthWelcomeScreen(nav)
+        LaunchedEffect(Unit) {
+            nav.reset(Dest.GetStarted)
+        }
+        Box(Modifier.fillMaxSize())
         return
     }
 
@@ -261,32 +265,7 @@ fun HomeScreen() {
     }
 }
 
-@Composable
-fun AuthWelcomeScreen(nav: JNav) {
-    val c = Jawhar.colors
-    val t = Jawhar.type
-    Page(
-        back = false,
-        scroll = false,
-    ) {
-        Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Box(Modifier.size(144.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(144.dp).starOrnaments(Jawhar.colors.accent, StarSpec(72.dp, 72.dp, 140.dp, 0.3f)))
-                Box(Modifier.size(104.dp).clip(CircleShape).background(c.primaryContainer), contentAlignment = Alignment.Center) {
-                    JIcon(JI.Spark, size = 52.dp, tint = c.onPrimaryContainer, strokeWidth = 1.6.dp)
-                }
-            }
-            BigTitle("Welcome to Jawhar", "Learn Classical Arabic through the Quran", center = true)
-            Spacer(Modifier.height(24.dp))
-            Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                JButton("Log in", { nav.go(Dest.LogIn) }, Modifier.fillMaxWidth(), height = 48.dp)
-                JButton("Sign up", { nav.go(Dest.SignUp) }, Modifier.fillMaxWidth(), JButtonStyle.Tonal, height = 48.dp)
-                JButton("Continue as guest", { AppState.enterGuestMode() }, Modifier.fillMaxWidth(), JButtonStyle.Neutral, height = 48.dp)
-            }
-            JText("Guest mode lets you explore the app. Log in to save your progress.", t.bodyS, c.onSurfaceSubtle, Modifier.fillMaxWidth(), TextAlign.Center)
-        }
-    }
-}
+
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

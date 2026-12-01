@@ -28,10 +28,11 @@ object Jawhar {
 @Composable
 fun JawharTheme(
     dark: Boolean = isSystemInDarkTheme(),
+    appFont: AppFont = AppFont.System,
     content: @Composable () -> Unit,
 ) {
     val c = if (dark) JawharDarkColors else JawharLightColors
-    val type = rememberJawharType()
+    val type = rememberJawharType(appFont)
     val scheme = if (dark) {
         darkColorScheme(
             primary = c.primary, onPrimary = c.onPrimary, primaryContainer = c.primaryContainer,
