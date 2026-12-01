@@ -66,7 +66,7 @@ Free-tier deployment of the Jawhar backend (FastAPI) on **Render** with a **Supa
 | `DEBUG` | `false` | No |
 | `LOG_LEVEL` | `INFO` | No |
 | `GEMINI_API_KEY` | Only if using AI tutor; leave empty to disable | No |
-| `GEMINI_MODEL` | `gemini-2.0-flash` | No |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | No |
 
 5. Click **Create Web Service**. Render will:
    - Clone the repo

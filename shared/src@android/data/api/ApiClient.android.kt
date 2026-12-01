@@ -10,6 +10,10 @@ import io.ktor.serialization.kotlinx.json.json
 actual fun createHttpClient(): HttpClient = HttpClient(OkHttp) {
     expectSuccess = true
     install(ContentNegotiation) { json(apiJson) }
+    install(HttpTimeout) {
+        requestTimeoutMillis = 60_000
+        connectTimeoutMillis = 10_000
+    }
 }
 
 actual fun defaultApiBaseUrl(): String = "http://10.0.2.2:8000"

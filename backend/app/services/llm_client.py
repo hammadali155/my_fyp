@@ -12,6 +12,13 @@ from fastapi import Depends
 from app.core.config import get_settings
 from app.core.logging import get_logger
 
+try:
+    import httpx2
+except ImportError:
+    _TRANSPORT_ERRORS: tuple[type[BaseException], ...] = (httpx.HTTPError,)
+else:
+    _TRANSPORT_ERRORS = (httpx.HTTPError, httpx2.HTTPError)
+
 logger = get_logger("services.llm")
 
 MessageRole = Literal["user", "assistant"]
@@ -191,7 +198,7 @@ class GeminiLLMClient(LLMClient):
             if exc.code == 429 or exc.code >= 500:
                 raise LLMTransientError(f"Gemini API returned {exc.code}") from exc
             raise LLMError(f"Gemini API rejected the request ({exc.code})") from exc
-        except httpx.HTTPError as exc:
+        except _TRANSPORT_ERRORS as exc:
             raise LLMTransientError("Gemini transport error") from exc
 
         text = response.text
@@ -259,7 +266,7 @@ class GeminiLLMClient(LLMClient):
             if exc.code == 429 or exc.code >= 500:
                 raise LLMTransientError(f"Gemini API returned {exc.code}") from exc
             raise LLMError(f"Gemini API rejected the request ({exc.code})") from exc
-        except httpx.HTTPError as exc:
+        except _TRANSPORT_ERRORS as exc:
             raise LLMTransientError("Gemini transport error") from exc
 
 

@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["*"]
 
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-2.0-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     gemini_timeout_seconds: float = 20.0
     gemini_max_retries: int = 2
     gemini_retry_backoff_seconds: float = 0.5
