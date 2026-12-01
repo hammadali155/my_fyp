@@ -22,6 +22,8 @@ class BookmarkResponse(BaseModel):
     updated_at: datetime
     surah_number: int | None = None
     ayah_number: int | None = None
+    text_uthmani: str | None = None
+    translation_en: str | None = None
 
 
 class BookmarkListResponse(BaseModel):

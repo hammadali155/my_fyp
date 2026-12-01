@@ -69,6 +69,22 @@ class VerseListResponse(BaseModel):
     surah: SurahResponse | None = None
 
 
+class JuzSummaryItem(BaseModel):
+    juz_number: int
+    start_surah_number: int
+    start_surah_name: str
+    start_ayah_number: int
+    end_surah_number: int
+    end_surah_name: str
+    end_ayah_number: int
+    verse_count: int
+
+
+class JuzListResponse(BaseModel):
+    items: list[JuzSummaryItem]
+    total: int
+
+
 class SearchMatchItem(BaseModel):
     surah_number: int
     surah_name_english: str

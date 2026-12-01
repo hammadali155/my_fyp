@@ -9,12 +9,17 @@ entry states the source, its licence, and what this project changed.
 
 - **Source:** https://tanzil.net (mirrors: King Fahd Complex, qul.tarteel.ai)
 - **Files used:** `quran-uthmani.txt`, `quran-imlaei.txt`,
-  `translation-en.txt` (Saheeh International), `translation-ur.txt`.
+  `translation-en.txt` (Saheeh International), `translation-ur.txt`, and
+  `quran-data.xml` (surah metadata + juz/hizb/page markers; CC BY 3.0),
+  https://tanzil.net/res/text/metadata/quran-data.xml.
 - **Licence:** Creative Commons Attribution 3.0 (CC BY 3.0).
 - **Attribution:** "Tanzil Project" (https://tanzil.net).
 - **Changes:** verse text is stored byte-for-byte in `verses.text_uthmani` /
   `verses.text_imlaei`; translations are stored as-is. No orthographic
-  normalisation is applied to the Quranic text.
+  normalisation is applied to the Quranic text. `quran-data.xml` markers are
+  embedded verbatim into `backend/app/db/quran_metadata.py` (no corpus text is
+  copied) and used to backfill `verses.juz_number` / `hizb_number` /
+  `page_number`.
 
 ## 2. Extended Quranic Treebank (EQTB) — morphology and syntax
 

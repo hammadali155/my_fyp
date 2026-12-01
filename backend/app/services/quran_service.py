@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+from bisect import bisect_right
+from typing import cast
+
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.logging import get_logger
+from app.db.quran_metadata import JUZ_STARTS
+from app.db.seed_data import SURAHS_DATA
 from app.models.quran import Surah, Verse, Word
-from app.schemas.quran import SearchMatchItem
+from app.schemas.quran import JuzSummaryItem, SearchMatchItem
 from app.services.morphology_service import normalize_arabic
 
 logger = get_logger("services.quran")
@@ -19,6 +24,19 @@ def _is_arabic(text: str) -> bool:
 
 def _is_latin(text: str) -> bool:
     return any(ch.isascii() and ch.isalpha() for ch in text)
+
+
+def _previous_verse(surah_number: int, ayah_number: int) -> tuple[int, int]:
+    if ayah_number > 1:
+        return surah_number, ayah_number - 1
+    counts = {
+        cast(int, surah["number"]): cast(int, surah["verse_count"])
+        for surah in SURAHS_DATA
+    }
+    previous = surah_number - 1
+    if previous < 1:
+        return 1, 1
+    return previous, counts[previous]
 
 
 class QuranService:
@@ -100,6 +118,52 @@ class QuranService:
 
         logger.debug("Retrieved %d verses out of %d total", len(verses), total)
         return verses, total
+
+    async def list_juz(self) -> list[JuzSummaryItem]:
+        surah_names = {
+            number: name
+            for number, name in (
+                await self.db.execute(select(Surah.number, Surah.name_english))
+            ).all()
+        }
+        fallback_names = {
+            cast(int, surah["number"]): cast(str, surah["name_english"])
+            for surah in SURAHS_DATA
+        }
+        names = {**fallback_names, **surah_names}
+
+        positions = (
+            await self.db.execute(
+                select(Surah.number, Verse.ayah_number).join(
+                    Surah, Verse.surah_id == Surah.id
+                )
+            )
+        ).all()
+        counts = [0] * len(JUZ_STARTS)
+        for surah_number, ayah_number in positions:
+            index = bisect_right(JUZ_STARTS, (surah_number, ayah_number)) - 1
+            if 0 <= index < len(counts):
+                counts[index] += 1
+
+        items: list[JuzSummaryItem] = []
+        for index, (surah_number, ayah_number) in enumerate(JUZ_STARTS):
+            if index + 1 < len(JUZ_STARTS):
+                end_surah, end_ayah = _previous_verse(*JUZ_STARTS[index + 1])
+            else:
+                end_surah, end_ayah = 114, 6
+            items.append(
+                JuzSummaryItem(
+                    juz_number=index + 1,
+                    start_surah_number=surah_number,
+                    start_surah_name=names.get(surah_number, ""),
+                    start_ayah_number=ayah_number,
+                    end_surah_number=end_surah,
+                    end_surah_name=names.get(end_surah, ""),
+                    end_ayah_number=end_ayah,
+                    verse_count=counts[index],
+                )
+            )
+        return items
 
     async def get_verse(self, verse_id: int) -> Verse:
         logger.debug("Fetching verse id=%d", verse_id)

@@ -7,6 +7,7 @@ from app.core.deps import DbSession
 from app.core.logging import get_logger
 from app.schemas.common import PaginatedParams
 from app.schemas.quran import (
+    JuzListResponse,
     QuranSearchResponse,
     RootRankItem,
     RootRankResponse,
@@ -45,6 +46,24 @@ async def list_surahs(
         return SurahListResponse(items=items, total=len(items))
 
     return await cached_json(cache, make_request_cache_key("quran:surahs", request), build)
+
+
+@router.get(
+    "/juz",
+    response_model=JuzListResponse,
+    summary="List the 30 Juz with their start/end verse and verse count",
+)
+async def list_juz(
+    request: Request,
+    db: DbSession,
+    cache: CacheClient = Depends(get_cache),
+) -> JuzListResponse:
+    async def build() -> JuzListResponse:
+        service = QuranService(db)
+        items = await service.list_juz()
+        return JuzListResponse(items=items, total=len(items))
+
+    return await cached_json(cache, make_request_cache_key("quran:juz", request), build)
 
 
 @router.get(
