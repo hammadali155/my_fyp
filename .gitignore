@@ -106,3 +106,4 @@ services/farasa_nahw_parser/vendor/
 services/farasa_nahw_parser/__pycache__/
 services/farasa_nahw_parser/.pytest_cache/
 services/farasa_nahw_parser/logs.txt
+.stignore

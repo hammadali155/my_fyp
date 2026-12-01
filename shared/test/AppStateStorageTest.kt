@@ -1,0 +1,149 @@
+package com.meher.jawhar.data
+
+import com.meher.jawhar.data.api.Session
+import com.meher.jawhar.data.storage.SettingsStorage
+import com.meher.jawhar.design.AppFont
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class InMemorySettingsStorage : SettingsStorage {
+    private val map = mutableMapOf<String, Any?>()
+
+    override fun getString(key: String, defaultValue: String?): String? =
+        map[key] as? String ?: defaultValue
+
+    override fun putString(key: String, value: String?) {
+        if (value == null) map.remove(key) else map[key] = value
+    }
+
+    override fun getBoolean(key: String, defaultValue: Boolean): Boolean =
+        map[key] as? Boolean ?: defaultValue
+
+    override fun putBoolean(key: String, value: Boolean) {
+        map[key] = value
+    }
+
+    override fun getInt(key: String, defaultValue: Int): Int =
+        (map[key] as? Number)?.toInt() ?: defaultValue
+
+    override fun putInt(key: String, value: Int) {
+        map[key] = value
+    }
+
+    override fun getFloat(key: String, defaultValue: Float): Float =
+        (map[key] as? Number)?.toFloat() ?: defaultValue
+
+    override fun putFloat(key: String, value: Float) {
+        map[key] = value
+    }
+
+    override fun remove(key: String) {
+        map.remove(key)
+    }
+
+    override fun clear() {
+        map.clear()
+    }
+}
+
+class AppStateStorageTest {
+    private lateinit var storage: InMemorySettingsStorage
+
+    @BeforeTest
+    fun setUp() {
+        storage = InMemorySettingsStorage()
+    }
+
+    @Test
+    fun defaultFontIsSystem() {
+        assertEquals(AppFont.System, AppState.appFont)
+    }
+
+    @Test
+    fun sessionSaveAndLoad() {
+        Session.save(storage, "access_123", "refresh_456", "Meher Ali", "meher@example.com")
+        assertEquals("access_123", Session.accessToken)
+        assertEquals("refresh_456", Session.refreshToken)
+        assertEquals("Meher Ali", Session.userName)
+        assertEquals("meher@example.com", Session.userEmail)
+
+        // Clear in-memory
+        Session.accessToken = null
+        Session.refreshToken = null
+        Session.userName = null
+        Session.userEmail = null
+
+        // Load back from storage
+        Session.load(storage)
+        assertEquals("access_123", Session.accessToken)
+        assertEquals("refresh_456", Session.refreshToken)
+        assertEquals("Meher Ali", Session.userName)
+        assertEquals("meher@example.com", Session.userEmail)
+        assertTrue(AppState.isLoggedIn())
+        assertTrue(AppState.isAuthenticated())
+    }
+
+    @Test
+    fun sessionClearRemovesAuthData() {
+        Session.save(storage, "acc", "ref", "User", "u@e.com")
+        assertTrue(Session.accessToken != null)
+
+        Session.clear(storage)
+        assertNull(Session.accessToken)
+        assertNull(Session.refreshToken)
+        assertNull(Session.userName)
+        assertNull(Session.userEmail)
+        assertNull(storage.getString("auth.access_token"))
+
+        Session.load(storage)
+        assertNull(Session.accessToken)
+        assertFalse(AppState.isLoggedIn())
+    }
+
+    @Test
+    fun appFontPersistence() {
+        AppState.updateAppFont(AppFont.Amiri)
+        assertEquals(AppFont.Amiri, AppState.appFont)
+        assertEquals("Amiri", AppState.storage.getString("settings.app_font"))
+
+        AppState.updateAppFont(AppFont.System)
+        assertEquals(AppFont.System, AppState.appFont)
+        assertEquals("System", AppState.storage.getString("settings.app_font"))
+    }
+
+    @Test
+    fun themeModePersistence() {
+        AppState.updateThemeMode(ThemeMode.Dark)
+        assertEquals(ThemeMode.Dark, AppState.themeMode)
+        assertEquals("Dark", AppState.storage.getString("settings.theme_mode"))
+
+        AppState.updateThemeMode(ThemeMode.System)
+        assertEquals(ThemeMode.System, AppState.themeMode)
+    }
+
+    @Test
+    fun learningAndReadingPreferencesPersist() {
+        AppState.updateDailyGoalMinutes(25)
+        assertEquals(25, AppState.dailyGoalMinutes)
+        assertEquals(25, AppState.storage.getInt("settings.daily_goal_minutes"))
+
+        AppState.updateArabicTextSize(0.85f)
+        assertEquals(0.85f, AppState.arabicTextSize)
+
+        AppState.updateShowTransliteration(false)
+        assertFalse(AppState.showTransliteration)
+
+        AppState.updateShowTranslation(false)
+        assertFalse(AppState.showTranslation)
+
+        AppState.updateNotificationsEnabled(false)
+        assertFalse(AppState.notificationsEnabled)
+
+        AppState.updateOnboardingCompleted(true)
+        assertTrue(AppState.onboardingCompleted)
+    }
+}
