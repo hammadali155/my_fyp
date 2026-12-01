@@ -242,7 +242,8 @@ class NahwService:
         404 when the caller claims the text is Quranic but the corpus does not
         contain it, 409 when several verses share the text, 422 when the
         requested parser is unknown, 502 when the sidecar answers with a
-        payload that cannot be used, and 503 when the sidecar is unreachable.
+        payload that cannot be used, 503 when the sidecar is unreachable, and
+        504 when it times out.
         """
         verse = await self._find_corpus_verse(text)
         if verse is not None:
@@ -270,6 +271,12 @@ class NahwService:
                 resp = await client.post(f"{self._parser_url(selected)}/parse", json={"text": text})
                 resp.raise_for_status()
                 payload = resp.json()
+        except httpx.TimeoutException as exc:
+            logger.warning("Nahw parser sidecar timed out: %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail="Nahw parsing timed out; try a shorter sentence",
+            ) from exc
         except httpx.HTTPStatusError as exc:
             logger.warning("Nahw parser sidecar returned %s", exc.response.status_code)
             raise HTTPException(
