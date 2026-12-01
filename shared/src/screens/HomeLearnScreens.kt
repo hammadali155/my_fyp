@@ -97,8 +97,14 @@ fun HomeScreen() {
     var apiErrorMsg by remember { mutableStateOf<String?>(null) }
     var isAuthFailure by remember { mutableStateOf(false) }
     var retryTick by remember { mutableStateOf(0) }
+    var plan by remember { mutableStateOf<com.meher.jawhar.data.api.PathPlanResponseDto?>(null) }
+    var challenge by remember { mutableStateOf<com.meher.jawhar.data.api.DailyChallengeResponseDto?>(null) }
+    var challengeAvailable by remember { mutableStateOf(false) }
 
     LaunchedEffect(isLoggedIn, retryTick) {
+        plan = null
+        challenge = null
+        challengeAvailable = false
         if (!isLoggedIn) {
             userName = "Guest"
             apiFailed = false
@@ -121,6 +127,15 @@ fun HomeScreen() {
             apiFailed = true
             isAuthFailure = e.isAuthError()
             apiErrorMsg = if (isAuthFailure) "Please log in to view your progress." else null
+        }
+        try {
+            plan = api.pathPlan()
+        } catch (e: Exception) {
+        }
+        try {
+            challenge = api.dailyChallenge()
+            challengeAvailable = true
+        } catch (e: Exception) {
         }
     }
 
@@ -178,18 +193,35 @@ fun HomeScreen() {
                 JStatTile(JI.Cards, dueCount.toString(), "Due today", c.infoContainer, c.info, Modifier.weight(1f))
             }
         }
+        val currentPlan = plan
+        val nextLesson = currentPlan?.let { p -> p.lessons.firstOrNull { it.id == p.next_lesson_id } }
+        val percent = currentPlan?.let { p -> if (p.counts.total > 0) (p.counts.completed * 100 / p.counts.total) else 0 }
         Row(
-            Modifier.fillMaxWidth().clip(SquircleShape(30.dp)).background(c.bgSurfaceVariant).tappable { nav.go(Dest.Lesson) }.padding(20.dp),
+            Modifier.fillMaxWidth().clip(SquircleShape(30.dp)).background(c.bgSurfaceVariant).tappable {
+                val lessonId = currentPlan?.next_lesson_id
+                if (lessonId != null) nav.go(Dest.Lesson, lessonId) else nav.go(Dest.Learn)
+            }.padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Box(Modifier.size(56.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) { JIcon(JI.Play, size = 28.dp, tint = c.onAccent, filled = true) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 JText("CONTINUE LEARNING", t.labelS, c.onSurfaceSubtle)
-                JText("Sarf · Form I verbs", t.titleM, c.onSurface)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    JProgressBar(0.75f, Modifier.weight(1f), height = 6.dp)
-                    JText("75%", t.labelM, c.onSurfaceVariant)
+                JText(
+                    nextLesson?.title
+                        ?: if (currentPlan != null) "You're all caught up" else "Continue learning",
+                    t.titleM,
+                    c.onSurface,
+                )
+                val moduleLabel = listOfNotNull(nextLesson?.module, nextLesson?.level).joinToString(" · ")
+                if (moduleLabel.isNotEmpty()) JText(moduleLabel, t.bodyS, c.onSurfaceVariant)
+                if (percent != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        JProgressBar(percent / 100f, Modifier.weight(1f), height = 6.dp)
+                        JText("$percent%", t.labelM, c.onSurfaceVariant)
+                    }
+                } else if (currentPlan != null) {
+                    JText("${currentPlan.counts.completed}/${currentPlan.counts.total} lessons", t.bodyS, c.onSurfaceVariant)
                 }
             }
         }
@@ -209,8 +241,21 @@ fun HomeScreen() {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             JText("DAILY CHALLENGE", t.labelS, c.onAccentContainer)
-            JText("Analyse 3 verbs from Surah Al-Fatiha", t.titleM, c.onSurface)
-            JText("+50 XP", t.labelL, c.onAccentContainer)
+            val today = challenge
+            JText(
+                when {
+                    today != null -> today.prompt
+                    !isLoggedIn -> "Log in for today's challenge"
+                    challengeAvailable -> "Today's challenge is unavailable"
+                    else -> "Daily challenge"
+                },
+                t.titleM,
+                c.onSurface,
+            )
+            when {
+                today != null -> JText(today.word_text, t.labelL, c.onAccentContainer)
+                !challengeAvailable && isLoggedIn -> JText("Check back in a moment", t.bodyS, c.onAccentContainer)
+            }
         }
         }
     }
