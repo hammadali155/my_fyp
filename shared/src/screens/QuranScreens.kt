@@ -31,7 +31,12 @@ import androidx.compose.ui.unit.dp
 import com.meher.jawhar.data.LocalApi
 import com.meher.jawhar.data.posLabel
 import com.meher.jawhar.data.api.addWordToDeck
+import com.meher.jawhar.data.api.createBookmark
+import com.meher.jawhar.data.api.deleteBookmark
+import com.meher.jawhar.data.api.listBookmarks
 import com.meher.jawhar.data.api.getDecks
+import com.meher.jawhar.data.api.nahwVerse
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.meher.jawhar.data.api.SurahDto
 import com.meher.jawhar.data.api.SearchItemDto
@@ -57,7 +62,14 @@ fun AyahWords(words: List<String>, highlight: List<Int> = emptyList(), onWord: (
 }
 
 @Composable
-fun AyahBlock(item: AyahItem, highlight: List<Int> = emptyList(), onWord: (Int) -> Unit = {}) {
+fun AyahBlock(
+    item: AyahItem,
+    highlight: List<Int> = emptyList(),
+    onWord: (Int) -> Unit = {},
+    onAnalyse: (() -> Unit)? = null,
+    bookmarked: Boolean = false,
+    onBookmark: (() -> Unit)? = null,
+) {
     val c = Jawhar.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -66,6 +78,26 @@ fun AyahBlock(item: AyahItem, highlight: List<Int> = emptyList(), onWord: (Int) 
         }
         JText(item.translit, Jawhar.type.translit, c.onSurfaceVariant)
         JText(item.english, Jawhar.type.bodyM, c.onSurface)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (onAnalyse != null) {
+                JText(
+                    "View i'rab",
+                    Jawhar.type.labelM,
+                    c.primary,
+                    Modifier.weight(1f).tappable { onAnalyse() },
+                )
+            }
+            if (onBookmark != null) {
+                Row(
+                    Modifier.tappable { onBookmark() },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    JIcon(JI.Bookmark, size = 16.dp, tint = if (bookmarked) c.primary else c.onSurfaceVariant)
+                    JText(if (bookmarked) "Saved" else "Save", Jawhar.type.labelM, if (bookmarked) c.primary else c.onSurfaceVariant)
+                }
+            }
+        }
     }
 }
 
@@ -80,6 +112,13 @@ fun SurahListScreen() {
     var surahs by remember { mutableStateOf<List<SurahDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf(false) }
+    var juz by remember { mutableStateOf<List<com.meher.jawhar.data.api.JuzSummaryItemDto>>(emptyList()) }
+    var juzLoading by remember { mutableStateOf(false) }
+    var juzError by remember { mutableStateOf(false) }
+    var bookmarks by remember { mutableStateOf<List<com.meher.jawhar.data.api.BookmarkResponseDto>>(emptyList()) }
+    var bookmarksLoading by remember { mutableStateOf(false) }
+    var bookmarksError by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         try {
@@ -90,6 +129,46 @@ fun SurahListScreen() {
             loading = false
         }
     }
+
+    LaunchedEffect(tab) {
+        when (tab) {
+            1 -> {
+                juzLoading = true
+                juzError = false
+                try {
+                    juz = api.listJuz().items
+                } catch (e: Exception) {
+                    juzError = true
+                } finally {
+                    juzLoading = false
+                }
+            }
+            2 -> {
+                bookmarksLoading = true
+                bookmarksError = false
+                try {
+                    bookmarks = api.listBookmarks().items
+                } catch (e: Exception) {
+                    bookmarksError = true
+                } finally {
+                    bookmarksLoading = false
+                }
+            }
+        }
+    }
+
+    fun removeBookmark(id: Int) {
+        scope.launch {
+            try {
+                api.deleteBookmark(id)
+                bookmarks = bookmarks.filterNot { it.id == id }
+            } catch (e: Exception) {
+            }
+        }
+    }
+
+    fun surahName(number: Int): String =
+        surahs.firstOrNull { it.number == number }?.name_transliteration ?: "Surah $number"
 
     Page(back = false, tab = JTab.Quran, right = JI.Bookmark) {
         JText("Quran", t.headlineL, c.onSurface)
@@ -108,39 +187,104 @@ fun SurahListScreen() {
             }
             Box(Modifier.size(48.dp).clip(CapsuleShape).background(c.primary), contentAlignment = Alignment.Center) { JIcon(JI.Chevron, size = 20.dp, tint = c.onPrimary, strokeWidth = 2.2.dp) }
         }
-        when {
-            loading -> repeat(8) {
-                Row(Modifier.fillMaxWidth().clip(SquircleShape(26.dp)).background(c.bgSurfaceVariant).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    JSkeleton(Modifier.size(40.dp), radius = 20.dp)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        JSkeleton(Modifier.fillMaxWidth(0.5f).height(14.dp))
-                        JSkeleton(Modifier.fillMaxWidth(0.75f).height(11.dp))
+        when (tab) {
+            1 -> when {
+                juzLoading -> JCenterState(JI.Bookmark, c.bgSurfaceVariant, c.onSurfaceVariant, "Loading Juz…", "")
+                juzError -> JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load Juz", "Check your connection and try again.")
+                juz.isEmpty() -> JCenterState(JI.Bookmark, c.bgSurfaceVariant, c.onSurfaceVariant, "No Juz", "")
+                else -> juz.forEach { j ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(SquircleShape(26.dp)).background(c.bgSurfaceVariant).tappable {
+                            nav.go(Dest.Reader, ReaderTarget(juzNumber = j.juz_number, surahName = "Juz ${j.juz_number}"))
+                        }.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        JStarBadge(j.juz_number.toString())
+                        Column(Modifier.weight(1f)) {
+                            JText("Juz ${j.juz_number}", t.titleM, c.onSurface)
+                            JText(
+                                "${j.start_surah_name} ${j.start_ayah_number} → ${j.end_surah_name} ${j.end_ayah_number} · ${j.verse_count} ayat",
+                                t.bodyS,
+                                c.onSurfaceVariant,
+                            )
+                        }
+                        JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceVariant, strokeWidth = 2.2.dp)
                     }
-                    JSkeleton(Modifier.size(48.dp, 24.dp))
                 }
             }
-            loadError -> JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load surahs", "Check your connection and pull to retry.")
-            else -> surahs.filter { q.isBlank() || it.name_english.contains(q, ignoreCase = true) || it.name_transliteration.contains(q, ignoreCase = true) }.forEach { s ->
-                Row(
-                    Modifier.fillMaxWidth().clip(SquircleShape(26.dp)).background(c.bgSurfaceVariant).tappable {
-                        nav.go(Dest.Reader, ReaderTarget(s.number, s.name_transliteration))
-                    }.padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    JStarBadge(s.number.toString())
-                    Column(Modifier.weight(1f)) {
-                        JText(s.name_transliteration, t.titleM, c.onSurface)
-                        JText("${s.revelation_place ?: ""} · ${s.verse_count} ayat".trimStart(' ', '·'), t.bodyS, c.onSurfaceVariant)
+            2 -> when {
+                bookmarksLoading -> JCenterState(JI.Bookmark, c.bgSurfaceVariant, c.onSurfaceVariant, "Loading bookmarks…", "")
+                bookmarksError -> JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load bookmarks", "Check your connection and try again.")
+                bookmarks.isEmpty() -> JCenterState(JI.Bookmark, c.bgSurfaceVariant, c.onSurfaceVariant, "No bookmarks yet", "Save an ayah in the reader and it will appear here.")
+                else -> bookmarks.forEach { b ->
+                    val surahNumber = b.surah_number ?: 1
+                    Row(
+                        Modifier.fillMaxWidth().clip(SquircleShape(26.dp)).background(c.bgSurfaceVariant).padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Column(
+                            Modifier.weight(1f).tappable {
+                                nav.go(
+                                    Dest.Reader,
+                                    ReaderTarget(
+                                        surahId = surahNumber,
+                                        surahName = surahName(surahNumber),
+                                        focusAyah = b.ayah_number ?: 1,
+                                    ),
+                                )
+                            },
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            JText("${surahName(surahNumber)} · Ayah ${b.ayah_number ?: 1}", t.titleM, c.onSurface)
+                            b.text_uthmani?.let { JArabic(it, t.arabicBody, c.onSurface) }
+                            b.translation_en?.let { JText(it, t.bodyS, c.onSurfaceVariant) }
+                            if (!b.note.isNullOrBlank()) JText(b.note, t.bodyS, c.onSurfaceSubtle)
+                        }
+                        JIcon(JI.Close, size = 18.dp, tint = c.onSurfaceVariant, strokeWidth = 2.dp, modifier = Modifier.tappable { removeBookmark(b.id) })
                     }
-                    JArabic(s.name_arabic, t.arabicHeading, c.onSurface)
+                }
+            }
+            else -> when {
+                loading -> repeat(8) {
+                    Row(Modifier.fillMaxWidth().clip(SquircleShape(26.dp)).background(c.bgSurfaceVariant).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        JSkeleton(Modifier.size(40.dp), radius = 20.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            JSkeleton(Modifier.fillMaxWidth(0.5f).height(14.dp))
+                            JSkeleton(Modifier.fillMaxWidth(0.75f).height(11.dp))
+                        }
+                        JSkeleton(Modifier.size(48.dp, 24.dp))
+                    }
+                }
+                loadError -> JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load surahs", "Check your connection and pull to retry.")
+                else -> surahs.filter { q.isBlank() || it.name_english.contains(q, ignoreCase = true) || it.name_transliteration.contains(q, ignoreCase = true) }.forEach { s ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(SquircleShape(26.dp)).background(c.bgSurfaceVariant).tappable {
+                            nav.go(Dest.Reader, ReaderTarget(s.number, s.name_transliteration))
+                        }.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        JStarBadge(s.number.toString())
+                        Column(Modifier.weight(1f)) {
+                            JText(s.name_transliteration, t.titleM, c.onSurface)
+                            JText("${s.revelation_place ?: ""} · ${s.verse_count} ayat".trimStart(' ', '·'), t.bodyS, c.onSurfaceVariant)
+                        }
+                        JArabic(s.name_arabic, t.arabicHeading, c.onSurface)
+                    }
                 }
             }
         }
     }
 }
 
-data class ReaderTarget(val surahId: Int, val surahName: String)
+data class ReaderTarget(
+    val surahId: Int = 1,
+    val surahName: String = "Al-Fatiha",
+    val juzNumber: Int? = null,
+    val focusAyah: Int? = null,
+)
 
 @Composable
 fun AyahReaderScreen(showPopup: Boolean = false) {
@@ -150,22 +294,131 @@ fun AyahReaderScreen(showPopup: Boolean = false) {
     val c = Jawhar.colors
     val t = Jawhar.type
     val target = nav.currentArg as? ReaderTarget
-    val surahId = target?.surahId ?: 1
+    val scope = rememberCoroutineScope()
+    var analysing by remember { mutableStateOf(false) }
+    var analyseError by remember { mutableStateOf<String?>(null) }
+    var bookmarks by remember { mutableStateOf<List<com.meher.jawhar.data.api.BookmarkResponseDto>>(emptyList()) }
+    var bookmarkBusy by remember { mutableStateOf(false) }
 
-    LaunchedEffect(surahId, showPopup) {
+    val juzNumber = target?.juzNumber
+    val surahId = target?.surahId ?: 1
+    val key = if (juzNumber != null) "juz:$juzNumber" else "surah:$surahId"
+
+    fun loadPage(page: Int, onDone: () -> Unit = {}) {
+        scope.launch {
+            if (page <= 1) st.loading = true else st.loadingMore = true
+            try {
+                val result = if (juzNumber != null) {
+                    api.getVersesByJuz(juzNumber, page = page, pageSize = 50)
+                } else {
+                    api.getVerses(surahId, page = page, pageSize = 50)
+                }
+                st.appendPage(result.items, result.total, page)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                st.failed = true
+            } finally {
+                st.loading = false
+                st.loadingMore = false
+                onDone()
+            }
+        }
+    }
+
+    suspend fun refreshBookmarks() {
+        try {
+            bookmarks = api.listBookmarks().items
+        } catch (_: Exception) {
+        }
+    }
+
+    LaunchedEffect(key, showPopup) {
         if (showPopup) st.popup = true
     }
 
-    LaunchedEffect(surahId) {
-        if (st.enterSurah(surahId, target?.surahName ?: "Al-Fatiha")) st.scroll.scrollTo(0)
+    LaunchedEffect(key) {
+        val entered = if (juzNumber != null) {
+            st.enterJuz(juzNumber, "Juz $juzNumber")
+        } else {
+            st.enterSurah(surahId, target?.surahName ?: "Al-Fatiha")
+        }
+        if (entered) st.scroll.scrollTo(0)
+        analyseError = null
+        target?.focusAyah?.let { st.selectedAyah = it }
         try {
-            st.verses = api.getVerses(surahId, page = 1, pageSize = 50).items
-        } catch (e: Exception) {
+            st.verses = emptyList()
+            val result = if (juzNumber != null) {
+                api.getVersesByJuz(juzNumber, page = 1, pageSize = 50)
+            } else {
+                api.getVerses(surahId, page = 1, pageSize = 50)
+            }
+            st.appendPage(result.items, result.total, 1)
+            val focusAyah = target?.focusAyah
+            if (focusAyah != null && juzNumber == null) {
+                while (st.hasMore) {
+                    val next = st.page + 1
+                    val more = api.getVerses(surahId, page = next, pageSize = 50)
+                    st.appendPage(more.items, more.total, next)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             st.failed = true
         } finally {
             st.loading = false
         }
+        refreshBookmarks()
     }
+
+    fun analyse(verse: com.meher.jawhar.data.api.VerseDto) {
+        if (analysing) return
+        st.selectedAyah = verse.ayah_number
+        st.selectedSurah = verse.surah_id
+        scope.launch {
+            analysing = true
+            analyseError = null
+            try {
+                val response = api.nahwVerse(verse.surah_id, verse.ayah_number)
+                nav.go(
+                    Dest.NahwResult,
+                    NahwDisplay(
+                        source = "corpus",
+                        tokens = response.tokens,
+                        surahNumber = response.surah_number,
+                        ayahNumber = response.ayah_number,
+                        hasAnnotations = response.has_annotations,
+                        message = response.message,
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                analyseError = "Could not load the grammar for ayah ${verse.ayah_number}. Check your connection and try again."
+            } finally {
+                analysing = false
+            }
+        }
+    }
+
+    fun toggleBookmark(verse: com.meher.jawhar.data.api.VerseDto) {
+        if (bookmarkBusy) return
+        scope.launch {
+            bookmarkBusy = true
+            try {
+                val existing = bookmarks.firstOrNull { it.verse_id == verse.id }
+                if (existing != null) api.deleteBookmark(existing.id) else api.createBookmark(verse.id)
+                refreshBookmarks()
+            } catch (_: Exception) {
+            } finally {
+                bookmarkBusy = false
+            }
+        }
+    }
+
+    fun selectedVerse(): com.meher.jawhar.data.api.VerseDto? =
+        st.verses.firstOrNull { it.ayah_number == st.selectedAyah && (st.selectedSurah == null || it.surah_id == st.selectedSurah) }
 
     Page(
         title = st.surahName,
@@ -175,15 +428,16 @@ fun AyahReaderScreen(showPopup: Boolean = false) {
         cta = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                    Modifier.weight(1f).height(56.dp).softShadow(CapsuleShape, 14.dp, 0.3f).clip(CapsuleShape).background(c.bgSurface.copy(alpha = 0.94f)).tappable { nav.go(Dest.NahwResult) }.padding(horizontal = 22.dp),
+                    Modifier.weight(1f).height(56.dp).softShadow(CapsuleShape, 14.dp, 0.3f).clip(CapsuleShape).background(c.bgSurface.copy(alpha = 0.94f)).tappable { val v = selectedVerse(); if (!analysing && v != null) analyse(v) }.padding(horizontal = 22.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     JIcon(JI.Spark, size = 22.dp, tint = c.primary)
-                    JText("Analyse verse", t.labelL, c.onSurface, Modifier.weight(1f))
-                    JText("Ayah 1", t.labelM, c.onSurfaceSubtle)
+                    JText(if (analysing) "Analysing…" else "Analyse verse", t.labelL, c.onSurface, Modifier.weight(1f))
+                    JText("Ayah ${st.selectedAyah}", t.labelM, c.onSurfaceSubtle)
                 }
-                JFloatingButton(JI.Bookmark, {}, size = 56.dp)
+                val selectedBookmarked = selectedVerse()?.let { v -> bookmarks.any { it.verse_id == v.id } } ?: false
+                JFloatingButton(JI.Bookmark, { val v = selectedVerse(); if (v != null) toggleBookmark(v) }, size = 56.dp, filled = selectedBookmarked)
             }
         },
         overlay = {
@@ -198,6 +452,14 @@ fun AyahReaderScreen(showPopup: Boolean = false) {
             )
         },
     ) {
+        analyseError?.let { message ->
+            JInfoCard(
+                "Grammar unavailable",
+                message,
+                tone = JTone.Neutral,
+                icon = JI.Alert,
+            )
+        }
         when {
             st.loading -> repeat(4) {
                 JCard(Modifier.fillMaxWidth(), padding = 16.dp) {
@@ -208,28 +470,38 @@ fun AyahReaderScreen(showPopup: Boolean = false) {
                     JSkeleton(Modifier.fillMaxWidth(0.7f).height(12.dp))
                 }
             }
-            st.verses.isEmpty() -> Mock.ayat.forEach { a ->
-                AyahBlock(
-                    a,
-                    highlight = if (a.number == 2) listOf(2) else emptyList(),
-                    onWord = { if (a.number == 2 && it == 2) { st.selectedWord = null; st.popup = true } },
-                )
-            }
-            else -> st.verses.forEach { v ->
-                val wordTexts = if (v.words.isNotEmpty()) v.words.map { it.text_uthmani } else v.text_uthmani.split(" ")
-                AyahBlock(
-                    AyahItem(
-                        number = v.ayah_number,
-                        words = wordTexts,
-                        translit = "Ayah ${v.ayah_number}",
-                        english = v.translation_en ?: "",
-                    ),
-                    highlight = emptyList(),
-                    onWord = { wIdx ->
-                        st.selectedWord = v.words.getOrNull(wIdx)
-                        st.popup = true
-                    },
-                )
+            st.failed -> JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load verses", "Check your connection and try again.")
+            st.verses.isEmpty() -> JCenterState(JI.Bookmark, c.bgSurfaceVariant, c.onSurfaceVariant, "No verses", "Nothing to show here.")
+            else -> {
+                st.verses.forEach { v ->
+                    val wordTexts = if (v.words.isNotEmpty()) v.words.map { it.text_uthmani } else v.text_uthmani.split(" ")
+                    AyahBlock(
+                        AyahItem(
+                            number = v.ayah_number,
+                            words = wordTexts,
+                            translit = "Ayah ${v.ayah_number}",
+                            english = v.translation_en ?: "",
+                        ),
+                        highlight = emptyList(),
+                        onWord = { wIdx ->
+                            st.selectedAyah = v.ayah_number
+                            st.selectedSurah = v.surah_id
+                            st.selectedWord = v.words.getOrNull(wIdx)
+                            st.popup = true
+                        },
+                        onAnalyse = { analyse(v) },
+                        bookmarked = bookmarks.any { it.verse_id == v.id },
+                        onBookmark = { toggleBookmark(v) },
+                    )
+                }
+                if (st.hasMore) {
+                    JButton(
+                        if (st.loadingMore) "Loading…" else "Load more",
+                        { if (!st.loadingMore) loadPage(st.page + 1) },
+                        Modifier.fillMaxWidth(),
+                        style = JButtonStyle.Accent,
+                    )
+                }
             }
         }
     }

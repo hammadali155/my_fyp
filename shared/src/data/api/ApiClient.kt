@@ -58,6 +58,12 @@ class ApiClient(val baseUrl: String = defaultApiBaseUrl()) {
     suspend fun getVerses(surahId: Int, page: Int = 1, pageSize: Int = 50): VerseListDto =
         http.get("$currentBaseUrl/api/v1/quran/verses?surah_id=$surahId&page=$page&page_size=$pageSize").body()
 
+    suspend fun getVersesByJuz(juzNumber: Int, page: Int = 1, pageSize: Int = 50): VerseListDto =
+        http.get("$currentBaseUrl/api/v1/quran/verses?juz_number=$juzNumber&page=$page&page_size=$pageSize").body()
+
+    suspend fun listJuz(): JuzListResponseDto =
+        http.get("$currentBaseUrl/api/v1/quran/juz").body()
+
     suspend fun analyze(word: String): AnalyzeResponseDto =
         http.post("$currentBaseUrl/api/v1/morphology/analyze") {
             contentType(ContentType.Application.Json)
@@ -334,6 +340,9 @@ suspend fun ApiClient.nahwParse(
         contentType(ContentType.Application.Json)
         setBody(NahwParseRequestDto(text, isQuranic, parser))
     }.body()
+
+suspend fun ApiClient.nahwParsers(): NahwParsersResponseDto =
+    http.get("$currentBaseUrl/api/v1/nahw/parsers").body()
 
 suspend fun ApiClient.nahwExplain(wordId: Int): NahwExplainResponseDto =
     authorizedGet("$currentBaseUrl/api/v1/nahw/explain/$wordId").body()

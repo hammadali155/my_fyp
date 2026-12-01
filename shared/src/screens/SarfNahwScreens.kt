@@ -30,7 +30,9 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -48,8 +50,15 @@ import com.meher.jawhar.data.api.ConjugateResponseDto
 import com.meher.jawhar.data.api.getDecks
 import com.meher.jawhar.data.api.srsCreateCard
 import com.meher.jawhar.data.api.NahwParseResponseDto
+import com.meher.jawhar.data.api.NahwParserInfoDto
+import com.meher.jawhar.data.api.NahwTokenDto
+import com.meher.jawhar.data.api.NahwVerseResponseDto
 import com.meher.jawhar.data.api.VerseDto
 import com.meher.jawhar.data.api.nahwParse
+import com.meher.jawhar.data.api.nahwParsers
+import com.meher.jawhar.nahw.NahwNode
+import com.meher.jawhar.nahw.NahwSentence
+import com.meher.jawhar.nahw.buildNahwForest
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
 import com.meher.jawhar.nav.LocalNav
@@ -60,6 +69,29 @@ import kotlin.math.sin
 data class NahwExample(val ref: String, val text: String)
 
 fun nahwExample(ref: String, verse: VerseDto): NahwExample = NahwExample(ref, verse.text_uthmani)
+
+data class NahwDisplay(
+    val source: String,
+    val tokens: List<NahwTokenDto>,
+    val surahNumber: Int? = null,
+    val ayahNumber: Int? = null,
+    val hasAnnotations: Boolean = true,
+    val message: String? = null,
+)
+
+fun nahwDisplay(arg: Any?): NahwDisplay? = when (arg) {
+    is NahwDisplay -> arg
+    is NahwParseResponseDto -> NahwDisplay(arg.source, arg.tokens)
+    is NahwVerseResponseDto -> NahwDisplay(
+        source = "corpus",
+        tokens = arg.tokens,
+        surahNumber = arg.surah_number,
+        ayahNumber = arg.ayah_number,
+        hasAnnotations = arg.has_annotations,
+        message = arg.message,
+    )
+    else -> null
+}
 
 private val NAHW_EXAMPLE_REFS = listOf(
     "Al-Fatiha 1:2" to (1 to 2),
@@ -408,6 +440,17 @@ fun NahwInputScreen() {
     var error by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
     var selectedParser by remember { mutableStateOf("camelparser2.0") }
+    var parsers by remember { mutableStateOf<List<NahwParserInfoDto>>(emptyList()) }
+
+    LaunchedEffect(Unit) {
+        try {
+            parsers = api.nahwParsers().parsers
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            parsers = emptyList()
+        }
+    }
 
     LaunchedEffect(Unit) {
         val loaded = NAHW_EXAMPLE_REFS.mapNotNull { (ref, reference) ->
@@ -425,6 +468,7 @@ fun NahwInputScreen() {
     }
 
     Page(title = "Nahw Parser", right = JI.More, cta = {
+        val parserBlocked = parsers.firstOrNull { it.id == selectedParser }?.available == false
         if (loading) {
             JButton("Parsing…", {}, enabled = false)
         } else {
@@ -444,7 +488,7 @@ fun NahwInputScreen() {
                         loading = false
                     }
                 }
-            }, enabled = text.isNotBlank())
+            }, enabled = text.isNotBlank() && !parserBlocked)
         }
     }) {
         if (error) {
@@ -457,10 +501,28 @@ fun NahwInputScreen() {
         }
         SectionTitle("Parser")
         JSegmented(
-            options = NAHW_PARSER_OPTIONS.map { it.first },
+            options = NAHW_PARSER_OPTIONS.map { (label, id) ->
+                val info = parsers.firstOrNull { it.id == id }
+                if (info != null && !info.available) "$label (unavailable)" else label
+            },
             selected = NAHW_PARSER_OPTIONS.indexOfFirst { it.second == selectedParser }.coerceAtLeast(0),
             onSelect = { selectedParser = NAHW_PARSER_OPTIONS[it].second },
         )
+        val selectedInfo = parsers.firstOrNull { it.id == selectedParser }
+        if (selectedInfo != null && !selectedInfo.available) {
+            val fallbackHint =
+                if (selectedParser != "camelparser2.0" && parsers.firstOrNull { it.id == "camelparser2.0" }?.available == true) {
+                    "CamelParser 2.0 and the verified corpus examples below still work."
+                } else {
+                    "The verified corpus examples below still work."
+                }
+            JInfoCard(
+                "${humanizeNahwParser(selectedParser)} is not available",
+                "${selectedInfo.detail ?: "The parser service is not running."} $fallbackHint",
+                tone = JTone.Neutral,
+                icon = JI.Alert,
+            )
+        }
         JCard(Modifier.fillMaxWidth(), radius = 34.dp, padding = 20.dp) {
             JText("ARABIC SENTENCE", t.labelS, c.onSurfaceSubtle)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -471,6 +533,7 @@ fun NahwInputScreen() {
                 Box(Modifier.size(28.dp).clip(CircleShape).background(c.bgSurfaceHigh).tappable { text = "" }, contentAlignment = Alignment.Center) { JIcon(JI.Close, size = 14.dp, tint = c.onSurfaceVariant, strokeWidth = 2.dp) }
             }
         }
+        JText("The first machine parse can take up to ~15 seconds while the model warms up.", t.bodyS, c.onSurfaceSubtle)
         if (loading) {
             JSkeleton(Modifier.fillMaxWidth().height(120.dp), radius = 34.dp)
         }
@@ -552,9 +615,13 @@ fun NahwResultScreen() {
     val nav = LocalNav.current
     val c = Jawhar.colors
     val t = Jawhar.type
-    val parseResult = nav.currentArg as? NahwParseResponseDto
+    val parseResult = nahwDisplay(nav.currentArg)
     val tokens = parseResult?.tokens ?: emptyList()
     val hasError = parseResult == null || tokens.isEmpty()
+    val forest = remember(parseResult) {
+        if (parseResult == null) emptyList()
+        else buildNahwForest(tokens, parseResult.surahNumber, parseResult.ayahNumber)
+    }
     var selected by remember { mutableStateOf<Int?>(null) }
 
     Page(title = "Nahw Parser", right = JI.More, overlay = {
@@ -607,7 +674,16 @@ fun NahwResultScreen() {
         }
     }) {
         if (hasError) {
-            StateScreen(JI.WifiOff, c.errorContainer, c.error, parseResult?.let { "No annotations" } ?: "No data", "The sentence could not be parsed. Try an example verse.", "Try again", onPrimary = { nav.back() }, back = true)
+            StateScreen(
+                JI.WifiOff,
+                c.errorContainer,
+                c.error,
+                parseResult?.let { "No annotations" } ?: "No data",
+                parseResult?.message ?: "The sentence could not be parsed. Try an example verse.",
+                "Try again",
+                onPrimary = { nav.back() },
+                back = true,
+            )
         } else {
             val isCorpus = parseResult.source == "corpus"
             if (isCorpus) {
@@ -618,6 +694,18 @@ fun NahwResultScreen() {
                     "This sentence was parsed automatically by ${humanizeNahwParser(parseResult.source)}. Verify important grammar before relying on it.",
                     tone = JTone.Neutral,
                     icon = JI.Info,
+                )
+            }
+            if (parseResult.surahNumber != null && parseResult.ayahNumber != null) {
+                JText("Ayah ${parseResult.surahNumber}:${parseResult.ayahNumber}", t.labelM, c.onSurfaceSubtle)
+            }
+            if (forest.isNotEmpty()) {
+                NahwTreeCard(
+                    sentences = forest,
+                    selectedPosition = selected?.let { tokens.getOrNull(it)?.position },
+                    onSelect = { position ->
+                        selected = tokens.indexOfFirst { it.position == position }.takeIf { it >= 0 }
+                    },
                 )
             }
             JCard(Modifier.fillMaxWidth(), radius = 34.dp, padding = 16.dp) {
@@ -638,6 +726,92 @@ fun NahwResultScreen() {
                 }
             }
             JText("Tap any word above to see its full grammatical breakdown.", t.bodyS, c.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun NahwTreeCard(
+    sentences: List<NahwSentence>,
+    selectedPosition: Int?,
+    onSelect: (Int) -> Unit,
+) {
+    val c = Jawhar.colors
+    val t = Jawhar.type
+    val lineColor = c.outlineVariant
+    JCard(Modifier.fillMaxWidth(), radius = 34.dp, padding = 16.dp) {
+        JText("DEPENDENCY TREE", t.labelS, c.onSurfaceSubtle)
+        JText("Branches run from each head word to the words that depend on it.", t.bodyS, c.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        sentences.forEachIndexed { i, sentence ->
+            if (sentences.size > 1) {
+                JText("Sentence ${i + 1}", t.labelM, c.onSurfaceSubtle, Modifier.padding(top = 8.dp, bottom = 2.dp))
+            }
+            sentence.roots.forEach { root ->
+                NahwBranch(root, selectedPosition, onSelect, lineColor)
+            }
+        }
+        JText("Tap a word in the tree or below for its full breakdown.", t.bodyS, c.onSurfaceSubtle)
+    }
+}
+
+@Composable
+private fun NahwBranch(
+    node: NahwNode,
+    selectedPosition: Int?,
+    onSelect: (Int) -> Unit,
+    lineColor: Color,
+) {
+    NahwNodeRow(node, selectedPosition, onSelect)
+    if (node.children.isNotEmpty()) {
+        Column(
+            Modifier
+                .padding(start = 10.dp)
+                .drawBehind {
+                    drawLine(
+                        color = lineColor,
+                        start = Offset(0f, 0f),
+                        end = Offset(0f, size.height),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                }
+                .padding(start = 12.dp),
+        ) {
+            node.children.forEach { child -> NahwBranch(child, selectedPosition, onSelect, lineColor) }
+        }
+    }
+}
+
+@Composable
+private fun NahwNodeRow(
+    node: NahwNode,
+    selectedPosition: Int?,
+    onSelect: (Int) -> Unit,
+) {
+    val c = Jawhar.colors
+    val t = Jawhar.type
+    val role = roleKeyToGrammarRole(node.token.role_key, c)
+    val selected = node.token.position == selectedPosition
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(SquircleShape(14.dp))
+            .background(if (selected) role.color(c).copy(alpha = 0.12f) else Color.Transparent)
+            .tappable { onSelect(node.token.position) }
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(role.color(c)))
+        JArabic(node.token.text_uthmani, t.arabicWordL, c.onSurface)
+        JText(
+            nahwRoleExplanation(node.token.role_key)?.short ?: node.token.role_en,
+            t.labelM,
+            c.onSurfaceVariant,
+            Modifier.weight(1f),
+        )
+        node.crossVerse?.let { head ->
+            JTag("→ ${head.surah}:${head.ayah}", background = c.infoContainer, color = c.info, height = 22.dp)
         }
     }
 }

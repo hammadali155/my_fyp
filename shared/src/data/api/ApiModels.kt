@@ -330,10 +330,27 @@ data class BookmarkResponseDto(
     val updated_at: String,
     val surah_number: Int? = null,
     val ayah_number: Int? = null,
+    val text_uthmani: String? = null,
+    val translation_en: String? = null,
 )
 
 @Serializable
 data class BookmarkListResponseDto(val items: List<BookmarkResponseDto>, val total: Int)
+
+@Serializable
+data class JuzSummaryItemDto(
+    val juz_number: Int,
+    val start_surah_number: Int,
+    val start_surah_name: String,
+    val start_ayah_number: Int,
+    val end_surah_number: Int,
+    val end_surah_name: String,
+    val end_ayah_number: Int,
+    val verse_count: Int,
+)
+
+@Serializable
+data class JuzListResponseDto(val items: List<JuzSummaryItemDto>, val total: Int)
 
 // ---------- Decks ----------
 
@@ -441,6 +458,17 @@ data class NahwParseRequestDto(
 
 @Serializable
 data class NahwParseResponseDto(val source: String, val tokens: List<NahwTokenDto>)
+
+@Serializable
+data class NahwParserInfoDto(
+    val id: String,
+    val label: String,
+    val available: Boolean,
+    val detail: String? = null,
+)
+
+@Serializable
+data class NahwParsersResponseDto(val parsers: List<NahwParserInfoDto> = emptyList())
 
 @Serializable
 data class WordMorphologyDto(
