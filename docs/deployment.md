@@ -27,48 +27,51 @@ Free-tier deployment of the Jawhar backend (FastAPI) on **Render** with a **Supa
 ## Step 1: Create the Supabase database
 
 1. Log in to Supabase, create a new project (free tier).
-2. Go to **Settings → Database**.
-3. Copy the **Connection string** under "URI" (not the pooled one).
-4. It looks like:
+2. Open **Connect** (or **Settings → Database**) and copy the **Session Pooler** URI. It looks like:
    ```
    postgresql://postgres.xxx:password@aws-0-xxx.pooler.supabase.com:5432/postgres
    ```
-5. Convert it for SQLAlchemy asyncpg driver — prefix with `postgresql+asyncpg://` and append `?sslmode=require`:
+   The session pooler is IPv4-compatible and supports the prepared statements asyncpg uses. If you choose the transaction pooler (port `6543`), append `&prepared_statement_cache_size=0`.
+3. Convert it for SQLAlchemy's asyncpg driver — replace the scheme with `postgresql+asyncpg://` and append `?ssl=require`:
    ```
-   postgresql+asyncpg://postgres.xxx:password@aws-0-xxx.pooler.supabase.com:5432/postgres?sslmode=require
+   postgresql+asyncpg://postgres.xxx:password@aws-0-xxx.pooler.supabase.com:5432/postgres?ssl=require
    ```
-6. Save this — you'll paste it into Render as `DATABASE_URL`.
+   Use `ssl=require`, not `sslmode=require`: `sslmode` is a libpq parameter and asyncpg rejects it. The backend also normalizes `sslmode` to `ssl`, but the explicit form is clearer.
+4. Save this — you'll paste it into Render as `DATABASE_URL`.
 
-## Step 2: Create the Render web service
+## Step 2: Configure the Render web service
 
-1. Log in to Render, click **New → Web Service**.
-2. Connect your GitHub repo `magic-meer/fyp`.
-3. Render should detect `render.yaml` at the repo root. If it asks you to configure manually instead, use these settings:
+1. Log in to Render and open the existing **`fyp-obss`** service (or create a new **Web Service** and connect the GitHub repo it tracks).
+2. Confirm the service tracks the branch containing the latest `master` and that **Root Directory** is `backend`.
+3. Set the build and start commands in **Settings**. `render.yaml` is a reference for a fresh Blueprint; it is not automatically applied to the existing service.
 
 | Setting | Value |
 |---------|-------|
 | **Runtime** | Python |
-| **Build command** | `pip install uv && uv sync --frozen --no-cache && uv run alembic upgrade head` |
-| **Start command** | `uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
+| **Build command** | `pip install uv && uv sync --frozen --no-cache --no-dev --extra postgres --extra llm && uv run --no-sync alembic upgrade head` |
+| **Start command** | `uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
 | **Root directory** | `backend` |
 | **Plan** | Free |
 | **Region** | Oregon (or closest to you) |
 | **Health check path** | `/health/live` |
 | **Auto-deploy** | Yes (on push to your branch) |
 
-4. Add **Environment Variables** in the Render dashboard:
+The `--extra postgres` install is required: without it Alembic fails with `ModuleNotFoundError: No module named 'asyncpg'`. `--extra llm` installs `google-genai`; without it the Tutor returns 503 even when `GEMINI_API_KEY` is set. `uv run --no-sync` prevents the start command from re-syncing the environment without those extras.
+
+4. Add these **Environment Variables**:
 
 | Key | Value | Required? |
 |-----|-------|-----------|
-| `DATABASE_URL` | Your Supabase connection string from Step 1 | Yes |
+| `DATABASE_URL` | Your Supabase connection string from Step 1 (`...?ssl=require`) | Yes |
 | `JWT_SECRET` | Any strong random string (Render can generate one) | Yes |
+| `PYTHON_VERSION` | `3.11.18` (the project requires Python 3.11 or 3.12) | Yes |
 | `CORS_ORIGINS` | `["*"]` (or your frontend domain) | No |
-| `DEBUG` | `false` | No |
+| `DEBUG` | `false` (also disables SQL echo) | No |
 | `LOG_LEVEL` | `INFO` | No |
-| `GEMINI_API_KEY` | Only if using AI tutor; leave empty to disable | No |
+| `GEMINI_API_KEY` | Only if using the AI tutor; leave empty to disable | No |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | No |
 
-5. Click **Create Web Service**. Render will:
+5. Click **Save** and **Manual Deploy → Deploy latest commit**. Render will:
    - Clone the repo
    - Run the build command (installs deps with `uv`, runs Alembic migrations against Supabase)
    - Start the uvicorn server on `$PORT`
@@ -87,34 +90,53 @@ https://fyp-obss.onrender.com/health/ready   (database ping)
 https://fyp-obss.onrender.com/docs            (interactive API docs)
 ```
 
-## Step 4: Keep the backend awake (Render free tier)
+To confirm the current revision is live, `/api/v1/nahw/parsers` and `/api/v1/quran/juz` should return 200 instead of 404.
 
-Render free web services spin down after 15 minutes of inactivity. The repo includes a GitHub Actions cron that pings `/health/live` every 14 minutes.
+## Step 4: Seed the Quran corpus (one time)
+
+Render cannot seed the corpus because `data/` is gitignored. Run this from your machine after the first successful deploy:
+
+```bash
+cd backend
+export DATABASE_URL='postgresql+asyncpg://...:5432/postgres?ssl=require'
+uv sync --frozen --extra postgres
+uv run --no-sync alembic upgrade head
+uv run --no-sync python ../scripts/ingest_quran.py
+uv run --no-sync python ../scripts/seed_lessons.py
+```
+
+This requires the local `data/corpus/` directory (about 59 MB). The scripts are idempotent, so reruns are safe. Expected counts: 114 surahs, 6,236 verses, 77,429 words, 77,429 nahw annotations and 300 lessons.
+
+`scripts/seed_demo.py` and `scripts/create_admin.py` refuse remote databases by design, so they cannot be run against Supabase. Create a normal account through the app; the starter deck provisions automatically.
+
+## Step 5: Keep the backend awake (Render free tier)
+
+Render free web services spin down after 15 minutes of inactivity. The checked-in workflow `.github/workflows/keep-alive.yml` pings `/health/live` every 10 minutes.
 
 1. Go to your GitHub repo **Settings → Secrets and variables → Actions**.
-2. Add a new repository secret:
+2. Add a repository secret:
    - Name: `RENDER_BACKEND_URL`
    - Value: `https://fyp-obss.onrender.com` (your actual Render URL)
-3. The workflow `.github/workflows/keep-alive.yml` will run on schedule `*/14 * * * *` and can also be triggered manually via the Actions tab.
+3. The workflow runs on schedule `*/10 * * * *` and can also be triggered manually from the Actions tab.
 
-## Step 5: Connect the frontend
+## Step 6: Connect the frontend
 
-The desktop JVM build points to `http://localhost:8000`. Update it to your Render URL:
-
-**File:** `shared/src@jvm/data/api/ApiClient.jvm.kt`
+The KMP client probes the local backend first and falls back to the Render URL in `shared/src/data/api/ApiClient.kt`:
 
 ```kotlin
-actual fun defaultApiBaseUrl(): String = "https://fyp-obss.onrender.com"
+val RENDER_API_BASE_URL: String = "https://fyp-obss.onrender.com"
 ```
+
+If your Render URL changes, update that constant and rebuild. Keep `defaultApiBaseUrl()` pointing at localhost so local development still works.
 
 Rebuild the desktop app:
 ```bash
 ./kotlin run -m desktopApp
 ```
 
-For Android, build the APK locally and install on your device — it uses the same `defaultApiBaseUrl()` from its platform source set.
+For Android, build the APK locally and install it on your device — it uses the same fallback URL.
 
-## Step 6: Local development (optional)
+## Step 7: Local development (optional)
 
 If you want to run the backend locally before deploying:
 
@@ -122,10 +144,12 @@ If you want to run the backend locally before deploying:
 cd backend
 cp .env.example .env
 # Edit .env if you want to use Supabase instead of SQLite
-uv sync
+uv sync --extra postgres --extra llm
 uv run alembic upgrade head
 uv run fastapi dev app/main.py
 ```
+
+`--extra llm` is needed for the Tutor; `--extra postgres` is needed only when `DATABASE_URL` points at Supabase.
 
 Then verify:
 ```bash
@@ -139,7 +163,7 @@ curl http://localhost:8000/health/live
 ├── render.yaml                  # Render service definition (rootDir: backend)
 ├── .github/
 │   └── workflows/
-│       └── keep-alive.yml       # Pings /health/live every 14 min
+│       └── keep-alive.yml       # Pings /health/live every 10 min
 ├── backend/
 │   ├── Dockerfile               # Multi-stage Docker build (alternative platforms)
 │   ├── .env.example             # Template for local .env (gitignored)
@@ -149,9 +173,8 @@ curl http://localhost:8000/health/live
 │   ├── app/                     # FastAPI application
 │   └── alembic/                 # DB migrations
 ├── shared/                      # Kotlin Multiplatform module
-│   └── src@jvm/
-│       └── data/api/
-│           └── ApiClient.jvm.kt # defaultApiBaseUrl() → your Render URL
+│   └── src/data/api/
+│       └── ApiClient.kt         # RENDER_API_BASE_URL fallback
 └── AGENTS.md                    # Project context (deployment section updated)
 ```
 
@@ -160,11 +183,21 @@ curl http://localhost:8000/health/live
 | Problem | Fix |
 |---------|-----|
 | Build fails: `No pyproject.toml found` | Ensure `render.yaml` has `rootDir: backend` |
+| Build fails: `No module named 'asyncpg'` | Add `--extra postgres` to the Render build command |
+| Build fails: `cannot drop constraint srs_cards_pkey` | Use the dialect-aware `af458d94019b` migration (PostgreSQL branch) |
 | App crashes on startup | Check `DATABASE_URL` is set in Render env vars |
+| `TypeError: connect() got an unexpected keyword argument 'sslmode'` | Use `?ssl=require` in `DATABASE_URL` (or deploy the URL normalization) |
 | `/health/ready` returns 503 | Supabase connection string may be wrong or SSL missing |
-| Backend spins down after inactivity | Expected on Render free — the keep-alive cron handles it |
-| Frontend can't connect | Update `defaultApiBaseUrl()` in `ApiClient.jvm.kt` to your Render URL |
+| Quran tabs are empty | Run the Step 4 corpus seed against Supabase |
+| Tutor returns 503 | Build with `--extra llm` and set `GEMINI_API_KEY` |
+| Backend spins down after inactivity | Expected on Render free — the keep-alive workflow handles it |
+| Frontend can't connect | Update `RENDER_API_BASE_URL` in `ApiClient.kt` |
 | `JWT_SECRET` missing | Render can auto-generate one; set it manually in env vars |
+
+## Known limitations
+
+- Machine Nahw parsing (`/nahw/parse` for arbitrary text) needs the CamelParser sidecar on `localhost:8765`; it is not deployed with the backend. Corpus-first analysis (`/nahw/verse/...`) works.
+- `seed_demo.py` and `create_admin.py` refuse remote databases by design.
 
 ## Why not sub-repos?
 

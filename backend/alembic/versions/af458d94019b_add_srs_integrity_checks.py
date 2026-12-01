@@ -17,40 +17,54 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
-def upgrade() -> None:
-    with op.batch_alter_table(
-        "srs_cards",
-        recreate="always",
-        table_args=(
-            sa.CheckConstraint(
-                "state IN ('new', 'learning', 'review', 'graduated')",
-                name="ck_srs_cards_state",
-            ),
-        ),
-    ):
-        pass
+def _is_sqlite() -> bool:
+    return op.get_context().dialect.name == "sqlite"
 
-    with op.batch_alter_table(
+
+def upgrade() -> None:
+    if _is_sqlite():
+        with op.batch_alter_table(
+            "srs_cards",
+            recreate="always",
+            table_args=(
+                sa.CheckConstraint(
+                    "state IN ('new', 'learning', 'review', 'graduated')",
+                    name="ck_srs_cards_state",
+                ),
+            ),
+        ):
+            pass
+
+        with op.batch_alter_table(
+            "srs_review_logs",
+            recreate="always",
+            table_args=(
+                sa.CheckConstraint("rating BETWEEN 1 AND 4", name="ck_srs_review_logs_rating"),
+            ),
+        ):
+            pass
+        return
+
+    op.create_check_constraint(
+        "ck_srs_cards_state",
+        "srs_cards",
+        "state IN ('new', 'learning', 'review', 'graduated')",
+    )
+    op.create_check_constraint(
+        "ck_srs_review_logs_rating",
         "srs_review_logs",
-        recreate="always",
-        table_args=(
-            sa.CheckConstraint("rating BETWEEN 1 AND 4", name="ck_srs_review_logs_rating"),
-        ),
-    ):
-        pass
+        "rating BETWEEN 1 AND 4",
+    )
 
 
 def downgrade() -> None:
-    with op.batch_alter_table(
-        "srs_review_logs",
-        recreate="always",
-        table_args=(),
-    ):
-        pass
+    if _is_sqlite():
+        with op.batch_alter_table("srs_review_logs", recreate="always") as batch_op:
+            batch_op.drop_constraint("ck_srs_review_logs_rating", type_="check")
 
-    with op.batch_alter_table(
-        "srs_cards",
-        recreate="always",
-        table_args=(),
-    ):
-        pass
+        with op.batch_alter_table("srs_cards", recreate="always") as batch_op:
+            batch_op.drop_constraint("ck_srs_cards_state", type_="check")
+        return
+
+    op.drop_constraint("ck_srs_review_logs_rating", "srs_review_logs", type_="check")
+    op.drop_constraint("ck_srs_cards_state", "srs_cards", type_="check")

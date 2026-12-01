@@ -109,6 +109,42 @@ def test_catib_rows_are_normalized_for_learners():
     assert _row_to_token(subject_row, 0)["dep_label"] == "SBJ"
 
 
+def test_dependency_parser_is_reused_across_parses():
+    from app import install_parser_cache
+
+    class FakeParser:
+        def __init__(self):
+            self.calls = []
+
+        def predict(self, data, **kwargs):
+            self.calls.append((data, kwargs))
+            return [["tree"]]
+
+    class FakeVendorModule:
+        def __init__(self):
+            self.multiroot_calls = 0
+            self.vendor_parse_calls = 0
+
+        def enable_multiroot_decoding(self, parser):
+            self.multiroot_calls += 1
+
+        def parse(self, *args, **kwargs):
+            self.vendor_parse_calls += 1
+            raise AssertionError("the vendor parse() must not reload the model")
+
+    parser = FakeParser()
+    vendor = FakeVendorModule()
+
+    install_parser_cache(vendor, parser)
+
+    assert vendor.parse([[("كتب", "كتب", "V")]], "/model", multiroot=True) == [["tree"]]
+    assert vendor.parse([[("درس", "درس", "V")]], "/model", multiroot=True) == [["tree"]]
+    assert vendor.multiroot_calls == 1
+    assert vendor.vendor_parse_calls == 0
+    assert len(parser.calls) == 2
+    assert parser.calls[0][1] == {"verbose": False, "tree": True, "proj": True}
+
+
 def test_real_parser_smoke():
     vendor = Path(__file__).parent / "vendor" / "camel_parser"
     if not vendor.exists():

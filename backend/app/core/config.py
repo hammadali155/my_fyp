@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -41,7 +42,7 @@ class Settings(BaseSettings):
     nahw_parser_url: str = "http://localhost:8765"
     nahw_farasa_parser_url: str = "http://localhost:8766"
     nahw_default_parser: str = "camelparser2.0"
-    nahw_parser_timeout_seconds: float = 30.0
+    nahw_parser_timeout_seconds: float = 120.0
 
     redis_url: str = "redis://localhost:6379/0"
     cache_enabled: bool = False
@@ -61,15 +62,34 @@ class Settings(BaseSettings):
 
     @property
     def database_url_asyncpg(self) -> str:
-        """Return DATABASE_URL with the asyncpg driver for PostgreSQL URLs.
+        """Return DATABASE_URL with the asyncpg driver and compatible SSL options.
 
-        SQLAlchemy defaults to psycopg for bare 'postgresql://' URLs, but we
-        use asyncpg. Normalize 'postgresql://' -> 'postgresql+asyncpg://'
-        so the driver is correct regardless of what the operator sets.
+        SQLAlchemy defaults to psycopg for bare PostgreSQL URLs, but we use
+        asyncpg. Normalize 'postgres://' and 'postgresql://' to
+        'postgresql+asyncpg://'. Supabase connection strings use libpq's
+        'sslmode' query parameter, which asyncpg rejects; map it to 'ssl'.
         """
-        if self.database_url.startswith("postgresql://"):
-            return self.database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
-        return self.database_url
+        url = self.database_url
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                url = f"postgresql+asyncpg://{url[len(prefix):]}"
+                break
+        if not url.startswith("postgresql+asyncpg://"):
+            return url
+
+        parts = urlsplit(url)
+        sslmode = None
+        filtered: list[tuple[str, str]] = []
+        for key, value in parse_qsl(parts.query, keep_blank_values=True):
+            if key == "sslmode":
+                sslmode = value
+            else:
+                filtered.append((key, value))
+        if sslmode is not None and not any(key == "ssl" for key, _ in filtered):
+            filtered.append(("ssl", sslmode))
+        return urlunsplit(
+            (parts.scheme, parts.netloc, parts.path, urlencode(filtered), parts.fragment)
+        )
 
 
 @lru_cache

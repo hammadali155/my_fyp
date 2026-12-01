@@ -29,6 +29,20 @@ def _feature_value(features: str, key: str) -> str | None:
     return None
 
 
+def install_parser_cache(biaff_parser, parser) -> None:
+    biaff_parser.enable_multiroot_decoding(parser)
+
+    def cached_parse(conll_path_or_parsed_tuples, parse_model, multiroot=True):
+        return parser.predict(
+            conll_path_or_parsed_tuples,
+            verbose=False,
+            tree=True,
+            proj=True,
+        )
+
+    biaff_parser.parse = cached_parse
+
+
 def _row_to_token(row, sentence_index: int) -> dict:
     if len(row) < 8:
         raise ParserError("CamelParser returned a malformed token row")
@@ -66,10 +80,12 @@ class NahwParserAdapter:
         sys.path.insert(0, str(root))
         try:
             from pandas import read_csv
+            from supar import Parser
             from camel_tools.utils.charmap import CharMapper
 
             from src.classes import TextParams
             from src.data_preparation import get_tagset, parse_text
+            from src.dependency_parser import biaff_parser
             from src.initialize_disambiguator.disambiguator_interface import get_disambiguator
             from src.utils.model_downloader import get_model_name
         except Exception as exc:
@@ -81,6 +97,8 @@ class NahwParserAdapter:
             clitic_feats = clitic_feats.astype(str).astype(object)
             disambiguator = get_disambiguator("mle", "r13")
             arclean = CharMapper.builtin_mapper("arclean")
+            dependency_parser = Parser.load(str(root / "models" / model_name))
+            install_parser_cache(biaff_parser, dependency_parser)
         except Exception as exc:
             raise ParserError(f"CamelParser initialisation failed: {exc}") from exc
 
