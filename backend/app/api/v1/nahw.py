@@ -8,6 +8,7 @@ from app.schemas.nahw import (
     NahwExplainResponse,
     NahwParseRequest,
     NahwParseResponse,
+    NahwParsersResponse,
     NahwVerseResponse,
 )
 from app.services.llm_client import LLMClientDep
@@ -16,6 +17,19 @@ from app.services.nahw_service import NahwService
 
 router = APIRouter(prefix="/nahw", tags=["Nahw (Syntax)"])
 logger = get_logger("api.nahw")
+
+
+@router.get(
+    "/parsers",
+    response_model=NahwParsersResponse,
+    summary="Report which Nahw parser sidecars are available",
+)
+async def list_parsers(db: DbSession) -> NahwParsersResponse:
+    """Probe each configured sidecar's health endpoint. A sidecar that is not
+    running (or still loading) is reported unavailable with a short reason so
+    the client can disable it before submitting text."""
+    service = NahwService(db)
+    return NahwParsersResponse(parsers=await service.list_parsers())
 
 
 @router.post(

@@ -41,6 +41,17 @@ class NahwVerseResponse(BaseModel):
 NahwParserName = Literal["camelparser2.0", "farasa"]
 
 
+class NahwParserInfo(BaseModel):
+    id: NahwParserName
+    label: str
+    available: bool
+    detail: str | None = None
+
+
+class NahwParsersResponse(BaseModel):
+    parsers: list[NahwParserInfo]
+
+
 class NahwParseRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=5000)
     is_quranic: bool = False

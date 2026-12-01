@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import time
 from typing import NoReturn
 
+import httpx
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,12 +13,15 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.models.quran import NahwAnnotation, Surah, Verse
-from app.schemas.nahw import NahwToken
+from app.schemas.nahw import NahwParserInfo, NahwParserName, NahwToken
 from app.services.nahw_mapping import dep_label_to_role
 
 logger = get_logger("services.nahw")
 
 _MAX_AMBIGUOUS_CANDIDATES = 20
+_PROBE_TIMEOUT_SECONDS = 1.5
+_PROBE_TTL_SECONDS = 30.0
+_PROBE_CACHE: dict[str, tuple[float, tuple[bool, str | None]]] = {}
 
 ROLE_DEFINITIONS: list[tuple[str, str, str]] = [
     ("جواب الشرط", "condition_answer", "Answer to a condition"),
@@ -87,6 +92,44 @@ _ROLE_MARKERS = sorted(ROLE_DEFINITIONS, key=lambda item: len(item[0]), reverse=
 
 SUPPORTED_PARSERS = {"camelparser2.0", "farasa"}
 
+_PARSER_LABELS: dict[NahwParserName, str] = {
+    "camelparser2.0": "CamelParser 2.0 (CATiB)",
+    "farasa": "Farasa / ArabicRBGParser",
+}
+
+
+async def _probe_sidecar(url: str) -> tuple[bool, str | None]:
+    """Return (available, detail) for one sidecar, cached briefly.
+
+    A sidecar is available only when its ``/health`` payload says
+    ``loaded: true``. Connection failures and malformed payloads are reported
+    as unavailable with a short reason; they never raise.
+    """
+    now = time.monotonic()
+    cached = _PROBE_CACHE.get(url)
+    if cached is not None and cached[0] > now:
+        return cached[1]
+
+    result: tuple[bool, str | None]
+    try:
+        async with httpx.AsyncClient(timeout=_PROBE_TIMEOUT_SECONDS) as client:
+            response = await client.get(f"{url}/health")
+            response.raise_for_status()
+            payload = response.json()
+        if isinstance(payload, dict) and payload.get("loaded") is True:
+            result = (True, None)
+        else:
+            error = payload.get("error") if isinstance(payload, dict) else None
+            result = (
+                False,
+                error if isinstance(error, str) and error.strip() else "parser sidecar is not ready",
+            )
+    except (httpx.HTTPError, ValueError):
+        result = (False, "parser sidecar is not running")
+
+    _PROBE_CACHE[url] = (now + _PROBE_TTL_SECONDS, result)
+    return result
+
 
 def role_info(role_ar: str | None) -> tuple[str, str]:
     """Map an Arabic Nahw role to (role_key, English gloss) from the UI legend.
@@ -120,6 +163,25 @@ def role_info(role_ar: str | None) -> tuple[str, str]:
 class NahwService:
     def __init__(self, db: AsyncSession):
         self.db = db
+
+    async def list_parsers(self) -> list[NahwParserInfo]:
+        settings = get_settings()
+        urls: dict[NahwParserName, str] = {
+            "camelparser2.0": settings.nahw_parser_url,
+            "farasa": settings.nahw_farasa_parser_url,
+        }
+        infos: list[NahwParserInfo] = []
+        for parser_id, label in _PARSER_LABELS.items():
+            available, detail = await _probe_sidecar(urls[parser_id])
+            infos.append(
+                NahwParserInfo(
+                    id=parser_id,
+                    label=label,
+                    available=available,
+                    detail=detail,
+                )
+            )
+        return infos
 
     async def get_verse_annotations(self, surah_number: int, ayah_number: int) -> list[NahwToken]:
         logger.debug("Fetching Nahw annotations for %d:%d", surah_number, ayah_number)
