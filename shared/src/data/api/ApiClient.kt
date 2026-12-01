@@ -209,7 +209,8 @@ object AuthApi {
 
 suspend fun extractErrorMessage(e: Throwable, fallback: String): String {
     if (e is io.ktor.client.plugins.ResponseException) {
-        return try {
+        val status = e.response.status.value
+        val parsed = try {
             val body = e.response.bodyAsText()
             val element = apiJson.parseToJsonElement(body)
             if (element is JsonObject && element.containsKey("detail")) {
@@ -219,14 +220,17 @@ suspend fun extractErrorMessage(e: Throwable, fallback: String): String {
                     detail is JsonArray -> {
                         detail.mapNotNull { item ->
                             (item as? JsonObject)?.get("msg")?.jsonPrimitive?.content
-                        }.joinToString(". ").ifEmpty { fallback }
+                        }.joinToString(". ").ifEmpty { null }
                     }
-                    else -> fallback
+                    else -> null
                 }
-            } else fallback
+            } else null
         } catch (_: Exception) {
-            fallback
+            null
         }
+        if (parsed != null) return parsed
+        if (status >= 500) return "Server error ($status). Please try again later."
+        return fallback
     }
     val msg = e.message ?: ""
     return when {
