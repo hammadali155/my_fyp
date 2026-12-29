@@ -35,12 +35,17 @@ class BookmarkService:
         return await self._to_response(bookmark)
 
     async def list(self, user_id: int, collection: str | None = None) -> list[BookmarkResponse]:
-        stmt = select(Bookmark).where(Bookmark.user_id == user_id)
+        stmt = (
+            select(Bookmark, Verse, Surah)
+            .outerjoin(Verse, Verse.id == Bookmark.verse_id)
+            .outerjoin(Surah, Surah.id == Verse.surah_id)
+            .where(Bookmark.user_id == user_id)
+        )
         if collection is not None:
             stmt = stmt.where(Bookmark.collection == collection)
         stmt = stmt.order_by(Bookmark.created_at.desc())
-        rows = (await self.db.execute(stmt)).scalars().all()
-        return [await self._to_response(b) for b in rows]
+        rows = (await self.db.execute(stmt)).all()
+        return [self._build(bookmark, verse, surah) for bookmark, verse, surah in rows]
 
     async def delete(self, user_id: int, bookmark_id: int) -> None:
         result = await self.db.execute(
@@ -59,6 +64,10 @@ class BookmarkService:
             .where(Verse.id == bookmark.verse_id)
         )
         row = result.first()
+        return self._build(bookmark, row[0] if row else None, row[1] if row else None)
+
+    @staticmethod
+    def _build(bookmark: Bookmark, verse: Verse | None, surah: Surah | None) -> BookmarkResponse:
         return BookmarkResponse(
             id=bookmark.id,
             verse_id=bookmark.verse_id,
@@ -66,8 +75,8 @@ class BookmarkService:
             collection=bookmark.collection,
             created_at=bookmark.created_at,
             updated_at=bookmark.updated_at,
-            surah_number=row[1].number if row else None,
-            ayah_number=row[0].ayah_number if row else None,
-            text_uthmani=row[0].text_uthmani if row else None,
-            translation_en=row[0].translation_en if row else None,
+            surah_number=surah.number if surah else None,
+            ayah_number=verse.ayah_number if verse else None,
+            text_uthmani=verse.text_uthmani if verse else None,
+            translation_en=verse.translation_en if verse else None,
         )
