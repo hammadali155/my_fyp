@@ -46,13 +46,14 @@ import sys
 from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 BACKEND_DIR = ROOT_DIR / "backend"
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from sqlalchemy import func, select  # noqa: E402
+from sqlalchemy import func, insert, select  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession  # noqa: E402
 
 from app.core.logging import get_logger, setup_logging  # noqa: E402
@@ -410,7 +411,20 @@ async def ingest(
         for sid, num in (await session.execute(select(Surah.id, Surah.number))).all():
             surah_pk[num] = sid
 
+    async def bulk_insert(model: type, rows: list[dict[str, Any]]) -> None:
+        """Insert rows with multi-row INSERT statements (no per-row round trip).
+
+        Takes: an ORM model class and a list of column->value dicts.
+        Returns: None. Commits after the last chunk.
+        """
+        for start in range(0, len(rows), BATCH_SIZE):
+            # Table-level (Core) insert: always one executemany per chunk.
+            await session.execute(insert(model.__table__), rows[start : start + BATCH_SIZE])
+            logger.info("Inserted %d / %d %s", min(start + BATCH_SIZE, len(rows)), len(rows), model.__tablename__)
+        await session.commit()
+
     # 2. Verses
+    verse_rows: list[dict[str, Any]] = []
     for (surah_no, ayah_no), text in uthmani.items():
         surah_id = surah_pk.get(surah_no)
         if surah_id is None:
@@ -422,30 +436,32 @@ async def ingest(
         if (surah_id, ayah_no) in verse_keys:
             continue
         juz_number, hizb_number, page_number = assignment_for(surah_no, ayah_no)
-        verse = Verse(
-            surah_id=surah_id,
-            ayah_number=ayah_no,
-            text_uthmani=text,
-            text_imlaei=imlaei.get((surah_no, ayah_no)),
-            translation_en=tr_en.get((surah_no, ayah_no)),
-            translation_ur=tr_ur.get((surah_no, ayah_no)),
-            juz_number=juz_number,
-            hizb_number=hizb_number,
-            page_number=page_number,
+        verse_rows.append(
+            dict(
+                surah_id=surah_id,
+                ayah_number=ayah_no,
+                text_uthmani=text,
+                text_imlaei=imlaei.get((surah_no, ayah_no)),
+                translation_en=tr_en.get((surah_no, ayah_no)),
+                translation_ur=tr_ur.get((surah_no, ayah_no)),
+                juz_number=juz_number,
+                hizb_number=hizb_number,
+                page_number=page_number,
+            )
         )
-        session.add(verse)
         inserted["verses"] += 1
-        pending += 1
-        if not dry_run:
-            await session.flush()
-            verse_pk[(surah_id, ayah_no)] = verse.id
-        else:
+        if dry_run:
             verse_pk[(surah_id, ayah_no)] = -(len(verse_pk) + surah_no * 1000 + ayah_no)  # fake id
         verse_keys.add((surah_id, ayah_no))
-        await flush_if_batch()
+
+    if not dry_run and verse_rows:
+        await bulk_insert(Verse, verse_rows)
+        for vid, sid, ayah in (await session.execute(select(Verse.id, Verse.surah_id, Verse.ayah_number))).all():
+            verse_pk[(sid, ayah)] = vid
 
     # 3. Words (morphology groups + EQTB -> one row per orthographic word)
     word_keys_all = set(morphology.keys()) | set(eqtb_words.keys())
+    word_rows: list[dict[str, Any]] = []
     for s_no, a_no, w_pos in sorted(word_keys_all):
         surah_id = surah_pk.get(s_no)
         verse_id: int | None = None
@@ -489,7 +505,7 @@ async def ingest(
             number = _first_non_empty(segments, "number")
             person = _first_non_empty(segments, "person")
             segs = segments
-        word = Word(
+        word_rows.append(dict(
             verse_id=verse_id,
             position=w_pos,
             text_uthmani=text,
@@ -506,17 +522,17 @@ async def ingest(
             translation_en=translation_en,
             transliteration=transliteration,
             features_json={"segments": segs},
-        )
-        session.add(word)
+        ))
         inserted["words"] += 1
-        pending += 1
-        if not dry_run:
-            await session.flush()
-            word_pk[(verse_id, w_pos)] = word.id
         word_keys.add((verse_id, w_pos))
-        await flush_if_batch()
+
+    if not dry_run and word_rows:
+        await bulk_insert(Word, word_rows)
+        for wid, vid, pos in (await session.execute(select(Word.id, Word.verse_id, Word.position))).all():
+            word_pk[(vid, pos)] = wid
 
     # 4. Nahw annotations
+    nahw_insert_rows: list[dict[str, Any]] = []
     for row in nahw_rows:
         surah_id = surah_pk.get(int(row["surah"]))
         if surah_id is None:
@@ -532,7 +548,7 @@ async def ingest(
         head_surah = row.get("head_surah", "").strip()
         head_ayah = row.get("head_ayah", "").strip()
         sentence = row.get("sentence_index", "").strip()
-        annotation = NahwAnnotation(
+        nahw_insert_rows.append(dict(
             verse_id=verse_id,
             word_id=word_pk.get((verse_id, token_index)),
             token_index=token_index,
@@ -543,12 +559,12 @@ async def ingest(
             head_ayah_number=int(head_ayah) if head_ayah.isdigit() else None,
             irab=row.get("irab", "").strip() or None,
             sentence_index=int(sentence) if sentence.isdigit() else None,
-        )
-        session.add(annotation)
+        ))
         inserted["nahw_annotations"] += 1
-        pending += 1
         nahw_keys.add((verse_id, token_index))
-        await flush_if_batch()
+
+    if not dry_run and nahw_insert_rows:
+        await bulk_insert(NahwAnnotation, nahw_insert_rows)
 
     if dry_run:
         await session.rollback()
