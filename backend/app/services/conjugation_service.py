@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.db.form_i_vowels import FORM_I_VOWELS, LEXICON_COMPLETED
 from app.services.morphology_service import (
     HAMZA_LETTERS,
     IMPERATIVE_PATTERNS,
@@ -98,50 +99,17 @@ PASSIVE_PRESENT_PATTERNS: dict[int, str] = {
     10: "يُسْتَفْعَلُ",
 }
 
-FORM_I_PRESENT_VOWEL: dict[str, str] = {
-    "كتب": DAMMA,
-    "نصر": DAMMA,
-    "كفر": DAMMA,
-    "ضرب": KASRA,
-    "جلس": KASRA,
-    "شرب": FATHA,
-    "فتح": FATHA,
-    "ذهب": FATHA,
-    "سمع": FATHA,
-    "علم": FATHA,
-    "عمل": FATHA,
-    "رحم": FATHA,
-    "حفظ": FATHA,
-    "قرأ": FATHA,
-    "أخذ": DAMMA,
-}
+VOWEL_MARKS: dict[str, str] = {"a": FATHA, "i": KASRA, "u": DAMMA}
 
-HOLLOW_PRESENT_VOWEL: dict[str, str] = {
-    "قول": DAMMA,
-    "بيع": KASRA,
-    "خوف": FATHA,
-    "نوم": FATHA,
-    "صوم": DAMMA,
-    "عود": DAMMA,
-    "سير": KASRA,
-    "هيب": FATHA,
-}
-
-ASSIMILATED_PRESENT_VOWEL: dict[str, str] = {
-    "وعد": KASRA,
-    "وجد": KASRA,
-    "وصل": KASRA,
-    "وضع": FATHA,
-    "وثق": KASRA,
-}
-
-DOUBLED_PRESENT_VOWEL: dict[str, str] = {
-    "ردد": DAMMA,
-    "مدد": DAMMA,
-    "شدد": DAMMA,
-    "حلل": DAMMA,
-    "ظلل": FATHA,
-    "ملل": FATHA,
+EXTRA_FORM_I_VOWELS: dict[str, tuple[str, str]] = {
+    "جلس": ("a", "i"),
+    "بيع": ("a", "i"),
+    "نوم": ("i", "a"),
+    "هيب": ("i", "a"),
+    "وثق": ("i", "i"),
+    "ملل": ("i", "a"),
+    "جيأ": ("a", "i"),
+    "رأي": ("a", "a"),
 }
 
 ROOT_ALIASES: dict[str, str] = {
@@ -177,6 +145,12 @@ def _drop_final_haraka(text: str) -> str:
 def _root_letters(root: str) -> str:
     clean = strip_tashkeel(root).replace(".", "").strip()
     clean = ROOT_ALIASES.get(clean, clean)
+    clean = "".join("أ" if letter in HAMZA_LETTERS else letter for letter in clean)
+    if len(clean) == 3 and "ا" in clean:
+        hamzated = clean.replace("ا", "أ")
+        weak_too = any(letter in "وي" for letter in clean)
+        if clean[0] == "ا" or weak_too or hamzated in FORM_I_VOWELS:
+            clean = hamzated
     if len(clean) == 3 and clean[2] in {"ا", "ى"}:
         clean = clean[:2] + ("و" if clean[2] == "ا" else "ي")
     return clean
@@ -187,15 +161,32 @@ def classify_root_type(root: str) -> str:
     if len(letters) != 3:
         return "unsupported"
     weak_positions = [index for index, letter in enumerate(letters) if letter in "وي"]
+    if "أ" in letters and letters[1] == letters[2]:
+        return "mixed"
     if letters[1] == letters[2]:
         return "doubled"
     if len(weak_positions) > 1:
         return "mixed"
     if len(weak_positions) == 1:
         return ("assimilated", "hollow", "defective")[weak_positions[0]]
-    if any(letter in HAMZA_LETTERS for letter in letters):
+    if "أ" in letters:
         return "hamzated"
     return "sound"
+
+
+def form_i_vowels(letters: str) -> tuple[str, str] | None:
+    """Return the (past, present) middle harakat, or None when they are unknown."""
+    pattern = FORM_I_VOWELS.get(letters) or EXTRA_FORM_I_VOWELS.get(letters)
+    if pattern is None:
+        return None
+    return VOWEL_MARKS[pattern[0]], VOWEL_MARKS[pattern[1]]
+
+
+def _known_vowels(letters: str) -> tuple[str, str]:
+    vowels = form_i_vowels(letters)
+    if vowels is None:
+        raise ValueError(f"Form I vowels of {letters} are unknown")
+    return vowels
 
 
 def _rows(pronouns: list[tuple[str, str]], forms: list[str]) -> list[dict[str, str]]:
@@ -254,12 +245,75 @@ def _fix_long_vowels(text: str) -> str:
 
 def _fix_hamza_seats(text: str) -> str:
     for prefix in ("يُ", "تُ", "نُ", "أُ"):
-        text = text.replace(prefix + "أْ", prefix[:-1] + "ؤْ")
+        text = text.replace(prefix + "أْ", prefix + "ؤْ")
+    return text
+
+
+def _seat_hamza(form: str) -> str:
+    """Rewrite each hamza on the seat its neighbouring vowels require."""
+    units: list[list[str]] = []
+    for char in form:
+        if char in {FATHA, DAMMA, KASRA, SUKUN, SHADDA} and units:
+            units[-1][1] += char
+        else:
+            units.append([char, ""])
+
+    def vowel(marks: str) -> str:
+        return next((mark for mark in marks if mark in {FATHA, DAMMA, KASRA}), "")
+
+    for index, unit in enumerate(units):
+        if unit[0] not in HAMZA_LETTERS or unit[0] == "آ":
+            continue
+        own = vowel(unit[1])
+        previous, previous_marks = units[index - 1] if index else ("", "")
+        after_long = not previous_marks and previous in {"ا", "و", "ي"}
+        if index == 0:
+            unit[0] = "إ" if own == KASRA else "أ"
+            continue
+        before = vowel(previous_marks)
+        if index == 1 and previous == "أ" and not own and before != KASRA:
+            if before == DAMMA:
+                unit[0], unit[1] = "و", ""
+            else:
+                units[0], units[1] = ["آ", ""], ["", ""]
+            continue
+        if after_long and index < len(units) - 1:
+            if previous == "ي" or own == KASRA:
+                unit[0] = "ئ"
+            else:
+                unit[0] = "ؤ" if own == DAMMA else "ء"
+            continue
+        nearby = {before} if index == len(units) - 1 else {before, own}
+        unit[0] = next(
+            (seat for mark, seat in ((KASRA, "ئ"), (DAMMA, "ؤ"), (FATHA, "أ")) if mark in nearby),
+            "ء",
+        )
+    joined = "".join(letter + marks for letter, marks in units)
+    return joined.replace("أَا", "آ")
+
+
+def _merge_identical(text: str) -> str:
+    for letter in "تن":
+        text = text.replace(letter + SUKUN + letter, letter + SHADDA)
     return text
 
 
 def _clean(form: str) -> str:
-    return _fix_hamza_seats(_fix_long_vowels(form))
+    return _merge_identical(_fix_hamza_seats(_fix_long_vowels(form)))
+
+
+def _assimilate_form_viii(text: str, first: str) -> str:
+    """Apply the obligatory changes to the infixed ta after certain letters."""
+    infix = first + SUKUN + "ت"
+    if first in "صض":
+        return text.replace(infix, first + SUKUN + "ط", 1)
+    if first == "ز":
+        return text.replace(infix, first + SUKUN + "د", 1)
+    if first in "طظد":
+        return text.replace(infix, first + SHADDA, 1)
+    if first == "ذ":
+        return text.replace(infix, "د" + SHADDA, 1)
+    return text
 
 
 def _sound_bases(root: str, form: int) -> tuple[str, str, str, str, str]:
@@ -274,8 +328,8 @@ def _sound_bases(root: str, form: int) -> tuple[str, str, str, str, str]:
 
 def _form_i_sound_bases(letters: str) -> tuple[str, str, str, str, str]:
     r1, r2, r3 = letters[0], letters[1], letters[2]
-    vowel = FORM_I_PRESENT_VOWEL.get(letters, FATHA)
-    past = _v(r1, FATHA) + _v(r2, FATHA) + _v(r3, FATHA)
+    past_vowel, vowel = _known_vowels(letters)
+    past = _v(r1, FATHA) + _v(r2, past_vowel) + _v(r3, FATHA)
     present = "يَ" + _v(r1, SUKUN) + _v(r2, vowel) + _v(r3, DAMMA)
     helping = DAMMA if vowel == DAMMA else KASRA
     imperative = _v("ا", helping) + _v(r1, SUKUN) + _v(r2, vowel) + _v(r3, SUKUN)
@@ -286,16 +340,16 @@ def _form_i_sound_bases(letters: str) -> tuple[str, str, str, str, str]:
 
 def _form_i_assimilated_bases(letters: str) -> tuple[str, str, str, str, str]:
     r1, r2, r3 = letters[0], letters[1], letters[2]
-    past = _v(r1, FATHA) + _v(r2, FATHA) + _v(r3, FATHA)
+    past_vowel, vowel = _known_vowels(letters)
+    past = _v(r1, FATHA) + _v(r2, past_vowel) + _v(r3, FATHA)
     if r1 == "و":
-        vowel = ASSIMILATED_PRESENT_VOWEL.get(letters, KASRA)
         present = "يَ" + _v(r2, vowel) + _v(r3, DAMMA)
         core = _v(r2, vowel) + r3
         imperative = _imperative_from_stem(core)[0]
     else:
-        vowel = FORM_I_PRESENT_VOWEL.get(letters, FATHA)
         present = "يَ" + _v(r1, SUKUN) + _v(r2, vowel) + _v(r3, DAMMA)
-        imperative = _v("ا", KASRA) + _v(r1, SUKUN) + _v(r2, vowel) + _v(r3, SUKUN)
+        helping = DAMMA if vowel == DAMMA else KASRA
+        imperative = _v("ا", helping) + _v(r1, SUKUN) + _v(r2, vowel) + _v(r3, SUKUN)
     past_passive = _v(r1, DAMMA) + _v(r2, KASRA) + _v(r3, FATHA)
     present_passive = "يُ" + _v(r1, SUKUN) + _v(r2, FATHA) + _v(r3, DAMMA)
     return past, present, imperative, past_passive, present_passive
@@ -303,7 +357,7 @@ def _form_i_assimilated_bases(letters: str) -> tuple[str, str, str, str, str]:
 
 def _form_i_hollow_bases(letters: str) -> tuple[str, str, str, str, str]:
     r1, r3 = letters[0], letters[2]
-    vowel = HOLLOW_PRESENT_VOWEL.get(letters, FATHA)
+    _, vowel = _known_vowels(letters)
     past = _v(r1, FATHA) + "ا" + _v(r3, FATHA)
     weak = "و" if vowel == DAMMA else ("ي" if vowel == KASRA else "ا")
     present = "يَ" + _v(r1, vowel) + weak + _v(r3, DAMMA)
@@ -316,21 +370,39 @@ def _form_i_hollow_bases(letters: str) -> tuple[str, str, str, str, str]:
 
 def _form_i_defective_bases(letters: str) -> tuple[str, str, str, str, str]:
     r1, r2, connector = letters[0], letters[1], letters[2]
-    stem = _v(r1, FATHA) + _v(r2, FATHA)
-    past = stem + ("ا" if connector == "و" else "ى")
-    middle = DAMMA if connector == "و" else KASRA
-    core = _v(r1, SUKUN) + _v(r2, middle)
-    present = "يَ" + core + connector
+    past_vowel, vowel = _known_vowels(letters)
+    if past_vowel == KASRA:
+        past = _v(r1, FATHA) + _v(r2, KASRA) + "يَ"
+    else:
+        past = _v(r1, FATHA) + _v(r2, FATHA) + ("ا" if connector == "و" else "ى")
+    core = _v(r1, SUKUN) + _v(r2, vowel)
+    present = "يَ" + core + ("ى" if vowel == FATHA else connector)
     past_passive = _v(r1, DAMMA) + _v(r2, KASRA) + "ي" + FATHA
     present_passive = "يُ" + _v(r1, SUKUN) + _v(r2, FATHA) + "ى"
-    helping = DAMMA if connector == "و" else KASRA
-    imperative = _v("ا", helping) + core
+    imperative = _v("ا", DAMMA if vowel == DAMMA else KASRA) + core
     return past, present, imperative, past_passive, present_passive
+
+
+def _defective_kasra_past(first: str, r2: str) -> list[str]:
+    stem = first + _v(r2, KASRA)
+    endings = ["يَ", "يَا", "", "يَتْ", "يَتَا", "ينَ", "يتَ", "يتُمَا", "يتُمْ", "يتِ", "يتُنَّ", "يتُ", "ينَا"]
+    forms = [stem + ending for ending in endings]
+    forms[2] = first + _v(r2, DAMMA) + "وا"
+    return forms
+
+
+def _defective_fatha_present(prefix_vowel: str, core: str) -> list[str]:
+    persons = "يييتتيتتتتتأن"
+    endings = ["ى", "يَانِ", "وْنَ", "ى", "يَانِ", "يْنَ", "ى", "يَانِ", "وْنَ", "يْنَ", "يْنَ", "ى", "ى"]
+    return [
+        person + prefix_vowel + core + ending
+        for person, ending in zip(persons, endings, strict=True)
+    ]
 
 
 def _form_i_doubled_bases(letters: str) -> tuple[str, str, str, str, str]:
     r1, r2 = letters[0], letters[1]
-    vowel = DOUBLED_PRESENT_VOWEL.get(letters, DAMMA)
+    _, vowel = _known_vowels(letters)
     past = _v(r1, FATHA) + r2 + SHADDA + FATHA
     present = "يَ" + _v(r1, vowel) + r2 + SHADDA + DAMMA
     imperative = _v(r1, vowel) + r2 + SHADDA + FATHA
@@ -340,15 +412,9 @@ def _form_i_doubled_bases(letters: str) -> tuple[str, str, str, str, str]:
 
 
 def _form_i_hamzated_bases(letters: str) -> tuple[str, str, str, str, str]:
-    r1, r2, r3 = letters[0], letters[1], letters[2]
-    vowel = FORM_I_PRESENT_VOWEL.get(letters, FATHA)
-    past = _v(r1, FATHA) + _v(r2, FATHA) + _v(r3, FATHA)
-    present = "يَ" + _v(r1, SUKUN) + _v(r2, vowel) + _v(r3, DAMMA)
+    past, present, imperative, past_passive, present_passive = _form_i_sound_bases(letters)
     irregular = {"أخذ": "خُذْ", "أكل": "كُلْ", "أمر": "مُرْ"}
-    imperative = irregular.get(letters, _v("ا", KASRA) + _v(r1, SUKUN) + _v(r2, vowel) + _v(r3, SUKUN))
-    past_passive = _v(r1, DAMMA) + _v(r2, KASRA) + _v(r3, FATHA)
-    present_passive = "يُ" + _v(r1, SUKUN) + _v(r2, FATHA) + _v(r3, DAMMA)
-    return past, present, imperative, past_passive, present_passive
+    return past, present, irregular.get(letters, imperative), past_passive, present_passive
 
 
 def _form_i_rows(
@@ -414,7 +480,7 @@ def _hollow_rows(
     letters: str, past: str, present: str, imperative: str, past_passive: str, present_passive: str
 ) -> tuple[str, str, str, str, str, list[str], list[str], list[str], list[str], list[str]]:
     r1, r3 = letters[0], letters[2]
-    vowel = HOLLOW_PRESENT_VOWEL.get(letters, FATHA)
+    _, vowel = _known_vowels(letters)
     reduced_vowel = DAMMA if vowel == DAMMA else KASRA
     reduced_stem = _v(r1, reduced_vowel) + r3
     past_stem = _drop_final_haraka(past)
@@ -435,15 +501,15 @@ def _hollow_rows(
     ]
     present_forms = _present_regular(present)
     present_core = present[2:-1]
-    present_forms[5] = "يَ" + reduced_stem + "ْنَ"
-    present_forms[10] = "تَ" + reduced_stem + "ْنَ"
     imperative_stem = _v(r1, vowel) + r3
+    present_forms[5] = "يَ" + imperative_stem + "ْنَ"
+    present_forms[10] = "تَ" + imperative_stem + "ْنَ"
     imperative_forms = [
         imperative_stem + SUKUN,
         present_core + "َا",
         present_core + "ُوا",
         present_core + "ِي",
-        reduced_stem + "ْنَ",
+        imperative_stem + "ْنَ",
     ]
     passive_stem = _v(r1, KASRA) + r3
     past_passive_forms = [
@@ -527,38 +593,21 @@ def _defective_rows(
         _v("ا", helping) + kasra_core + "ي",
         _v("ا", helping) + core + plural_weak,
     ]
-    passive_stem = _v(r1, DAMMA) + _v(r2, KASRA)
-    past_passive_forms = [
-        past_passive,
-        passive_stem + "يَا",
-        _v(r1, DAMMA) + _v(r2, DAMMA) + "وا",
-        passive_stem + "يَتْ",
-        passive_stem + "يَتَا",
-        passive_stem + "ينَ",
-        passive_stem + "يتَ",
-        passive_stem + "يتُمَا",
-        passive_stem + "يتُمْ",
-        passive_stem + "يتِ",
-        passive_stem + "يتُنَّ",
-        passive_stem + "يتُ",
-        passive_stem + "ينَا",
-    ]
-    passive_core = _v(r1, SUKUN) + _v(r2, FATHA)
-    present_passive_forms = [
-        "يُ" + passive_core + "ى",
-        "يُ" + passive_core + "يَانِ",
-        "يُ" + passive_core + "وْنَ",
-        "تُ" + passive_core + "ى",
-        "تُ" + passive_core + "يَانِ",
-        "يُ" + passive_core + "يْنَ",
-        "تُ" + passive_core + "ى",
-        "تُ" + passive_core + "يَانِ",
-        "تُ" + passive_core + "وْنَ",
-        "تُ" + passive_core + "يْنَ",
-        "تُ" + passive_core + "يْنَ",
-        "أُ" + passive_core + "ى",
-        "نُ" + passive_core + "ى",
-    ]
+    past_vowel, vowel = _known_vowels(letters)
+    fatha_core = _v(r1, SUKUN) + _v(r2, FATHA)
+    if past_vowel == KASRA:
+        past_forms = _defective_kasra_past(_v(r1, FATHA), r2)
+    if vowel == FATHA:
+        present_forms = _defective_fatha_present(FATHA, fatha_core)
+        imperative_forms = [
+            _v("ا", KASRA) + fatha_core + ending for ending in ("", "يَا", "وْا", "يْ", "يْنَ")
+        ]
+    if letters == "رأي":
+        present_forms = _defective_fatha_present(FATHA, _v(r1, FATHA))
+        imperative_forms = [_v(r1, FATHA) + ending for ending in ("", "يَا", "وْا", "يْ", "يْنَ")]
+        fatha_core = _v(r1, FATHA)
+    past_passive_forms = _defective_kasra_past(_v(r1, DAMMA), r2)
+    present_passive_forms = _defective_fatha_present(DAMMA, fatha_core)
     return (
         past,
         present,
@@ -577,21 +626,21 @@ def _doubled_rows(
     letters: str, past: str, present: str, imperative: str, past_passive: str, present_passive: str
 ) -> tuple[str, str, str, str, str, list[str], list[str], list[str], list[str], list[str]]:
     r1, r2 = letters[0], letters[1]
-    vowel = DOUBLED_PRESENT_VOWEL.get(letters, DAMMA)
+    past_vowel, vowel = _known_vowels(letters)
     past_forms = [
         past,
         _drop_final_haraka(past) + "َا",
         _v(r1, FATHA) + r2 + SHADDA + DAMMA + "وا",
         _drop_final_haraka(past) + "َتْ",
         _drop_final_haraka(past) + "َتَا",
-        _v(r1, FATHA) + _v(r2, FATHA) + r2 + "ْنَ",
-        _v(r1, FATHA) + _v(r2, FATHA) + r2 + "ْتَ",
-        _v(r1, FATHA) + _v(r2, FATHA) + r2 + "ْتُمَا",
-        _v(r1, FATHA) + _v(r2, FATHA) + r2 + "ْتُمْ",
-        _v(r1, FATHA) + _v(r2, FATHA) + r2 + "ْتِ",
-        _v(r1, FATHA) + _v(r2, FATHA) + r2 + "ْتُنَّ",
-        _v(r1, FATHA) + _v(r2, FATHA) + r2 + "ْتُ",
-        _v(r1, FATHA) + _v(r2, FATHA) + r2 + "ْنَا",
+        _v(r1, FATHA) + _v(r2, past_vowel) + r2 + "ْنَ",
+        _v(r1, FATHA) + _v(r2, past_vowel) + r2 + "ْتَ",
+        _v(r1, FATHA) + _v(r2, past_vowel) + r2 + "ْتُمَا",
+        _v(r1, FATHA) + _v(r2, past_vowel) + r2 + "ْتُمْ",
+        _v(r1, FATHA) + _v(r2, past_vowel) + r2 + "ْتِ",
+        _v(r1, FATHA) + _v(r2, past_vowel) + r2 + "ْتُنَّ",
+        _v(r1, FATHA) + _v(r2, past_vowel) + r2 + "ْتُ",
+        _v(r1, FATHA) + _v(r2, past_vowel) + r2 + "ْنَا",
     ]
     present_forms = [
         present,
@@ -599,12 +648,12 @@ def _doubled_rows(
         "يَ" + _v(r1, vowel) + r2 + SHADDA + DAMMA + "ونَ",
         "تَ" + _v(r1, vowel) + r2 + SHADDA + DAMMA,
         "تَ" + _v(r1, vowel) + r2 + SHADDA + "َانِ",
-        "يَ" + _v(r1, SUKUN) + _v(r2, DAMMA) + _v(r2, SUKUN) + "نَ",
+        "يَ" + _v(r1, SUKUN) + _v(r2, vowel) + _v(r2, SUKUN) + "نَ",
         "تَ" + _v(r1, vowel) + r2 + SHADDA + DAMMA,
         "تَ" + _v(r1, vowel) + r2 + SHADDA + "َانِ",
         "تَ" + _v(r1, vowel) + r2 + SHADDA + DAMMA + "ونَ",
         "تَ" + _v(r1, vowel) + r2 + SHADDA + KASRA + "ينَ",
-        "تَ" + _v(r1, SUKUN) + _v(r2, DAMMA) + _v(r2, SUKUN) + "نَ",
+        "تَ" + _v(r1, SUKUN) + _v(r2, vowel) + _v(r2, SUKUN) + "نَ",
         "أَ" + _v(r1, vowel) + r2 + SHADDA + DAMMA,
         "نَ" + _v(r1, vowel) + r2 + SHADDA + DAMMA,
     ]
@@ -615,7 +664,7 @@ def _doubled_rows(
         _v(r1, vowel) + r2 + SHADDA + KASRA + "ي",
         _v("ا", DAMMA if vowel == DAMMA else KASRA)
         + _v(r1, SUKUN)
-        + _v(r2, DAMMA)
+        + _v(r2, vowel)
         + _v(r2, SUKUN)
         + "نَ",
     ]
@@ -687,6 +736,22 @@ def _unsupported(root: str, form: int, root_type: str, reason: str) -> dict[str,
     }
 
 
+def _form_i_problem(root_type: str, letters: str) -> str | None:
+    if letters == "وذر":
+        return "This verb has no past in Classical Arabic, so it has no past vowel to conjugate."
+    vowels = form_i_vowels(letters)
+    if vowels is None:
+        return (
+            "The Form I vowels of this root are not attested in the corpus, "
+            "so its table is not generated."
+        )
+    if root_type == "defective":
+        regular = (FATHA, DAMMA if letters[2] == "و" else KASRA)
+        if vowels != regular and vowels[1] != FATHA:
+            return "The Form I vowels of this defective root do not follow a supported pattern."
+    return None
+
+
 def conjugate_root(root: str, form: int) -> dict[str, Any]:
     form_info = next((item for item in VERB_FORMS_CATALOG if item["form"] == form), None)
     if form_info is None:
@@ -712,6 +777,9 @@ def conjugate_root(root: str, form: int) -> dict[str, Any]:
         )
 
     if form == 1:
+        reason = _form_i_problem(root_type, letters)
+        if reason is not None:
+            return _unsupported(root, form, root_type, reason)
         (
             past,
             present,
@@ -726,6 +794,11 @@ def conjugate_root(root: str, form: int) -> dict[str, Any]:
         ) = _form_i_rows(root_type, letters)
     else:
         past, present, imperative, past_passive, present_passive = _sound_bases(letters, form)
+        if form == 8:
+            past, present, imperative, past_passive, present_passive = (
+                _assimilate_form_viii(item, letters[0])
+                for item in (past, present, imperative, past_passive, present_passive)
+            )
         if root_type == "assimilated" and letters[0] == "و" and form == 4:
             present = _clean(present)
             past_passive = _clean(past_passive)
@@ -741,6 +814,17 @@ def conjugate_root(root: str, form: int) -> dict[str, Any]:
     imperative_forms = [_clean(item) for item in imperative_forms]
     past_passive_forms = [_clean(item) for item in past_passive_forms]
     present_passive_forms = [_clean(item) for item in present_passive_forms]
+    if "أ" in letters:
+        past_forms, present_forms, imperative_forms, past_passive_forms, present_passive_forms = (
+            [_seat_hamza(item) for item in forms]
+            for forms in (
+                past_forms,
+                present_forms,
+                imperative_forms,
+                past_passive_forms,
+                present_passive_forms,
+            )
+        )
 
     tables = [
         _table("past", "active", _rows(PAST_PRONOUNS, past_forms)),
@@ -753,6 +837,8 @@ def conjugate_root(root: str, form: int) -> dict[str, Any]:
     notes: list[str] = []
     if form == 9:
         notes.append("Form IX is lexically restricted to colours and physical defects.")
+    if form == 1 and letters in LEXICON_COMPLETED:
+        notes.append("One vowel of this verb comes from the CAMeL Tools lexicon, not the corpus.")
     if root_type != "sound":
         notes.append(f"{root_type.capitalize()} root: supported forms are limited to {sorted(supported_forms)}.")
 
@@ -764,9 +850,9 @@ def conjugate_root(root: str, form: int) -> dict[str, Any]:
         "root_type": root_type,
         "verified": False,
         "disclaimer": DISCLAIMER,
-        "past": _clean(past_forms[0]),
-        "present": _clean(present_forms[0]),
-        "imperative": _clean(imperative_forms[0]),
+        "past": past_forms[0],
+        "present": present_forms[0],
+        "imperative": imperative_forms[0],
         "verbal_noun_pattern": form_info["verbal_noun"],
         "form_name": form_info["name"],
         "tables": tables,
