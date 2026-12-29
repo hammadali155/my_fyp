@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
 from app.db.pos_labels import POS_LABELS, POS_ORDER, pos_label
-from app.models.deck import Deck
+from app.models.deck import LESSON_DECK_PREFIX, Deck
 from app.models.path import (
     AssessmentAttempt,
     Lesson,
@@ -1042,7 +1042,7 @@ class QuizService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Lesson not found",
             )
-        name = f"Lesson: {lesson.title}"
+        name = f"{LESSON_DECK_PREFIX}{lesson.title}"
         deck = (
             await self.db.execute(
                 select(Deck).where(Deck.user_id == user_id, Deck.name == name)
@@ -1135,7 +1135,7 @@ class QuizService:
             if not back:
                 continue
             verse = verses.get(word.verse_id)
-            card = await srs.create_card(
+            card, _ = await srs.add_card(
                 user.id,
                 SRSCardCreate(
                     item_type=item_type,
