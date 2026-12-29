@@ -402,8 +402,11 @@ class PathService:
             self.db.add(row)
         row.status = STATUS_COMPLETED
         row.completed_at = now
-        user.xp += LESSON_COMPLETE_XP
-        await ProgressService(self.db).apply_activity(user.id, now.date())
+        progress = ProgressService(self.db)
+        progress.award_xp(user, LESSON_COMPLETE_XP, "lesson", lesson.id)
+        await progress.apply_activity(user.id, now.date())
+        await self.db.flush()
+        await progress.check_and_award_badges(user.id)
 
         after, _ = await self._statuses(lessons, user.id)
         unlocked = [

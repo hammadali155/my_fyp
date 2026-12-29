@@ -88,15 +88,20 @@ class ProgressService:
                 )
             )
 
+    def award_xp(
+        self, user: User, amount: int, reason: str, related_id: int | None = None
+    ) -> None:
+        """Add XP to the user's total and the ledger together."""
+        user.xp += amount
+        self.add_xp_event(user.id, amount, reason, related_id)
+
     async def apply_review_progress(
         self, user_id: int, rating: int, reviewed_on: date, *, review_log_id: int | None = None
     ) -> None:
         user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one()
-        gained = xp_for_rating(rating)
-        user.xp += gained
         self._apply_activity_to_user(user, reviewed_on)
         user.last_review_date = reviewed_on
-        self.add_xp_event(user_id, gained, "srs_review", review_log_id)
+        self.award_xp(user, xp_for_rating(rating), "srs_review", review_log_id)
         await self.check_and_award_badges(user_id)
 
     async def recompute_user_streak(self, user_id: int) -> None:

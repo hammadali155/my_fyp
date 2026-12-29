@@ -1241,11 +1241,14 @@ class QuizService:
         ).scalar_one()
         xp_awarded = 0 if prior_submissions else XP_PER_CORRECT * correct
 
-        user.xp += xp_awarded
-        await ProgressService(self.db).apply_activity(user.id, datetime.now(UTC).date())
+        progress = ProgressService(self.db)
+        progress.award_xp(user, xp_awarded, "quiz", attempt.id)
+        await progress.apply_activity(user.id, datetime.now(UTC).date())
         attempt.status = "submitted"
         attempt.score = correct
         attempt.completed_at = datetime.now(UTC)
+        await self.db.flush()
+        await progress.check_and_award_badges(user.id)
         await self.db.commit()
 
         logger.info(

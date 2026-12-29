@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logging import get_logger
 from app.models.challenge import DailyChallengeCompletion
 from app.models.quran import Surah, Verse, Word
+from app.models.user import User
 from app.schemas.progress import (
     DailyChallengeCompleteResponse,
     DailyChallengeOption,
@@ -225,7 +226,8 @@ class ChallengeService:
         )
         await self.db.flush()
         progress = ProgressService(self.db)
-        progress.add_xp_event(user_id, xp, "challenge")
+        user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one()
+        progress.award_xp(user, xp, "challenge")
         await progress.apply_activity(user_id, challenge_date)
         await progress.check_and_award_badges(user_id)
         await self.db.commit()

@@ -259,3 +259,29 @@ async def test_submit_requires_authentication(
         "/api/v1/path/quiz/999/submit", json={"answers": []}
     )
     assert response.status_code == 401
+
+
+async def test_perfect_quiz_records_xp_in_ledger_and_awards_badge(
+    client, auth_headers, db_session: AsyncSession, seed_quiz_data: None
+) -> None:
+    ids = await _seed(db_session)
+    started = (await _start(client, auth_headers, ids["first"])).json()
+    attempt = await db_session.get(QuizAttempt, started["attempt_id"])
+    assert attempt is not None
+    answers = [
+        {"index": item["index"], "option_id": item["correct_option_id"]}
+        for item in attempt.answer_key_json
+    ]
+    response = await client.post(
+        f"/api/v1/path/quiz/{started['attempt_id']}/submit",
+        json={"answers": answers},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["xp_awarded"] == 10
+
+    summary = (await client.get("/api/v1/progress/summary", headers=auth_headers)).json()
+    assert summary["xp_total"] == summary["xp_weekly"] == 10
+    badges = (await client.get("/api/v1/progress/badges", headers=auth_headers)).json()
+    earned = {badge["slug"] for badge in badges["items"] if badge["earned"]}
+    assert "perfect_quiz" in earned
