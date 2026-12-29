@@ -973,7 +973,7 @@ class QuizService:
         lesson = (
             await self.db.execute(select(Lesson).where(Lesson.id == lesson_id))
         ).scalar_one_or_none()
-        if lesson is None or lesson.level != user.level:
+        if lesson is None or not lesson.visible or lesson.level != user.level:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Lesson not found in your learning path",

@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from collections import defaultdict
 from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.logging import get_logger
 from app.models.path import (
@@ -58,7 +58,7 @@ class PathService:
         rows = (
             await self.db.execute(
                 select(Lesson)
-                .where(Lesson.level == level)
+                .where(Lesson.level == level, Lesson.visible.is_(True))
                 .order_by(Lesson.sequence.asc(), Lesson.id.asc())
             )
         ).scalars().all()
@@ -73,19 +73,53 @@ class PathService:
         return {row.lesson_id: row for row in rows}
 
     async def _prerequisites(self, lesson_ids: list[int]) -> dict[int, list[int]]:
-        if not lesson_ids:
-            return {}
-        rows = (
-            await self.db.execute(
-                select(
-                    LessonPrerequisite.lesson_id,
-                    LessonPrerequisite.requires_lesson_id,
-                ).where(LessonPrerequisite.lesson_id.in_(lesson_ids))
-            )
-        ).all()
-        out: dict[int, list[int]] = defaultdict(list)
-        for lesson_id, requires_id in rows:
-            out[lesson_id].append(requires_id)
+        """Return the visible same-band prerequisites of each lesson.
+
+        Placement into a band stands in for the bands below it, so links that
+        cross bands never lock a lesson. A hidden prerequisite is replaced by
+        its own prerequisites, because learners cannot complete it.
+        """
+        required = aliased(Lesson)
+        links: dict[int, list[tuple[int, bool]]] = {}
+        pending = set(lesson_ids)
+        while pending:
+            rows = (
+                await self.db.execute(
+                    select(
+                        LessonPrerequisite.lesson_id,
+                        LessonPrerequisite.requires_lesson_id,
+                        required.visible,
+                    )
+                    .join(Lesson, Lesson.id == LessonPrerequisite.lesson_id)
+                    .join(required, required.id == LessonPrerequisite.requires_lesson_id)
+                    .where(
+                        LessonPrerequisite.lesson_id.in_(pending),
+                        required.level == Lesson.level,
+                    )
+                )
+            ).all()
+            links.update({lesson_id: [] for lesson_id in pending})
+            for lesson_id, requires_id, visible in rows:
+                links[lesson_id].append((requires_id, visible))
+            pending = {
+                requires_id for _, requires_id, visible in rows if not visible
+            } - links.keys()
+
+        out: dict[int, list[int]] = {}
+        for lesson_id in lesson_ids:
+            found: list[int] = []
+            seen: set[int] = set()
+            stack = list(links[lesson_id])
+            while stack:
+                requires_id, visible = stack.pop()
+                if requires_id in seen:
+                    continue
+                seen.add(requires_id)
+                if visible:
+                    found.append(requires_id)
+                else:
+                    stack.extend(links[requires_id])
+            out[lesson_id] = found
         return out
 
     async def _statuses(
@@ -398,7 +432,7 @@ class PathService:
         lesson = (
             await self.db.execute(select(Lesson).where(Lesson.id == lesson_id))
         ).scalar_one_or_none()
-        if lesson is None or lesson.level != user.level:
+        if lesson is None or not lesson.visible or lesson.level != user.level:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Lesson not found in your learning path",
