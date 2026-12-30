@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.deck import Deck
 from app.models.srs import SRSCard
+from app.models.user import User
 from app.schemas.srs import SRSCardCreate
 from app.services.srs_service import SRSService, _sm2_schedule
 
@@ -306,3 +307,22 @@ async def test_due_queue_filters_by_deck(client: AsyncClient, auth_headers: dict
     assert len(d2_cards) == 1
     assert d2_cards[0]["deck_id"] == d2
     assert d1_cards[0]["id"] != d2_cards[0]["id"]
+
+
+async def test_create_card_rejects_another_users_deck(
+    client: AsyncClient, auth_headers: dict, db_session: AsyncSession
+):
+    other = User(email="other-deck@example.com", name="Other", password_hash="x")
+    db_session.add(other)
+    await db_session.flush()
+    deck = Deck(user_id=other.id, name="Private", is_default=False)
+    db_session.add(deck)
+    await db_session.commit()
+
+    response = await client.post(
+        "/api/v1/srs/cards",
+        json={"item_type": "vocabulary", "front": "x", "back": "y", "deck_id": deck.id},
+        headers=auth_headers,
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Deck not found"

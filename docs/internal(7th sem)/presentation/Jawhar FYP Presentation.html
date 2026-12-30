@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jawhar | FYP Internal Evaluation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Newsreader:ital,wght@1,400&family=Amiri+Quran&family=Amiri:wght@700&family=Scheherazade+New:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:light-dark(#FBF7EE,#0D1513);--sf:light-dark(#FEFCF7,#121C19);--sv:light-dark(#F5EFE0,#182420);--sh:light-dark(#EBE3CE,#21302B);
+--p:light-dark(#0F4A41,#6FB3A5);--onp:light-dark(#FEFCF7,#031815);--pc:light-dark(#CFE6E0,#0A3A33);--opc:light-dark(#062A25,#CFE6E0);
+--ac:light-dark(#E2A82A,#EFC04F);--onac:#031815;--acc:light-dark(#FCEBBE,#523805);--oacc:light-dark(#523805,#FCEBBE);
+--tx:light-dark(#1F1C15,#F5EFE0);--t2:light-dark(#6F6650,#BDB195);--ok:light-dark(#2F7340,#8CC796);--okc:light-dark(#D3E9D0,#1E4A29);
+--r1:light-dark(#2F8F5B,#6CCB93);--r2:light-dark(#3A66B0,#8FB0EA)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:var(--bg)}
+body{font:500 21px/1.45 'Plus Jakarta Sans',system-ui,sans-serif;color:var(--tx)}
+#bg{position:fixed;inset:0;overflow:hidden}
+#bg svg{position:absolute;fill:var(--ac);opacity:.08;animation:spin 140s linear infinite}
+.b1{width:70vmax;height:70vmax;left:-22vmax;bottom:-34vmax}
+.b2{width:48vmax;height:48vmax;right:-14vmax;top:-24vmax;fill:var(--p)!important;animation-direction:reverse!important}
+.pt{position:absolute;bottom:-12px;border-radius:50%;background:var(--ac);opacity:0;animation:rise linear infinite}
+@keyframes rise{10%{opacity:.55}100%{opacity:0;transform:translateY(-112vh)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+#stage{position:absolute;left:50%;top:50%;width:1280px;height:720px}
+.s{position:absolute;inset:0;display:none;padding:56px 90px 100px}
+.s.on{display:block}
+.star{position:absolute;right:56px;top:36px;width:54px;height:54px;fill:var(--ac);view-transition-name:star}
+.t1 .star{right:60px;top:80px;width:560px;height:560px;animation:spin 70s linear infinite}
+.jw{position:absolute;right:60px;top:80px;width:560px;height:560px;display:flex;align-items:center;justify-content:center;font-size:150px;color:var(--onac);line-height:1}
+.a{opacity:0}
+.on .a{animation:up .85s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*85ms + 220ms)}
+@keyframes up{from{opacity:0;transform:translateY(36px) scale(.96)}to{opacity:1;transform:none}}
+::view-transition-group(*){animation-duration:.85s;animation-timing-function:cubic-bezier(.65,0,.2,1)}
+::view-transition-old(root){animation:fo .45s both}
+::view-transition-new(root){animation:fi .65s .1s both}
+@keyframes fo{to{opacity:0;transform:scale(.97)}}
+@keyframes fi{from{opacity:0;transform:scale(1.03)}}
+.h{font:600 50px/1.1 'Fraunces',Georgia,serif;letter-spacing:-.01em;margin:22px 0 28px;max-width:900px}
+.t1 .h{font-size:150px;margin:14px 0 6px}
+.cap{display:inline-flex;align-items:center;padding:9px 22px;border-radius:99px;background:var(--pc);color:var(--opc);font-weight:700;font-size:17px;letter-spacing:.04em}
+.tag{view-transition-name:tag}
+.lead{font-size:27px;color:var(--t2);line-height:1.35;max-width:620px;margin-bottom:26px}
+.sm{font-size:18px;color:var(--t2)}
+.row{display:flex;gap:22px}.col{display:flex;flex-direction:column;gap:18px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:20px}.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.card{background:var(--sv);border-radius:34px;corner-shape:squircle;padding:22px 28px}
+.card h3{font:700 20px 'Plus Jakarta Sans';margin-bottom:5px}
+.card p{font-size:16.5px;color:var(--t2);line-height:1.4}
+.gold{background:var(--acc);color:var(--oacc)}.gold p{color:var(--oacc)}
+.n{font:600 34px/1 'Fraunces',serif;color:var(--p);margin-bottom:10px}
+.num{font:600 66px/1 'Fraunces',serif;color:var(--p);margin-bottom:8px}
+.ar{font-family:'Amiri Quran','Amiri',serif;direction:rtl}
+.w{font-family:'Scheherazade New','Amiri',serif;font-weight:700;direction:rtl}
+.tr{font:italic 400 19px 'Newsreader',serif;color:var(--t2)}
+.chip{background:var(--sv);border-radius:30px;corner-shape:squircle;padding:14px 26px;text-align:center}
+.chip .ar{font-size:44px;line-height:1.5;display:block}
+.chip em{font:italic 400 17px 'Newsreader',serif;color:var(--t2)}
+.rt{view-transition-name:root;width:330px;height:370px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--p);color:var(--onp);border-radius:48px;corner-shape:squircle;text-align:center}
+.rt .w{font-size:96px;line-height:1.2;letter-spacing:.1em}
+.wc{text-align:center;padding:18px}.wc .w{font-size:58px;line-height:1.3;display:block}.wc b{display:block;font-size:19px}.wc small{color:var(--t2);font-size:15px}
+.flow{display:flex;align-items:center;gap:12px;font-size:17px;color:var(--t2)}
+.sl{height:4px;background:repeating-linear-gradient(90deg,var(--p) 0 10px,transparent 10px 20px);background-size:20px 4px;animation:dash 1s linear infinite;width:46px;border-radius:4px}
+@keyframes dash{to{background-position:20px 0}}
+.rp{display:inline-block;padding:7px 18px;border-radius:99px;color:#fff;font-weight:700;font-size:16px}
+.vb{background:var(--p);color:var(--onp)}
+.arc{fill:none;stroke-width:3;stroke-linecap:round;stroke-dasharray:420;stroke-dashoffset:420}
+.on .arc{animation:dr 1.3s .9s ease forwards}
+@keyframes dr{to{stroke-dashoffset:0}}
+.track{position:relative;height:6px;border-radius:6px;background:var(--sh);margin:6px 30px 34px}
+.dot{position:absolute;top:-7px;left:0;width:20px;height:20px;border-radius:50%;background:var(--ac);box-shadow:0 0 0 8px color-mix(in srgb,var(--ac) 30%,transparent);animation:mv 5s ease-in-out infinite}
+@keyframes mv{to{left:calc(100% - 20px)}}
+.step{text-align:center;padding:18px 10px}.step h3{font-size:17px}.step p{font-size:14.5px}
+.fc{perspective:1200px;width:400px;height:250px;cursor:pointer}
+.fi{position:relative;width:100%;height:100%;transition:transform .9s cubic-bezier(.4,0,.2,1);transform-style:preserve-3d}
+.fc.f .fi{transform:rotateY(180deg)}
+.fa,.fb{position:absolute;inset:0;backface-visibility:hidden;border-radius:38px;corner-shape:squircle;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.fa{background:var(--sv)}.fa .w{font-size:96px;line-height:1.3}
+.fb{background:var(--pc);color:var(--opc);transform:rotateY(180deg);font-size:21px}
+.rate{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:400px;margin-top:14px}
+.rate div{text-align:center;padding:9px 0;border-radius:99px;background:var(--sv);font-size:14px;font-weight:700}
+.rate div span{display:block;font:600 19px 'Fraunces',serif;color:var(--p)}
+.seg{display:flex;gap:6px;height:46px;margin:10px 0 6px}
+.seg i{display:flex;align-items:center;justify-content:center;border-radius:99px;font:700 15px 'Plus Jakarta Sans';font-style:normal;background:var(--p);color:var(--onp);width:0;transition:width 1.3s cubic-bezier(.2,.8,.2,1) .7s}
+.on .seg i{width:var(--w)}
+.seg i:nth-child(2){background:var(--pc);color:var(--opc)}.seg i:nth-child(3){background:var(--ac);color:var(--onac)}
+.pill{display:inline-block;padding:7px 16px;border-radius:99px;background:var(--sv);font-size:15.5px;font-weight:600;margin:0 6px 8px 0}
+.stack{position:relative;margin-left:30px;width:640px}
+.stack:before{content:'';position:absolute;left:-22px;top:0;bottom:0;width:4px;border-radius:4px;background:var(--sh)}
+.stack .dot{left:-30px;top:0;animation:dn 3.2s ease-in-out infinite}
+@keyframes dn{to{top:calc(100% - 20px)}}
+.ly{padding:15px 28px;margin-bottom:12px;border-radius:30px;corner-shape:squircle;background:var(--sv);display:flex;justify-content:space-between;align-items:center;gap:16px}
+.ly b{font-size:19px}.ly span{font-size:15.5px;color:var(--t2);text-align:right}
+.bar{display:flex;align-items:center;gap:16px;margin-bottom:20px}
+.bar label{width:210px;font-size:17px;font-weight:600}
+.bt{position:relative;flex:1;height:32px;background:var(--sh);border-radius:99px}
+.bt i{display:block;height:100%;width:0;border-radius:99px;background:var(--p);transition:width 1.4s cubic-bezier(.2,.8,.2,1) .6s}
+.on .bt i{width:var(--w)}
+.bt i.ho{background:var(--ac)}
+.tg{position:absolute;left:75%;top:-9px;height:50px;border-left:3px dashed var(--ac)}
+.bar b{width:74px;text-align:right;font:600 25px 'Fraunces',serif}
+.ring{width:118px;height:118px;flex:none}
+.ring circle{fill:none;stroke-width:11;stroke-linecap:round}
+.rg{stroke:var(--p);stroke-dasharray:264;stroke-dashoffset:264;transition:stroke-dashoffset 1.6s ease .7s}
+.on .rg{stroke-dashoffset:9}
+.av{width:84px;height:84px;border-radius:50%;background:var(--p);color:var(--onp);display:grid;place-items:center;font:600 30px 'Fraunces',serif;flex:none}
+#hud{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));translate:-50% 0;z-index:9;display:flex;align-items:center;gap:8px;padding:8px;border-radius:99px;background:color-mix(in srgb,var(--sf) 80%,transparent);backdrop-filter:blur(18px);transition:opacity .5s,translate .5s}
+#hud.h{opacity:0;translate:-50% 24px}
+#hud button{all:unset;cursor:pointer;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--sv);color:var(--p);font-size:21px}
+#hud button:hover{background:var(--pc)}
+#dots{display:flex;gap:6px;padding:0 10px}
+#dots i{width:8px;height:8px;border-radius:9px;background:var(--sh);transition:.5s;cursor:pointer}
+#dots i.on{width:26px;background:var(--p)}
+#ct{font-size:14px;font-weight:700;color:var(--t2);min-width:54px;text-align:center}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><symbol id="st" viewBox="0 0 100 100"><rect x="15" y="15" width="70" height="70"/><rect x="15" y="15" width="70" height="70" transform="rotate(45 50 50)"/></symbol></svg>
+<div id="bg"><svg class="b1"><use href="#st"/></svg><svg class="b2"><use href="#st"/></svg></div>
+<main id="stage">
+
+<section class="s t1 on">
+<div style="position:absolute;left:90px;top:120px;width:640px">
+<span class="cap a">FINAL YEAR PROJECT · INTERNAL EVALUATION</span>
+<h1 class="h a">Jawhar</h1>
+<p class="lead a">An AI-powered Classical Arabic and Quranic learning platform.</p>
+<p class="sm a">Meher Ali · Hammad Ali<br>Supervisor: Mr. Babar Shahzad<br>COMSATS University Islamabad, Attock Campus · Fall 2026</p>
+</div>
+<div class="jw w a">جَوْهَر</div>
+</section>
+
+<section class="s">
+<span class="cap tag a">THE PROBLEM</span>
+<h2 class="h a">You can recognise every word and still miss the sentence.</h2>
+<div class="row a" style="direction:rtl;justify-content:center;margin-bottom:22px">
+<div class="chip"><span class="ar">بِسْمِ</span><em>in the name</em></div>
+<div class="chip"><span class="ar">ٱللَّهِ</span><em>of Allah</em></div>
+<div class="chip"><span class="ar">ٱلرَّحْمَـٰنِ</span><em>the Most Gracious</em></div>
+<div class="chip"><span class="ar">ٱلرَّحِيمِ</span><em>the Most Merciful</em></div>
+</div>
+<p class="sm a" style="text-align:center;margin-bottom:26px">About 1.8 billion Muslims, most of them not native Arabic speakers, want this understanding. The tools they have are split into pieces.</p>
+<div class="g4">
+<div class="card a"><h3>Corpus tools</h3><p>Accurate, but built for linguists and hard to use on a phone.</p></div>
+<div class="card a"><h3>Vocabulary apps</h3><p>Teach words, not the grammar that joins them.</p></div>
+<div class="card a"><h3>Live tutors</h3><p>Paid and scheduled, so out of reach for many learners.</p></div>
+<div class="card a gold"><h3>AI chatbots</h3><p>Can invent a verse reference. Here that is not acceptable.</p></div>
+</div>
+</section>
+
+<section class="s">
+<span class="cap tag a">THE SOLUTION</span>
+<h2 class="h a">One free app for the whole learning loop.</h2>
+<div class="g3" style="margin-bottom:22px">
+<div class="card a"><h3>Quran Browser</h3><p>Read by surah or juz, tap any word.</p></div>
+<div class="card a" style="view-transition-name:root"><h3>Sarf Engine</h3><p>Root, pattern and conjugation.</p></div>
+<div class="card a"><h3>Nahw Parser</h3><p>Verified i’rab as a colour-coded tree.</p></div>
+<div class="card a"><h3>AI Tutor</h3><p>Answers tied to real verses.</p></div>
+<div class="card a"><h3>Vocabulary SRS</h3><p>Spaced repetition flashcards.</p></div>
+<div class="card a"><h3>Learning Path</h3><p>300 root-based lessons and quizzes.</p></div>
+</div>
+<div class="row a gold card" style="gap:40px;padding:20px 34px">
+<div><h3>Corpus first</h3><p>Verified data always beats machine output.</p></div>
+<div><h3>Always labelled</h3><p>Every result shows where it came from.</p></div>
+<div><h3>Citations checked</h3><p>No verse reaches the learner unverified.</p></div>
+</div>
+</section>
+
+<section class="s">
+<span class="cap tag a">SARF · MORPHOLOGY</span>
+<h2 class="h a">One root, a whole family of words.</h2>
+<div class="row" style="align-items:center;gap:36px">
+<div class="rt"><span style="font-size:18px;font-weight:700;letter-spacing:.14em">ROOT</span><span class="w">كتب</span><span class="tr" style="color:var(--onp)">k · t · b, to write</span></div>
+<div class="g2" style="flex:1">
+<div class="card wc a"><span class="w">كَتَبَ</span><b>he wrote</b><small class="ar" style="font-size:20px">فَعَلَ</small></div>
+<div class="card wc a"><span class="w">كِتَابٌ</span><b>a book</b><small class="ar" style="font-size:20px">فِعَالٌ</small></div>
+<div class="card wc a"><span class="w">كَاتِبٌ</span><b>a writer</b><small class="ar" style="font-size:20px">فَاعِلٌ</small></div>
+<div class="card wc a"><span class="w">مَكْتُوبٌ</span><b>written</b><small class="ar" style="font-size:20px">مَفْعُولٌ</small></div>
+</div>
+</div>
+<div class="flow a" style="margin-top:22px"><b>Every analysis names its source:</b><span class="pill vb">corpus</span><i class="sl"></i><span class="pill">CAMeL Tools</span><i class="sl"></i><span class="pill">rules</span></div>
+</section>
+
+<section class="s">
+<span class="cap tag a">NAHW · SYNTAX</span>
+<h2 class="h a">Grammar you can see, and trust.</h2>
+<div class="row" style="gap:44px">
+<div style="width:660px">
+<svg viewBox="0 0 660 90" width="660" height="90" style="overflow:visible"><path class="arc" d="M560 86 C560 6 330 6 330 86" stroke="var(--r1)"/><path class="arc" d="M560 86 C560 -34 100 -34 100 86" stroke="var(--r2)"/></svg>
+<div class="row a" style="direction:rtl;gap:20px">
+<div class="chip vb" style="width:200px"><span class="ar" style="font-size:42px">كَتَبَ</span></div>
+<div class="chip" style="width:200px;background:color-mix(in srgb,var(--r1) 22%,transparent)"><span class="ar" style="font-size:42px">الطَّالِبُ</span></div>
+<div class="chip" style="width:200px;background:color-mix(in srgb,var(--r2) 22%,transparent)"><span class="ar" style="font-size:42px">الدَّرْسَ</span></div>
+</div>
+<div class="row a" style="direction:rtl;gap:20px;margin-top:14px">
+<div style="width:200px;text-align:center"><span class="rp vb">Verb</span></div>
+<div style="width:200px;text-align:center"><span class="rp" style="background:var(--r1)">Fa’il</span></div>
+<div style="width:200px;text-align:center"><span class="rp" style="background:var(--r2)">Maf’ul bihi</span></div>
+</div>
+<p class="tr a" style="margin-top:22px;font-size:21px">“The student wrote the lesson.” An illustrative sentence.</p>
+</div>
+<div class="col" style="flex:1">
+<div class="card a"><h3>Known verse</h3><p>Verified treebank annotation. The machine parser is never called.</p></div>
+<div class="card a"><h3>New sentence</h3><p>CamelParser2.0, always labelled as machine output.</p></div>
+<div class="card a gold"><h3>Claimed Quranic, not found</h3><p>Refused, never guessed. 271 verses share identical text, so we return the candidates.</p></div>
+</div>
+</div>
+</section>
+
+<section class="s">
+<span class="cap tag a">AI TUTOR</span>
+<h2 class="h a">An answer is only shown after it is checked.</h2>
+<div class="track a"><i class="dot"></i></div>
+<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-bottom:26px">
+<div class="card step a"><div class="n">1</div><h3>Daily limit</h3><p>40 messages</p></div>
+<div class="card step a"><div class="n">2</div><h3>Build context</h3><p>Verses from the database</p></div>
+<div class="card step a"><div class="n">3</div><h3>Ask Gemini</h3><p>Grounded prompt</p></div>
+<div class="card step a"><div class="n">4</div><h3>Check citations</h3><p>Against the context</p></div>
+<div class="card step a"><div class="n">5</div><h3>Check again</h3><p>Against the database</p></div>
+<div class="card step a"><div class="n">6</div><h3>Save</h3><p>Reply and citations</p></div>
+</div>
+<div class="g3">
+<div class="card a"><div class="num" data-n="29" data-s="/30">0</div><p>automated checks passed on our 30-question set</p></div>
+<div class="card a"><div class="num" data-n="2.4" data-d="1" data-s=" s">0</div><p>typical answer time with Gemini Flash-Lite</p></div>
+<div class="card a gold"><div class="num" style="color:var(--oacc)">200:1</div><p>reported as not found in the corpus, never invented</p></div>
+</div>
+</section>
+
+<section class="s">
+<span class="cap tag a">REMEMBER AND PROGRESS</span>
+<h2 class="h a">Words that stay, lessons that unlock.</h2>
+<div class="row" style="gap:50px">
+<div class="a">
+<div class="fc"><div class="fi"><div class="fa"><span class="w">رَحْمَةٌ</span><span class="tr">tap to flip</span></div><div class="fb"><b>mercy</b><span>root ر ح م</span></div></div></div>
+<div class="rate"><div>Again<span>1 d</span></div><div>Hard<span>12 d</span></div><div>Good<span>25 d</span></div><div>Easy<span>33 d</span></div></div>
+<p class="sm" style="margin-top:10px;width:400px;text-align:center">Next review for a card at 10 days, ease 2.5</p>
+</div>
+<div style="flex:1">
+<h3 class="a" style="font-size:22px">300 lessons, one per frequent root</h3>
+<div class="seg a" style="--w:0"><i style="--w:13%">40</i><i style="--w:27%">80</i><i style="--w:60%">180</i></div>
+<p class="sm a" style="margin-bottom:20px">Beginner · Intermediate · Advanced</p>
+<span class="pill a">20-question placement test</span><span class="pill a">5-question quizzes, pass at 4</span><span class="pill a">Wrong answers become flashcards</span>
+<div class="card gold a" style="margin-top:14px"><h3>Staying motivated</h3><p>XP ledger, daily streaks, 9 badges, a leaderboard and a daily root challenge.</p></div>
+</div>
+</div>
+</section>
+
+<section class="s">
+<span class="cap tag a">ARCHITECTURE</span>
+<h2 class="h a">Thin routers, rich services.</h2>
+<div class="row" style="gap:50px">
+<div class="stack"><i class="dot"></i>
+<div class="ly a" style="background:var(--pc)"><b>Compose screens</b><span>51 screens · Android, Desktop, Web, iOS</span></div>
+<div class="ly a"><b>Client logic</b><span>navigation, state, Ktor API client</span></div>
+<div class="ly a"><b>REST API /api/v1</b><span>80 endpoints, validation only</span></div>
+<div class="ly a"><b>Services</b><span>rules, citation checks, corpus first</span></div>
+<div class="ly a"><b>Data access</b><span>SQLAlchemy · PostgreSQL, 26 tables</span></div>
+</div>
+<div class="col" style="flex:1">
+<div class="card a"><h3>Google Gemini</h3><p>Tutor and i’rab explainer, called only from the backend.</p></div>
+<div class="card a"><h3>CAMeL Tools</h3><p>Runs in process for words outside the corpus.</p></div>
+<div class="card a"><h3>CamelParser2.0 sidecar</h3><p>Parses new sentences on its own machine.</p></div>
+<div class="card a gold"><h3>Deployed</h3><p>Render service, Supabase PostgreSQL, optional Redis cache.</p></div>
+</div>
+</div>
+</section>
+
+<section class="s">
+<span class="cap tag a">BY THE NUMBERS</span>
+<h2 class="h a">Built and tested, not just designed.</h2>
+<div class="g4" style="row-gap:20px">
+<div class="card a"><div class="num" data-n="6236">0</div><p>verses in the database</p></div>
+<div class="card a"><div class="num" data-n="77429">0</div><p>annotated words</p></div>
+<div class="card a"><div class="num" data-n="80">0</div><p>API endpoints</p></div>
+<div class="card a"><div class="num" data-n="26">0</div><p>database tables</p></div>
+<div class="card a"><div class="num" data-n="51">0</div><p>navigable screens</p></div>
+<div class="card a"><div class="num" data-n="300">0</div><p>root-based lessons</p></div>
+<div class="card a"><div class="num" data-n="524">0</div><p>backend tests passing</p></div>
+<div class="card a gold"><div class="num" style="color:var(--oacc)" data-n="62">0</div><p>client unit tests</p></div>
+</div>
+</section>
+
+<section class="s">
+<span class="cap tag a">EVALUATION</span>
+<h2 class="h a">We report the numbers that hurt too.</h2>
+<div class="row" style="gap:36px">
+<div class="card a" style="width:700px">
+<h3 style="margin-bottom:18px">Root extraction, words with a real root</h3>
+<div class="bar"><label>Test sample, seed 1</label><div class="bt"><i style="--w:85.8%"></i><span class="tg"></span></div><b data-n="94.3" data-d="1" data-s="%">0</b></div>
+<div class="bar"><label>Test sample, seed 42</label><div class="bt"><i style="--w:77%"></i><span class="tg"></span></div><b data-n="90.8" data-d="1" data-s="%">0</b></div>
+<div class="bar"><label>Test sample, seed 7</label><div class="bt"><i style="--w:77.5%"></i><span class="tg"></span></div><b data-n="91" data-d="1" data-s="%">0</b></div>
+<div class="bar"><label>Held-out surahs 100 to 114</label><div class="bt"><i class="ho" style="--w:67.8%"></i><span class="tg"></span></div><b data-n="87.1" data-d="1" data-s="%">0</b></div>
+<p class="sm">Dashed line is the 90% target. Axis runs 60 to 100%.</p>
+</div>
+<div class="col" style="flex:1">
+<div class="card a row" style="align-items:center"><svg class="ring" viewBox="0 0 100 100" style="transform:rotate(-90deg)"><circle cx="50" cy="50" r="42" stroke="var(--sh)"/><circle class="rg" cx="50" cy="50" r="42"/></svg><div><h3>Tutor: 29 of 30</h3><p>The one miss was a false alarm.</p></div></div>
+<div class="card a gold"><h3>Machine parser</h3><p>Accuracy not measured yet, so we claim no number. A sidecar fix cut parses from 26 to 79 s down to about 6 s.</p></div>
+</div>
+</div>
+</section>
+
+<section class="s">
+<span class="cap tag a">LIVE DEMO</span>
+<h2 class="h a">Five minutes in the app.</h2>
+<div class="g3" style="grid-template-columns:repeat(5,1fr);margin-top:30px">
+<div class="card step a"><div class="n">1</div><h3>Log in</h3><p>Demo learner with a full history</p></div>
+<div class="card step a"><div class="n">2</div><h3>Read</h3><p>Open a verse, tap a word</p></div>
+<div class="card step a"><div class="n">3</div><h3>Analyse</h3><p>Sarf root, then the Nahw tree</p></div>
+<div class="card step a"><div class="n">4</div><h3>Ask</h3><p>Tutor answer, then try 200:1</p></div>
+<div class="card step a"><div class="n">5</div><h3>Review</h3><p>Flashcards and progress</p></div>
+</div>
+</section>
+
+<section class="s">
+<span class="cap tag a">THE TEAM</span>
+<h2 class="h a">Two builders, one codebase.</h2>
+<div class="g2">
+<div class="card a row" style="gap:24px;align-items:flex-start"><div class="av">MA</div><div><h3>Meher Ali</h3><p>Kotlin Multiplatform app and the Jawhar design system, all 51 screens and the API client. Spaced repetition engine. Deployment on Render and Supabase.</p></div></div>
+<div class="card a row" style="gap:24px;align-items:flex-start"><div class="av">HA</div><div><h3>Hammad Ali</h3><p>FastAPI backend and corpus ingestion. Sarf and Nahw services, grounded AI tutor, learning path, quizzes, gamification and admin.</p></div></div>
+</div>
+<p class="sm a" style="margin-top:26px">Supervised by Mr. Babar Shahzad. Both of us reviewed each other’s work and wrote tests and documentation.</p>
+</section>
+
+<section class="s">
+<span class="cap tag a">WHAT COMES NEXT</span>
+<h2 class="h a">Where we take Jawhar from here.</h2>
+<div class="g3">
+<div class="card a"><div class="n">1</div><h3>Measure the parser</h3><p>Score CamelParser2.0 and Farasa against the treebank.</p></div>
+<div class="card a"><div class="n">2</div><h3>Close the gap</h3><p>Lift held-out roots from 87.1% above 90%.</p></div>
+<div class="card a"><div class="n">3</div><h3>User study</h3><p>About 30 learners, plus expert review of tutor answers.</p></div>
+<div class="card a"><div class="n">4</div><h3>Better memory</h3><p>Move from the SM-2 variant to FSRS, add audio.</p></div>
+<div class="card a"><div class="n">5</div><h3>Wider access</h3><p>Urdu interface, offline mode, a published iOS build.</p></div>
+<div class="card a gold"><div class="n" style="color:var(--oacc)">6</div><h3>Operations</h3><p>Rate limiting, email and push reminders.</p></div>
+</div>
+</section>
+
+<section class="s t1">
+<div style="position:absolute;left:90px;top:200px;width:640px">
+<span class="cap a">THANK YOU</span>
+<h1 class="h a">Questions?</h1>
+<p class="lead a">Jawhar turns the Quran’s own data into a patient teacher.</p>
+<p class="sm a">Meher Ali · Hammad Ali</p>
+</div>
+<div class="jw w a" style="font-size:130px">شُكْرًا</div>
+</section>
+
+</main>
+<nav id="hud"><button id="pv">‹</button><div id="dots"></div><span id="ct"></span><button id="nx">›</button><button id="fs">⛶</button><button id="th">◐</button></nav>
+<script>
+const S=[...document.querySelectorAll('.s')],st=document.getElementById('stage'),hud=document.getElementById('hud'),dots=document.getElementById('dots'),ct=document.getElementById('ct'),R=document.documentElement;
+let c=0,ht;
+S.forEach((s,i)=>{s.insertAdjacentHTML('afterbegin','<svg class="star"><use href="#st"/></svg>');s.querySelectorAll('.a').forEach((e,j)=>e.style.setProperty('--i',j));dots.insertAdjacentHTML('beforeend','<i></i>');dots.lastChild.onclick=()=>go(i)});
+for(let i=0;i<18;i++){const p=document.createElement('i'),z=3+Math.random()*6;p.className='pt';p.style.cssText='left:'+Math.random()*100+'%;width:'+z+'px;height:'+z+'px;animation-duration:'+(14+Math.random()*16)+'s;animation-delay:-'+Math.random()*20+'s';document.getElementById('bg').appendChild(p)}
+function fit(){st.style.transform='translate(-50%,-50%) scale('+Math.min(innerWidth/1280,innerHeight/720)+')'}
+function cnt(e){const n=+e.dataset.n,d=+e.dataset.d||0,t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/1500),v=n*(1-(1-p)**3);e.textContent=(d?v.toFixed(d):Math.round(v).toLocaleString('en-US'))+(e.dataset.s||'');if(p<1)requestAnimationFrame(f)})(t0)}
+function show(n){S[c].classList.remove('on');c=n;S[c].classList.add('on');[...dots.children].forEach((d,i)=>d.classList.toggle('on',i==c));ct.textContent=(c+1)+' / '+S.length;S[c].querySelectorAll('[data-n]').forEach(cnt);S[c].querySelectorAll('.fc').forEach(f=>f.classList.remove('f'));try{history.replaceState(null,'','#s'+(c+1))}catch(e){}}
+function go(n){n=Math.max(0,Math.min(S.length-1,n));if(n==c)return;document.startViewTransition?document.startViewTransition(()=>show(n)):show(n)}
+function fs(){document.fullscreenElement?document.exitFullscreen():R.requestFullscreen&&R.requestFullscreen()}
+function th(){R.dataset.theme=(R.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))=='dark'?'light':'dark'}
+function wake(){hud.classList.remove('h');clearTimeout(ht);ht=setTimeout(()=>hud.classList.add('h'),3200)}
+document.getElementById('pv').onclick=()=>go(c-1);document.getElementById('nx').onclick=()=>go(c+1);document.getElementById('fs').onclick=fs;document.getElementById('th').onclick=th;
+addEventListener('keydown',e=>{const k=e.key;if(['ArrowRight','ArrowDown',' ','PageDown','Enter'].includes(k))go(c+1);else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k))go(c-1);else if(k=='Home')go(0);else if(k=='End')go(S.length-1);else if(k=='f')fs();else if(k=='t')th();wake()});
+let x0=0;addEventListener('pointerdown',e=>x0=e.clientX);addEventListener('pointerup',e=>{const d=e.clientX-x0;if(Math.abs(d)>60)go(c+(d<0?1:-1))});
+addEventListener('mousemove',wake);addEventListener('resize',fit);
+document.querySelectorAll('.fc').forEach(f=>f.onclick=()=>f.classList.toggle('f'));
+setInterval(()=>S[c].querySelectorAll('.fc').forEach(f=>f.classList.toggle('f')),3600);
+const m=/^#s(\d+)$/.exec(location.hash);S.forEach(s=>s.classList.remove('on'));c=m?Math.min(S.length,Math.max(1,+m[1]))-1:0;show(c);fit();wake();
+</script>
+</body>
+</html>

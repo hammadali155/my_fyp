@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
 from app.db.pos_labels import POS_LABELS, POS_ORDER, pos_label
-from app.models.deck import Deck
+from app.models.deck import LESSON_DECK_PREFIX, Deck
 from app.models.path import (
     AssessmentAttempt,
     Lesson,
@@ -973,7 +973,7 @@ class QuizService:
         lesson = (
             await self.db.execute(select(Lesson).where(Lesson.id == lesson_id))
         ).scalar_one_or_none()
-        if lesson is None or lesson.level != user.level:
+        if lesson is None or not lesson.visible or lesson.level != user.level:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Lesson not found in your learning path",
@@ -1042,7 +1042,7 @@ class QuizService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Lesson not found",
             )
-        name = f"Lesson: {lesson.title}"
+        name = f"{LESSON_DECK_PREFIX}{lesson.title}"
         deck = (
             await self.db.execute(
                 select(Deck).where(Deck.user_id == user_id, Deck.name == name)
@@ -1135,7 +1135,7 @@ class QuizService:
             if not back:
                 continue
             verse = verses.get(word.verse_id)
-            card = await srs.create_card(
+            card, _ = await srs.add_card(
                 user.id,
                 SRSCardCreate(
                     item_type=item_type,
@@ -1241,11 +1241,14 @@ class QuizService:
         ).scalar_one()
         xp_awarded = 0 if prior_submissions else XP_PER_CORRECT * correct
 
-        user.xp += xp_awarded
-        await ProgressService(self.db).apply_activity(user.id, datetime.now(UTC).date())
+        progress = ProgressService(self.db)
+        progress.award_xp(user, xp_awarded, "quiz", attempt.id)
+        await progress.apply_activity(user.id, datetime.now(UTC).date())
         attempt.status = "submitted"
         attempt.score = correct
         attempt.completed_at = datetime.now(UTC)
+        await self.db.flush()
+        await progress.check_and_award_badges(user.id)
         await self.db.commit()
 
         logger.info(

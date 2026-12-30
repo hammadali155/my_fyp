@@ -6,6 +6,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
+from app.models.deck import Deck
 from app.models.user import User
 from app.services.progress_service import (
     ProgressService,
@@ -111,3 +112,18 @@ async def test_srs_stats_use_user_streak(client: AsyncClient, auth_headers, seed
     await db_session.commit()
     r = await client.get("/api/v1/srs/stats", headers=auth_headers)
     assert r.json()["streak_days"] == 7
+
+
+@pytest.mark.asyncio
+async def test_generated_decks_do_not_earn_the_custom_deck_badge(
+    db_session, registered_user: dict
+):
+    user_id = int(registered_user["user"]["id"])
+    db_session.add_all(
+        [
+            Deck(user_id=user_id, name="Starter Deck"),
+            Deck(user_id=user_id, name="Lesson: Root قول"),
+        ]
+    )
+    await db_session.commit()
+    assert await ProgressService(db_session).check_and_award_badges(user_id) == []

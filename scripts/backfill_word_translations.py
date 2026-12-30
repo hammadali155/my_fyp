@@ -36,12 +36,30 @@ async def main_async(corpus_dir: Path, dry_run: bool) -> None:
     logger.info("Parsed %d EQTB words", len(eqtb_words))
 
     async with async_session_factory() as session:
-        verse_lookup: dict[tuple[int, int], int] = {}
-        for vid, sid, ayah in (await session.execute(select(Verse.id, Verse.surah_id, Verse.ayah_number))).all():
-            surah_number = (await session.get(Surah, sid)).number  # type: ignore[union-attr]
-            verse_lookup[(surah_number, ayah)] = vid
+        # One query for the verse map (was one query per surah lookup).
+        verse_lookup: dict[tuple[int, int], int] = {
+            (surah_number, ayah): vid
+            for vid, surah_number, ayah in (
+                await session.execute(
+                    select(Verse.id, Surah.number, Verse.ayah_number).join(Surah, Surah.id == Verse.surah_id)
+                )
+            ).all()
+        }
+        # One query for the words that still have a missing field.
+        needs_update: dict[tuple[int, int], int] = {
+            (vid, pos): wid
+            for wid, vid, pos in (
+                await session.execute(
+                    select(Word.id, Word.verse_id, Word.position).where(
+                        (Word.translation_en.is_(None))
+                        | (Word.transliteration.is_(None))
+                        | (Word.text_imlaei.is_(None))
+                    )
+                )
+            ).all()
+        }
 
-        updated = 0
+        params: list[dict[str, object]] = []
         for (s, a, w), info in eqtb_words.items():
             translation = info["translation_en"] if isinstance(info["translation_en"], str) else None
             translit = info["transliteration"] if isinstance(info["transliteration"], str) else None
@@ -51,15 +69,20 @@ async def main_async(corpus_dir: Path, dry_run: bool) -> None:
             vid = verse_lookup.get((s, a))
             if vid is None:
                 continue
-            result = await session.execute(
-                update(Word)
-                .where(Word.verse_id == vid, Word.position == w)
-                .where((Word.translation_en.is_(None)) | (Word.transliteration.is_(None)) | (Word.text_imlaei.is_(None)))
-                .values(translation_en=translation, transliteration=translit, text_imlaei=text_imlaei)
+            wid = needs_update.get((vid, w))
+            if wid is None:
+                continue
+            params.append(
+                {"id": wid, "translation_en": translation, "transliteration": translit, "text_imlaei": text_imlaei}
             )
-            updated += result.rowcount or 0
-            if updated and updated % 10000 < 1:
-                logger.info("Updated %d words so far", updated)
+
+        updated = len(params)
+        logger.info("%d words need translation/transliteration/imlaei values", updated)
+        if not dry_run:
+            # ORM bulk UPDATE by primary key: sent as executemany in chunks.
+            for start in range(0, len(params), 2000):
+                await session.execute(update(Word), params[start : start + 2000])
+                logger.info("Updated %d / %d words", min(start + 2000, updated), updated)
         if dry_run:
             await session.rollback()
             logger.info("Dry run: %d words would be updated", updated)

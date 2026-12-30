@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.models.deck import Deck
 from app.models.quran import Surah, Verse, Word
 from app.models.srs import SRSCard, SRSReviewLog
 from app.models.user import User
@@ -225,7 +226,25 @@ class SRSService:
         return contexts
 
     async def create_card(self, user_id: int, req: SRSCardCreate) -> SRSCardResponse:
+        card, context = await self.add_card(user_id, req)
+        await self.db.commit()
+        await self.db.refresh(card)
+        logger.info("Created card id=%d for user_id=%d", card.id, user_id)
+        return _card_response(card, context)
+
+    async def add_card(
+        self, user_id: int, req: SRSCardCreate
+    ) -> tuple[SRSCard, _CorpusContext | None]:
+        """Add a card to the current transaction; the caller commits."""
         logger.info("Creating SRS card for user_id=%d type=%s", user_id, req.item_type)
+        if req.deck_id is not None:
+            owned = (
+                await self.db.execute(
+                    select(Deck.id).where(Deck.id == req.deck_id, Deck.user_id == user_id)
+                )
+            ).scalar_one_or_none()
+            if owned is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Deck not found")
         context: _CorpusContext | None = None
         if req.word_id is not None:
             context = await self._load_word_context(req.word_id)
@@ -252,10 +271,8 @@ class SRSService:
             ayah_number=ayah_number,
         )
         self.db.add(card)
-        await self.db.commit()
-        await self.db.refresh(card)
-        logger.info("Created card id=%d for user_id=%d", card.id, user_id)
-        return _card_response(card, context)
+        await self.db.flush()
+        return card, context
 
     async def get_due_queue(
         self,
@@ -420,6 +437,7 @@ class SRSService:
             select(func.count(SRSReviewLog.id)).where(
                 SRSReviewLog.user_id == user_id,
                 SRSReviewLog.reviewed_at >= today_start,
+                SRSReviewLog.undone.is_(False),
             )
         )
         reviews_today = reviews_today_result.scalar_one() or 0
@@ -483,6 +501,19 @@ class SRSService:
         log, card = row
         if log.undone:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Review already undone")
+        active = (
+            await self.db.execute(
+                select(SRSReviewLog.id, SRSReviewLog.reviewed_at)
+                .where(SRSReviewLog.card_id == card.id, SRSReviewLog.undone.is_(False))
+                .order_by(SRSReviewLog.reviewed_at.desc(), SRSReviewLog.id.desc())
+                .limit(2)
+            )
+        ).all()
+        if active[0].id != log.id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Only the latest review of a card can be undone",
+            )
         if (
             log.previous_state is None
             or log.previous_due_date is None
@@ -499,6 +530,7 @@ class SRSService:
         card.ease_factor = log.previous_ease_factor
         card.repetitions = log.previous_repetitions
         card.lapses = log.previous_lapses
+        card.last_reviewed_at = active[1].reviewed_at if len(active) > 1 else None
         log.undone = True
 
         xp_amount = XP_BY_RATING.get(log.rating, 0)

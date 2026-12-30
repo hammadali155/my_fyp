@@ -172,3 +172,63 @@ async def test_registration_rejects_unknown_level(client) -> None:
         },
     )
     assert response.status_code == 422
+
+
+async def test_placed_learner_is_not_locked_by_a_lower_band(
+    client, auth_headers, db_session: AsyncSession
+) -> None:
+    ids = await _seed_chain(db_session)
+    db_session.add(
+        LessonPrerequisite(lesson_id=ids["other"], requires_lesson_id=ids["third"])
+    )
+    user = await _learner(db_session)
+    user.level = "intermediate"
+    await db_session.commit()
+
+    body = (await client.get("/api/v1/path/plan", headers=auth_headers)).json()
+    assert body["next_lesson_id"] == ids["other"]
+    assert body["counts"]["available"] == 1
+
+    detail = await client.get(f"/api/v1/path/lessons/{ids['other']}", headers=auth_headers)
+    assert detail.status_code == 200
+
+
+async def test_hidden_lesson_is_not_served_to_learners(
+    client, auth_headers, db_session: AsyncSession
+) -> None:
+    ids = await _seed_chain(db_session)
+    lesson = await db_session.get(Lesson, ids["second"])
+    assert lesson is not None
+    lesson.visible = False
+    await db_session.commit()
+
+    plan = (await client.get("/api/v1/path/plan", headers=auth_headers)).json()
+    assert [item["id"] for item in plan["lessons"]] == [ids["first"], ids["third"]]
+    for method, path in (("GET", ""), ("POST", "/complete"), ("POST", "/quiz")):
+        response = await client.request(
+            method, f"/api/v1/path/lessons/{ids['second']}{path}", headers=auth_headers
+        )
+        assert response.status_code == 404
+
+
+async def test_hidden_prerequisite_passes_its_own_prerequisite_on(
+    client, auth_headers, db_session: AsyncSession
+) -> None:
+    ids = await _seed_chain(db_session)
+    second = await db_session.get(Lesson, ids["second"])
+    assert second is not None
+    second.visible = False
+    await db_session.commit()
+
+    plan = (await client.get("/api/v1/path/plan", headers=auth_headers)).json()
+    assert plan["next_lesson_id"] == ids["third"]
+
+    done = (
+        await db_session.execute(
+            select(UserLesson).where(UserLesson.lesson_id == ids["first"])
+        )
+    ).scalar_one()
+    done.status = "in_progress"
+    await db_session.commit()
+    plan = (await client.get("/api/v1/path/plan", headers=auth_headers)).json()
+    assert {item["id"]: item["status"] for item in plan["lessons"]}[ids["third"]] == "locked"

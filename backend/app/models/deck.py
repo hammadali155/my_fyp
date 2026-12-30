@@ -10,6 +10,9 @@ from app.db.base import Base, TimestampMixin
 if TYPE_CHECKING:
     from app.models.srs import SRSCard
 
+STARTER_DECK_NAME = "Starter Deck"
+LESSON_DECK_PREFIX = "Lesson: "
+
 
 class Deck(TimestampMixin, Base):
     __tablename__ = "decks"

@@ -340,3 +340,17 @@ async def test_gamification_badges_follow_existing_events(
     earned = {item["slug"]: item["earned"] for item in badges["items"]}
     assert badges["total"] >= 9
     assert all(earned[slug] for slug in ("first_lesson", "perfect_quiz", "weekly_xp_100", "challenge_3"))
+
+
+async def test_daily_challenge_xp_counts_toward_total(
+    client, auth_headers, seed_quran_data
+) -> None:
+    daily = (await client.get("/api/v1/challenges/daily", headers=auth_headers)).json()
+    done = await client.post(
+        "/api/v1/challenges/daily/complete",
+        json={"challenge_key": daily["challenge_key"], "option_id": daily["options"][0]["id"]},
+        headers=auth_headers,
+    )
+    assert done.status_code == 200
+    summary = (await client.get("/api/v1/progress/summary", headers=auth_headers)).json()
+    assert summary["xp_total"] == summary["xp_weekly"] == done.json()["xp_awarded"]

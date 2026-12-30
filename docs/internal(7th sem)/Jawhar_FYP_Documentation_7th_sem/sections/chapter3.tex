@@ -88,25 +88,21 @@ The backend's main classes are services that receive a database session in their
 \subsection{Sequence Diagrams}
 Figure~\ref{fig:seq_tutor} follows a single tutor question through the system. The order of the steps matters: the daily limit is checked before anything expensive happens, the context is built from the database before the model is called, and citations are filtered after the model answers. Only then are the question and the answer stored.
 
-\begin{landscape}
-\begin{figure}[p]
+\begin{figure}[htbp]
     \centering
-    \includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{images/seq_tutor.pdf}
+    \includegraphics[width=\linewidth,keepaspectratio]{images/seq_tutor.pdf}
     \caption{Sequence Diagram for Asking the AI Tutor}
     \label{fig:seq_tutor}
 \end{figure}
-\end{landscape}
 
 Figure~\ref{fig:seq_word} shows word analysis. The service always tries the corpus first, and the \code{alt} block shows the fallback to CAMeL Tools and then to rule-based analysis for words that are not in the Quran.
 
-\begin{landscape}
-\begin{figure}[p]
+\begin{figure}[htbp]
     \centering
-    \includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{images/seq_word.pdf}
+    \includegraphics[width=\linewidth,keepaspectratio]{images/seq_word.pdf}
     \caption{Sequence Diagram for Word Analysis}
     \label{fig:seq_word}
 \end{figure}
-\end{landscape}
 
 \subsection{State Transition Diagram}
 Each flashcard moves through four states, shown in Figure~\ref{fig:state_srs}. A new card enters the \textit{learning} state after its first review unless the learner rates it ``Easy''. Cards in the \textit{review} state have their interval multiplied by 1.2 for ``Hard'', by the card's ease factor for ``Good'', and by the ease factor times 1.3 for ``Easy''. When the interval grows beyond 21 days, the card is considered mastered and becomes \textit{graduated}; graduated cards no longer appear in the daily queue. ``Again'' always sends a card back to \textit{learning} and lowers its ease factor by 0.2, never below 1.3. Suspension is a separate flag that hides a card without losing its state.

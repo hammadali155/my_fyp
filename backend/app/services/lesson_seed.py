@@ -4,7 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
@@ -254,7 +254,9 @@ async def seed_lessons(
     lesson_ids = [lesson.id for lesson in lessons]
 
     await db.execute(delete(LessonWord).where(LessonWord.lesson_id.in_(lesson_ids)))
-    lesson_words: list[LessonWord] = []
+    # Plain dicts + one table-level INSERT (executemany) instead of one
+    # ORM INSERT per row: ~2,600 network round trips fewer on a remote DB.
+    lesson_words: list[dict[str, Any]] = []
     seen: set[tuple[int, int, str]] = set()
     for spec, lesson in zip(specs, lessons, strict=True):
         for index, form in enumerate(forms_by_root[spec.root]):
@@ -263,7 +265,7 @@ async def seed_lessons(
                 continue
             seen.add(key)
             lesson_words.append(
-                LessonWord(
+                dict(
                     lesson_id=lesson.id,
                     word_id=form["word_id"],
                     kind="form",
@@ -279,29 +281,27 @@ async def seed_lessons(
                 continue
             seen.add(key)
             lesson_words.append(
-                LessonWord(
+                dict(
                     lesson_id=lesson.id,
                     word_id=row.id,
                     kind="example",
                     sort_order=row.position,
                 )
             )
-    db.add_all(lesson_words)
+    if lesson_words:
+        await db.execute(insert(LessonWord), lesson_words)
 
     await db.execute(
         delete(LessonPrerequisite).where(
             LessonPrerequisite.lesson_id.in_(lesson_ids)
         )
     )
-    db.add_all(
-        [
-            LessonPrerequisite(
-                lesson_id=current.id,
-                requires_lesson_id=previous.id,
-            )
-            for previous, current in zip(lessons, lessons[1:], strict=False)
-        ]
-    )
+    prerequisites = [
+        dict(lesson_id=current.id, requires_lesson_id=previous.id)
+        for previous, current in zip(lessons, lessons[1:], strict=False)
+    ]
+    if prerequisites:
+        await db.execute(insert(LessonPrerequisite), prerequisites)
 
     await db.flush()
     logger.info(

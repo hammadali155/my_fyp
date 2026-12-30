@@ -152,3 +152,17 @@ async def test_completed_lesson_still_reads_its_content(
     )
     assert response.status_code == 200
     assert response.json()["status"] == "completed"
+
+
+async def test_completion_records_xp_in_ledger_and_awards_badge(
+    client, auth_headers, db_session: AsyncSession
+) -> None:
+    ids = await _seed_chain(db_session)
+    await _complete(client, auth_headers, ids[0])
+    await _complete(client, auth_headers, ids[0])
+
+    summary = (await client.get("/api/v1/progress/summary", headers=auth_headers)).json()
+    assert summary["xp_total"] == summary["xp_weekly"] == 20
+    badges = (await client.get("/api/v1/progress/badges", headers=auth_headers)).json()
+    earned = {badge["slug"] for badge in badges["items"] if badge["earned"]}
+    assert "first_lesson" in earned

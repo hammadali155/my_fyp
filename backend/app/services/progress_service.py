@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logging import get_logger
 from app.models.badge import Badge, UserBadge
 from app.models.challenge import DailyChallengeCompletion
-from app.models.deck import Deck
+from app.models.deck import LESSON_DECK_PREFIX, STARTER_DECK_NAME, Deck
 from app.models.path import QuizAttempt, UserLesson
 from app.models.srs import SRSCard, SRSReviewLog
 from app.models.user import User
@@ -88,15 +88,20 @@ class ProgressService:
                 )
             )
 
+    def award_xp(
+        self, user: User, amount: int, reason: str, related_id: int | None = None
+    ) -> None:
+        """Add XP to the user's total and the ledger together."""
+        user.xp += amount
+        self.add_xp_event(user.id, amount, reason, related_id)
+
     async def apply_review_progress(
         self, user_id: int, rating: int, reviewed_on: date, *, review_log_id: int | None = None
     ) -> None:
         user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one()
-        gained = xp_for_rating(rating)
-        user.xp += gained
         self._apply_activity_to_user(user, reviewed_on)
         user.last_review_date = reviewed_on
-        self.add_xp_event(user_id, gained, "srs_review", review_log_id)
+        self.award_xp(user, xp_for_rating(rating), "srs_review", review_log_id)
         await self.check_and_award_badges(user_id)
 
     async def recompute_user_streak(self, user_id: int) -> None:
@@ -153,6 +158,15 @@ class ProgressService:
                 activity_dates.add(lv)
             elif lv is not None:
                 activity_dates.add(date.fromisoformat(str(lv)[:10]))
+
+        challenge_dates = (
+            await self.db.execute(
+                select(DailyChallengeCompletion.challenge_date).where(
+                    DailyChallengeCompletion.user_id == user_id
+                )
+            )
+        ).scalars().all()
+        activity_dates.update(challenge_dates)
 
         review_day_rows = (
             await self.db.execute(
@@ -250,7 +264,11 @@ class ProgressService:
         user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one()
 
         review_count = (
-            await self.db.execute(select(func.count()).select_from(SRSReviewLog).where(SRSReviewLog.user_id == user_id))
+            await self.db.execute(
+                select(func.count())
+                .select_from(SRSReviewLog)
+                .where(SRSReviewLog.user_id == user_id, SRSReviewLog.undone.is_(False))
+            )
         ).scalar_one()
         mastered_count = (
             await self.db.execute(
@@ -259,7 +277,14 @@ class ProgressService:
         ).scalar_one()
         custom_deck_count = (
             await self.db.execute(
-                select(func.count()).select_from(Deck).where(Deck.user_id == user_id, Deck.is_default.is_(False))
+                select(func.count())
+                .select_from(Deck)
+                .where(
+                    Deck.user_id == user_id,
+                    Deck.is_default.is_(False),
+                    Deck.name != STARTER_DECK_NAME,
+                    Deck.name.not_like(f"{LESSON_DECK_PREFIX}%"),
+                )
             )
         ).scalar_one()
         completed_lesson_count = (
