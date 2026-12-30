@@ -63,6 +63,7 @@ from app.db.session import async_session_factory, engine  # noqa: E402
 from app.models.quran import NahwAnnotation, Surah, Verse, Word  # noqa: E402
 from app.services.nahw_backfill import derive_word_annotations  # noqa: E402
 from app.services.quran_metadata import assignment_for  # noqa: E402
+from app.services.word_texts import verified_texts  # noqa: E402
 
 logger = get_logger("scripts.ingest_quran")
 
@@ -295,6 +296,36 @@ def parse_eqtb(path: Path) -> tuple[dict[tuple[int, int, int], dict[str, object]
     return words, nahw_rows
 
 
+def restore_word_texts(
+    verses: dict[tuple[int, int], str],
+    words: dict[tuple[int, int, int], dict[str, Any]],
+    morphology: dict[tuple[int, int, int], list[dict[str, str]]],
+) -> dict[tuple[int, int, int], str]:
+    """Return verse spellings for treebank words that lost their vowel marks."""
+    by_verse: dict[tuple[int, int], list[int]] = defaultdict(list)
+    for surah, ayah, position in sorted(words):
+        by_verse[(surah, ayah)].append(position)
+    restored: dict[tuple[int, int, int], str] = {}
+    unconfirmed = 0
+    for (surah, ayah), positions in by_verse.items():
+        rows = [
+            (
+                str(words[(surah, ayah, position)]["text"]),
+                [item["form"] for item in morphology.get((surah, ayah, position), [])],
+            )
+            for position in positions
+        ]
+        texts = verified_texts(verses.get((surah, ayah), ""), rows, ayah == 1)
+        for position, (stored, _), text in zip(positions, rows, texts, strict=True):
+            if text is None:
+                unconfirmed += 1
+            elif stored != text:
+                restored[(surah, ayah, position)] = text
+    if restored or unconfirmed:
+        logger.info("Restored vowel marks in %d words; %d unconfirmed", len(restored), unconfirmed)
+    return restored
+
+
 def _first_non_empty(segments: Iterable[dict[str, str]], key: str) -> str | None:
     for seg in segments:
         value = seg.get(key, "").strip()
@@ -462,6 +493,7 @@ async def ingest(
     # 3. Words (morphology groups + EQTB -> one row per orthographic word)
     word_keys_all = set(morphology.keys()) | set(eqtb_words.keys())
     word_rows: list[dict[str, Any]] = []
+    restored = restore_word_texts(uthmani, eqtb_words, morphology)
     for s_no, a_no, w_pos in sorted(word_keys_all):
         surah_id = surah_pk.get(s_no)
         verse_id: int | None = None
@@ -475,7 +507,7 @@ async def ingest(
         segments = morphology.get((s_no, a_no, w_pos))
         eq = eqtb_words.get((s_no, a_no, w_pos))
         if eq is not None:
-            text = str(eq["text"])
+            text = restored.get((s_no, a_no, w_pos), str(eq["text"]))
             text_imlaei = eq["text_imlaei"] if isinstance(eq["text_imlaei"], str) else None
             root = eq["root"] if isinstance(eq["root"], str) else None
             lemma = eq["lemma"] if isinstance(eq["lemma"], str) else None

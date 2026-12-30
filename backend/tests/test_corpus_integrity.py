@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import pytest
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
-from app.db.session import engine
+from app.core.config import get_settings
 from app.models.quran import NahwAnnotation, Surah, Verse, Word
 
 pytestmark = pytest.mark.slow
 
+engine = create_async_engine(get_settings().database_url_asyncpg, poolclass=NullPool)
 session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
