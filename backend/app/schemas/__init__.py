@@ -23,6 +23,15 @@ from app.schemas.bookmark import (
     BookmarkResponse,
 )
 from app.schemas.common import MessageResponse, PaginatedParams, PaginatedResponse
+from app.schemas.curriculum import (
+    ConceptCard,
+    ConceptDetailResponse,
+    ConceptListResponse,
+    ExerciseAnswerRequest,
+    ExerciseAnswerResponse,
+    PracticeResponse,
+    SurahGoalResponse,
+)
 from app.schemas.deck import (
     AddWordRequest,
     BulkAddWordsRequest,
@@ -218,4 +227,11 @@ __all__ = [
     "TutorChatResponse",
     "TutorSessionSummary",
     "TutorSessionList",
+    "ConceptCard",
+    "ConceptDetailResponse",
+    "ConceptListResponse",
+    "ExerciseAnswerRequest",
+    "ExerciseAnswerResponse",
+    "PracticeResponse",
+    "SurahGoalResponse",
 ]

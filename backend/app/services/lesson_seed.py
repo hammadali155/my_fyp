@@ -148,7 +148,7 @@ async def seed_lessons(
                 Word.text_imlaei,
                 Word.pos_tag,
                 Word.translation_en,
-            ).where(Word.root.in_(roots))
+            ).where(Word.root.in_(roots)).order_by(Word.id)
         )
     ).all()
 

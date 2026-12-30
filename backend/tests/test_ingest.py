@@ -114,3 +114,19 @@ def test_parse_tanzil_text_preserves_text():
     rows = ingest_quran.parse_tanzil_text(FIXTURE_CORPUS / "quran-uthmani.txt")
     assert rows[(1, 1)] == "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
     assert len(rows) == 3
+
+
+def test_loader_restores_words_that_lost_their_vowel_marks():
+    restored = ingest_quran.restore_word_texts(
+        {(12, 98): "قَالَ سَوْفَ"},
+        {(12, 98, 1): {"text": "قال"}, (12, 98, 2): {"text": "سوْف"}},
+        {(12, 98, 1): [{"form": "qaAla"}], (12, 98, 2): [{"form": "sawofa"}]},
+    )
+    assert restored == {(12, 98, 1): "قَالَ", (12, 98, 2): "سَوْفَ"}
+
+
+def test_loader_keeps_a_word_the_second_source_does_not_confirm():
+    restored = ingest_quran.restore_word_texts(
+        {(12, 98): "قَالَ"}, {(12, 98, 1): {"text": "قال"}}, {(12, 98, 1): [{"form": "qiyla"}]}
+    )
+    assert restored == {}

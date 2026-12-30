@@ -27,6 +27,10 @@ async_session_factory = async_sessionmaker(
 
 
 async def init_db() -> None:
+    """Create missing tables on SQLite; PostgreSQL is managed by Alembic only."""
+    if not _settings.is_sqlite:
+        return
+
     import app.models.quran  # noqa: F401
     import app.models.user  # noqa: F401 — register models
     from app.db.base import Base
