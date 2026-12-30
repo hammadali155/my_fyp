@@ -56,3 +56,15 @@ def test_existing_ssl_parameter_wins_over_sslmode():
 def test_asyncpg_url_without_query_is_unchanged():
     url = "postgresql+asyncpg://user:pw@host:5432/db"
     assert settings_for(url).database_url_asyncpg == url
+
+
+async def test_startup_leaves_postgres_tables_to_migrations(monkeypatch) -> None:
+    from app.db import session
+
+    class Engine:
+        def begin(self):
+            raise AssertionError("init_db must not create tables on PostgreSQL")
+
+    monkeypatch.setattr(session, "engine", Engine())
+    monkeypatch.setattr(session, "_settings", settings_for("postgresql://u:p@host:5432/db"))
+    await session.init_db()
