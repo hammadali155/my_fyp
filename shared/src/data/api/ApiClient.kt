@@ -26,10 +26,7 @@ expect fun defaultApiBaseUrl(): String
 
 expect suspend fun probeLocalBackend(timeoutMs: Int): Boolean
 
-/** Render production backend URL — single source of truth. Change here, not in platform files. */
-val RENDER_API_BASE_URL: String = "https://fyp-obss.onrender.com"
-
-class ApiClient(val baseUrl: String = RENDER_API_BASE_URL) {
+class ApiClient(val baseUrl: String = BackendConfig.url) {
     val http: HttpClient = createHttpClient()
 
     var currentBaseUrl: String = baseUrl
@@ -38,12 +35,18 @@ class ApiClient(val baseUrl: String = RENDER_API_BASE_URL) {
     var isUsingLocalBackend: Boolean = false
         private set
 
+    suspend fun loadBaseUrl() {
+        BackendConfig.load()
+        if (!isUsingLocalBackend) currentBaseUrl = BackendConfig.url
+    }
+
     suspend fun resolveBaseUrl() {
+        loadBaseUrl()
         if (probeLocalBackend(1500)) {
             currentBaseUrl = defaultApiBaseUrl()
             isUsingLocalBackend = true
         } else {
-            currentBaseUrl = RENDER_API_BASE_URL
+            currentBaseUrl = BackendConfig.url
             isUsingLocalBackend = false
         }
     }

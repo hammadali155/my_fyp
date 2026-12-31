@@ -295,7 +295,7 @@ The specs and code disagree in places; decide, then align both:
 **Frontend:**
 - Android: build APK locally (`./kotlin build`), distribute manually — no hosting needed.
 - Web (optional): `webApp` is a Compose Multiplatform wasm-js target; deploy to GitHub Pages / Netlify (free).
-- Desktop: local JVM app, users run it themselves — not hosted. If the Render URL changes, update `RENDER_API_BASE_URL` in `shared/src/data/api/ApiClient.kt`; keep `defaultApiBaseUrl()` pointing at localhost.
+- Desktop: local JVM app, users run it themselves — not hosted. If the Render URL changes, update `BACKEND_URL` in `shared/composeResources/files/backend.env` (bundled in the app, public values only) and rebuild; keep `defaultApiBaseUrl()` pointing at localhost.
 
 **Before first deploy:** smoke-test locally — `uv sync --extra postgres --extra llm && uv run alembic upgrade head && uv run fastapi dev app/main.py`, then `curl http://localhost:8000/health/live`.
 

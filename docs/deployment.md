@@ -121,13 +121,13 @@ Render free web services spin down after 15 minutes of inactivity. The checked-i
 
 ## Step 6: Connect the frontend
 
-The KMP client probes the local backend first and falls back to the Render URL in `shared/src/data/api/ApiClient.kt`:
+The KMP client probes the local backend first and falls back to the URL in `shared/composeResources/files/backend.env`:
 
-```kotlin
-val RENDER_API_BASE_URL: String = "https://fyp-obss.onrender.com"
+```
+BACKEND_URL=https://fyp-obss.onrender.com
 ```
 
-If your Render URL changes, update that constant and rebuild. Keep `defaultApiBaseUrl()` pointing at localhost so local development still works.
+If your Render URL changes, update that line and rebuild. The file ships inside the app, so never put secrets in it. Keep `defaultApiBaseUrl()` pointing at localhost so local development still works.
 
 Rebuild the desktop app:
 ```bash
@@ -174,7 +174,7 @@ curl http://localhost:8000/health/live
 │   └── alembic/                 # DB migrations
 ├── shared/                      # Kotlin Multiplatform module
 │   └── src/data/api/
-│       └── ApiClient.kt         # RENDER_API_BASE_URL fallback
+│       └── BackendConfig.kt     # reads composeResources/files/backend.env
 └── AGENTS.md                    # Project context (deployment section updated)
 ```
 
@@ -191,7 +191,7 @@ curl http://localhost:8000/health/live
 | Quran tabs are empty | Run the Step 4 corpus seed against Supabase |
 | Tutor returns 503 | Build with `--extra llm` and set `GEMINI_API_KEY` |
 | Backend spins down after inactivity | Expected on Render free — the keep-alive workflow handles it |
-| Frontend can't connect | Update `RENDER_API_BASE_URL` in `ApiClient.kt` |
+| Frontend can't connect | Update `BACKEND_URL` in `shared/composeResources/files/backend.env` |
 | `JWT_SECRET` missing | Render can auto-generate one; set it manually in env vars |
 
 ## Known limitations
