@@ -1,16 +1,29 @@
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
+from app.db.word_groups import WORD_GROUPS, WordGroup
 from app.models.path import Lesson, LessonPrerequisite, LessonWord
 from app.models.quran import Surah, Verse, Word
-from app.services.frequency_service import PLACEHOLDER_ROOT, FrequencyService
+from app.services.frequency_service import PLACEHOLDER_ROOT
+from app.services.vocabulary_content import (
+    AyahInfo,
+    LessonToken,
+    WordChoice,
+    choose_group_words,
+    choose_words,
+    same_text,
+    spaced_root,
+    words_json,
+)
+from app.services.word_texts import verse_tokens
 
 logger = get_logger("services.lesson_seed")
 
@@ -18,105 +31,193 @@ LEVEL_ORDER = ("beginner", "intermediate", "advanced")
 LEVEL_BANDS: dict[str, tuple[int, int]] = {
     "beginner": (1, 40),
     "intermediate": (41, 120),
-    "advanced": (121, 300),
+    "advanced": (121, 400),
 }
 MIN_ROOT_OCCURRENCES = 3
-MAX_FORMS = 4
+MAX_ROOT_LESSONS = 300
 EST_MINUTES = 10
+RARE_RANK = 1000
+PARKED_SEQUENCE = 100_000
+CONTENT_VERSION = 2
 
 
 @dataclass(frozen=True)
-class LessonSpec:
-    root: str
-    level: str
-    sequence: int
-    rank: int
+class LessonPlan:
+    key: str
+    root: str | None
+    title: str
+    frequency: int
+    occurrences: int
+    surah_count: int
+    words: list[dict[str, Any]]
 
 
-def rank_roots(
-    rows: list[tuple[str, int]],
-    min_occurrences: int = MIN_ROOT_OCCURRENCES,
-) -> list[tuple[str, int]]:
-    cleaned = [
-        (root, count)
-        for root, count in rows
-        if root and root != PLACEHOLDER_ROOT and count >= min_occurrences
-    ]
-    return sorted(cleaned, key=lambda item: (-item[1], item[0]))
+def _headline(text: str) -> str:
+    return text[:1].upper() + text[1:]
 
 
-def lesson_specs(
-    ranked: list[tuple[str, int]],
-    bands: dict[str, tuple[int, int]] = LEVEL_BANDS,
-) -> list[LessonSpec]:
-    specs: list[LessonSpec] = []
+def plan_lesson(
+    key: str,
+    root: str | None,
+    title: str | None,
+    tokens: Sequence[LessonToken],
+    choices: Sequence[WordChoice],
+    ayat: dict[int, AyahInfo],
+    surah_of: dict[int, int],
+) -> LessonPlan | None:
+    """Build one lesson, or None when no ayah can illustrate its words."""
+    words = words_json(choices, ayat)
+    if not words:
+        return None
+    top = words[0]
+    counts = Counter(
+        token.text if token.lemma in (None, PLACEHOLDER_ROOT) else token.lemma for token in tokens
+    )
+    return LessonPlan(
+        key=key,
+        root=root,
+        title=title or f"{_headline(top['gloss'])} · {top['text_uthmani']}",
+        frequency=max(counts.values()),
+        occurrences=len(tokens),
+        surah_count=len({surah_of[token.verse_id] for token in tokens}),
+        words=words,
+    )
+
+
+def order_lessons(plans: Sequence[LessonPlan]) -> list[LessonPlan]:
+    """Start with the lesson whose main word occurs most often in the Quran."""
+    return sorted(plans, key=lambda plan: (-plan.frequency, -plan.occurrences, plan.key))
+
+
+def band_for(rank: int, bands: dict[str, tuple[int, int]]) -> tuple[str, int] | None:
     for level in LEVEL_ORDER:
         start, end = bands[level]
-        last = min(end, len(ranked))
-        for rank in range(start, last + 1):
-            root, _ = ranked[rank - 1]
-            specs.append(
-                LessonSpec(
-                    root=root,
-                    level=level,
-                    sequence=rank - start + 1,
-                    rank=rank,
-                )
-            )
-    return specs
+        if start <= rank <= end:
+            return level, rank - start + 1
+    return None
 
 
-def _forms_for(rows: list[Any]) -> list[dict[str, Any]]:
-    grouped: dict[tuple[str, str], dict[str, Any]] = {}
+def group_members(tokens: Sequence[LessonToken], group: WordGroup) -> list[list[LessonToken]]:
+    if group.texts:
+        return [
+            [t for t in tokens if t.pos_tag == "PRON" and t.text == text] for text in group.texts
+        ]
+    return [
+        [t for t in tokens if t.pos_tag in tags and same_text(t.lemma or "") == same_text(lemma)]
+        for lemma, tags in group.members
+    ]
+
+
+async def _load(
+    db: AsyncSession,
+) -> tuple[list[LessonToken], dict[int, AyahInfo], dict[int, int]]:
+    tokens: list[LessonToken] = []
+    by_verse: dict[int, list[LessonToken]] = defaultdict(list)
+    rows = (
+        await db.execute(
+            select(
+                Word.id,
+                Word.verse_id,
+                Word.position,
+                Word.text_uthmani,
+                Word.lemma,
+                Word.root,
+                Word.pos_tag,
+                Word.tense,
+                Word.pattern,
+                Word.translation_en,
+                Word.features_json,
+            ).order_by(Word.verse_id, Word.position)
+        )
+    ).all()
     for row in rows:
-        key = (row.lemma or "", row.text_imlaei or row.text_uthmani)
-        entry = grouped.get(key)
-        if entry is None:
-            entry = {
-                "word_id": row.id,
-                "count": 0,
-                "text_uthmani": row.text_uthmani,
-                "text_imlaei": row.text_imlaei,
-                "lemma": row.lemma,
-                "pos_tag": row.pos_tag,
-                "gloss": row.translation_en,
+        prefixed = suffixed = False
+        for segment in (row.features_json or {}).get("segments", []):
+            features = str(segment.get("features", "")).split("|")
+            if features[0] == "PREFIX" and features[1] != "Al+":
+                prefixed = True
+            if features[0] == "SUFFIX" and features[1].startswith("PRON") and row.pos_tag != "V":
+                suffixed = True
+        token = LessonToken(
+            word_id=row.id,
+            verse_id=row.verse_id,
+            position=row.position,
+            text=row.text_uthmani,
+            lemma=row.lemma,
+            root=row.root,
+            pos_tag=row.pos_tag,
+            tense=row.tense,
+            form=row.pattern,
+            gloss=row.translation_en,
+            prefixed=prefixed,
+            suffixed=suffixed,
+        )
+        tokens.append(token)
+        by_verse[row.verse_id].append(token)
+
+    counts = Counter(token.lemma for token in tokens if token.lemma)
+    ranked = sorted(counts, key=lambda lemma: (-counts[lemma], lemma))
+    rarity = {lemma: min(i, RARE_RANK) / RARE_RANK for i, lemma in enumerate(ranked, start=1)}
+
+    ayat: dict[int, AyahInfo] = {}
+    surah_of: dict[int, int] = {}
+    for verse, surah_number in (
+        await db.execute(select(Verse, Surah.number).join(Surah, Surah.id == Verse.surah_id))
+    ).all():
+        surah_of[verse.id] = surah_number
+        words = by_verse.get(verse.id, [])
+        verified = " ".join(
+            verse_tokens(verse.text_uthmani, len(words), verse.ayah_number == 1)
+        )
+        if not words or " ".join(word.text for word in words) != verified:
+            continue
+        values = [rarity.get(word.lemma or "", 1.0) for word in words]
+        ayat[verse.id] = AyahInfo(
+            surah_number=surah_number,
+            ayah_number=verse.ayah_number,
+            text_uthmani=verse.text_uthmani,
+            translation_en=verse.translation_en,
+            tokens=tuple(words),
+            rarity=sum(values) / len(values),
+        )
+    return tokens, ayat, surah_of
+
+
+def _content(plan: LessonPlan, rank: int, total_words: int) -> dict[str, Any]:
+    first = plan.words[0]["examples"][0]
+    return {
+        "version": CONTENT_VERSION,
+        "kind": "root" if plan.root else "words",
+        "key": plan.key,
+        "root": plan.root,
+        "root_letters": spaced_root(plan.root) if plan.root else None,
+        "rank": rank,
+        "occurrences": plan.occurrences,
+        "surah_count": plan.surah_count,
+        "percent_of_quran": round(100 * plan.occurrences / total_words, 2),
+        "words": plan.words,
+        "forms": [
+            {
+                "word_id": word["word_id"],
+                "count": word["count"],
+                "text_uthmani": word["text_uthmani"],
+                "lemma": word["lemma"],
+                "pos_tag": word["pos_tag"],
+                "gloss": word["gloss"],
             }
-            grouped[key] = entry
-        entry["count"] += 1
-        if entry["gloss"] is None and row.translation_en:
-            entry["gloss"] = row.translation_en
-        if row.id < entry["word_id"]:
-            entry["word_id"] = row.id
-
-    ordered = sorted(
-        grouped.values(),
-        key=lambda item: (
-            -item["count"],
-            item["lemma"] or "",
-            item["text_uthmani"] or "",
-        ),
-    )
-    return ordered[:MAX_FORMS]
+            for word in plan.words
+        ],
+        "example": {
+            "surah_number": first["surah_number"],
+            "ayah_number": first["ayah_number"],
+            "text_uthmani": first["text_uthmani"],
+            "translation_en": first["translation_en"],
+        },
+    }
 
 
-def _pick_example(
-    root: str,
-    candidates: dict[str, set[int]],
-    verse_counts: dict[int, int],
-    verse_by_id: dict[int, Any],
-) -> int | None:
-    verse_ids = [vid for vid in candidates.get(root, set()) if vid in verse_by_id]
-    if not verse_ids:
-        return None
-    return min(
-        verse_ids,
-        key=lambda vid: (
-            0 if 4 <= verse_counts.get(vid, 0) <= 12 else 1,
-            len(verse_by_id[vid].text_uthmani or ""),
-            verse_by_id[vid].number,
-            verse_by_id[vid].ayah_number,
-        ),
-    )
+def _lesson_key(lesson: Lesson) -> str:
+    return lesson.root or str((lesson.content_json or {}).get("key", f"lesson-{lesson.id}"))
 
 
 async def seed_lessons(
@@ -125,193 +226,93 @@ async def seed_lessons(
     bands: dict[str, tuple[int, int]] = LEVEL_BANDS,
     min_occurrences: int = MIN_ROOT_OCCURRENCES,
 ) -> dict[str, int]:
-    ranked = rank_roots(
-        await FrequencyService(db).root_frequencies(),
-        min_occurrences,
-    )
-    specs = lesson_specs(ranked, bands)
-    if not specs:
-        logger.info("No roots qualified for lesson seeding")
-        return {"lessons": 0, "words": 0, "roots": 0}
+    """Create or refresh the vocabulary lessons; the caller commits.
 
-    rank_by_root = dict(ranked)
-    roots = [spec.root for spec in specs]
+    Lessons are matched by root (or group key), so learners keep their progress
+    when the order changes.
+    """
+    tokens, ayat, surah_of = await _load(db)
 
-    word_rows = (
-        await db.execute(
-            select(
-                Word.id,
-                Word.verse_id,
-                Word.root,
-                Word.lemma,
-                Word.text_uthmani,
-                Word.text_imlaei,
-                Word.pos_tag,
-                Word.translation_en,
-            ).where(Word.root.in_(roots)).order_by(Word.id)
+    by_root: dict[str, list[LessonToken]] = defaultdict(list)
+    for token in tokens:
+        if token.root and token.root != PLACEHOLDER_ROOT:
+            by_root[token.root].append(token)
+    roots = sorted(
+        (root for root, found in by_root.items() if len(found) >= min_occurrences),
+        key=lambda root: (-len(by_root[root]), root),
+    )[:MAX_ROOT_LESSONS]
+
+    plans = [
+        plan_lesson(
+            root, root, None, by_root[root], choose_words(by_root[root]), ayat, surah_of
         )
-    ).all()
-
-    verse_counts = dict(
-        (
-            await db.execute(
-                select(Word.verse_id, func.count()).group_by(Word.verse_id)
+        for root in roots
+    ]
+    for group in WORD_GROUPS:
+        members = group_members(tokens, group)
+        found = [token for member in members for token in member]
+        if found:
+            choices = choose_group_words(members, group.extra_forms)
+            plans.append(
+                plan_lesson(group.key, None, group.title, found, choices, ayat, surah_of)
             )
-        ).all()
-    )
+    ordered = order_lessons([plan for plan in plans if plan is not None])
 
-    words_by_root: dict[str, list[Any]] = defaultdict(list)
-    candidates: dict[str, set[int]] = defaultdict(set)
-    for row in word_rows:
-        words_by_root[row.root].append(row)
-        candidates[row.root].add(row.verse_id)
-
-    candidate_ids = set().union(*candidates.values()) if candidates else set()
-    verse_rows = (
-        await db.execute(
-            select(
-                Verse.id,
-                Verse.ayah_number,
-                Verse.text_uthmani,
-                Verse.translation_en,
-                Surah.number,
-            )
-            .join(Surah, Surah.id == Verse.surah_id)
-            .where(Verse.id.in_(candidate_ids))
-        )
-    ).all()
-    verse_by_id = {row.id: row for row in verse_rows}
-
-    example_by_root = {
-        spec.root: _pick_example(spec.root, candidates, verse_counts, verse_by_id)
-        for spec in specs
+    existing = {
+        _lesson_key(lesson): lesson
+        for lesson in (
+            await db.execute(select(Lesson).where(Lesson.module == "vocabulary"))
+        ).scalars()
     }
-    example_ids = {vid for vid in example_by_root.values() if vid is not None}
-    example_word_rows = (
-        await db.execute(
-            select(
-                Word.id,
-                Word.verse_id,
-                Word.position,
-            )
-            .where(Word.verse_id.in_(example_ids))
-            .order_by(Word.verse_id, Word.position)
-        )
-    ).all()
-    example_words: dict[int, list[Any]] = defaultdict(list)
-    for example_row in example_word_rows:
-        example_words[example_row.verse_id].append(example_row)
-
-    existing = (
-        await db.execute(select(Lesson).where(Lesson.module == "vocabulary"))
-    ).scalars().all()
-    existing_by_key = {(lesson.level, lesson.sequence): lesson for lesson in existing}
-
-    forms_by_root: dict[str, list[dict[str, Any]]] = {}
-    lessons: list[Lesson] = []
-    for spec in specs:
-        forms = _forms_for(words_by_root.get(spec.root, []))
-        forms_by_root[spec.root] = forms
-        example_id = example_by_root[spec.root]
-        example = None
-        if example_id is not None:
-            verse = verse_by_id[example_id]
-            example = {
-                "surah_number": verse.number,
-                "ayah_number": verse.ayah_number,
-                "text_uthmani": verse.text_uthmani,
-                "translation_en": verse.translation_en,
-            }
-
-        content: dict[str, Any] = {
-            "root": spec.root,
-            "rank": spec.rank,
-            "occurrences": rank_by_root[spec.root],
-            "forms": forms,
-            "example": example,
-        }
-
-        lesson = existing_by_key.get((spec.level, spec.sequence))
-        if lesson is None:
-            lesson = Lesson(
-                title=f"Root {spec.root}",
-                module="vocabulary",
-                level=spec.level,
-                sequence=spec.sequence,
-                root=spec.root,
-                content_json=content,
-                est_minutes=EST_MINUTES,
-            )
-            db.add(lesson)
-        else:
-            lesson.title = f"Root {spec.root}"
-            lesson.root = spec.root
-            lesson.content_json = content
-            lesson.est_minutes = EST_MINUTES
-        lessons.append(lesson)
-
+    for lesson in existing.values():
+        lesson.sequence = PARKED_SEQUENCE + lesson.id
     await db.flush()
-    lesson_ids = [lesson.id for lesson in lessons]
 
+    lessons: list[Lesson] = []
+    used: list[LessonPlan] = []
+    for rank, plan in enumerate(ordered, start=1):
+        place = band_for(rank, bands)
+        if place is None:
+            break
+        if plan.key in existing:
+            lesson = existing.pop(plan.key)
+            if lesson.content_json.get("retired"):
+                lesson.visible = True
+        else:
+            lesson = Lesson(module="vocabulary", root=plan.root)
+            db.add(lesson)
+        lesson.title = plan.title
+        lesson.level, lesson.sequence = place
+        lesson.est_minutes = EST_MINUTES
+        lesson.content_json = _content(plan, rank, len(tokens))
+        lessons.append(lesson)
+        used.append(plan)
+    for lesson in existing.values():
+        lesson.visible = False
+        lesson.content_json = {**lesson.content_json, "retired": True}
+    await db.flush()
+
+    lesson_ids = [lesson.id for lesson in lessons]
     await db.execute(delete(LessonWord).where(LessonWord.lesson_id.in_(lesson_ids)))
-    # Plain dicts + one table-level INSERT (executemany) instead of one
-    # ORM INSERT per row: ~2,600 network round trips fewer on a remote DB.
-    lesson_words: list[dict[str, Any]] = []
-    seen: set[tuple[int, int, str]] = set()
-    for spec, lesson in zip(specs, lessons, strict=True):
-        for index, form in enumerate(forms_by_root[spec.root]):
-            key = (lesson.id, form["word_id"], "form")
-            if key in seen:
-                continue
-            seen.add(key)
-            lesson_words.append(
-                dict(
-                    lesson_id=lesson.id,
-                    word_id=form["word_id"],
-                    kind="form",
-                    sort_order=index,
-                )
-            )
-        example_id = example_by_root[spec.root]
-        if example_id is None:
-            continue
-        for row in example_words.get(example_id, []):
-            key = (lesson.id, row.id, "example")
-            if key in seen:
-                continue
-            seen.add(key)
-            lesson_words.append(
-                dict(
-                    lesson_id=lesson.id,
-                    word_id=row.id,
-                    kind="example",
-                    sort_order=row.position,
-                )
-            )
+    lesson_words = [
+        {"lesson_id": lesson.id, "word_id": word["word_id"], "kind": "form", "sort_order": index}
+        for lesson, plan in zip(lessons, used, strict=True)
+        for index, word in enumerate(plan.words)
+    ]
     if lesson_words:
         await db.execute(insert(LessonWord), lesson_words)
 
     await db.execute(
-        delete(LessonPrerequisite).where(
-            LessonPrerequisite.lesson_id.in_(lesson_ids)
-        )
+        delete(LessonPrerequisite).where(LessonPrerequisite.lesson_id.in_(lesson_ids))
     )
     prerequisites = [
-        dict(lesson_id=current.id, requires_lesson_id=previous.id)
-        for previous, current in zip(lessons, lessons[1:], strict=False)
+        {"lesson_id": current, "requires_lesson_id": previous}
+        for previous, current in zip(lesson_ids, lesson_ids[1:], strict=False)
     ]
     if prerequisites:
         await db.execute(insert(LessonPrerequisite), prerequisites)
-
     await db.flush()
-    logger.info(
-        "Seeded %d lessons, %d words, from %d ranked roots",
-        len(lessons),
-        len(lesson_words),
-        len(ranked),
-    )
-    return {
-        "lessons": len(lessons),
-        "words": len(lesson_words),
-        "roots": len(ranked),
-    }
+
+    result = {"lessons": len(lessons), "words": len(lesson_words), "roots": len(roots)}
+    logger.info("Seeded %(lessons)d lessons, %(words)d words, from %(roots)d roots", result)
+    return result

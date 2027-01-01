@@ -75,7 +75,8 @@ def same_vowels(text: str, segment_forms: Sequence[str]) -> bool:
     return _units(text) == _units(form)
 
 
-def _tokens(verse_text: str, word_count: int, first_ayah: bool) -> list[str]:
+def verse_tokens(verse_text: str, word_count: int, first_ayah: bool) -> list[str]:
+    """Split a verse into its words, without pause signs or an opening Basmala."""
     tokens = [token for token in PAUSE_MARKS.sub("", verse_text).split() if MARKS.sub("", token)]
     opening = tokens[:BASMALA_WORDS]
     is_basmala = [_skeleton(token) for token in opening] == ["بسم", "لله", "لرحمن", "لرحيم"]
@@ -88,7 +89,7 @@ def align_words(
     verse_text: str, words: Sequence[str], first_ayah: bool = False
 ) -> list[str] | None:
     """Return the verse's own spelling of each word, or None if they differ."""
-    tokens = _tokens(verse_text, len(words), first_ayah)
+    tokens = verse_tokens(verse_text, len(words), first_ayah)
     aligned: list[str] = []
     start = 0
     for word in words:
@@ -111,7 +112,7 @@ def verified_texts(
     """Return each word's verse spelling where the second source confirms it."""
     aligned = align_words(verse_text, [text for text, _ in words], first_ayah)
     if aligned is None:
-        tokens = _tokens(verse_text, len(words), first_ayah)
+        tokens = verse_tokens(verse_text, len(words), first_ayah)
         if len(tokens) != len(words) or not all(
             same_vowels(token, forms) for token, (_, forms) in zip(tokens, words, strict=True)
         ):

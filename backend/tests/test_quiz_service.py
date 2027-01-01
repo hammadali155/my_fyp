@@ -2,18 +2,18 @@ from __future__ import annotations
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.path import Lesson
-from app.models.quran import Verse, Word
+from app.models.quran import Verse
 from app.services.lesson_seed import seed_lessons
 from app.services.quiz_service import QuizService
 
 TINY_BANDS = {
     "beginner": (1, 2),
-    "intermediate": (3, 3),
-    "advanced": (4, 4),
+    "intermediate": (3, 8),
+    "advanced": (9, 30),
 }
 
 
@@ -21,7 +21,7 @@ async def _first_lesson(db: AsyncSession) -> Lesson:
     await seed_lessons(db, bands=TINY_BANDS, min_occurrences=1)
     await db.commit()
     return (
-        await db.execute(select(Lesson).where(Lesson.root == "رحم"))
+        await db.execute(select(Lesson).where(Lesson.root == "كتب"))
     ).scalar_one()
 
 
@@ -35,11 +35,11 @@ async def test_lesson_quiz_has_five_questions_and_four_options(
 
     assert len(questions) == 5
     assert [q.type for q in questions] == [
-        "root",
         "meaning",
+        "word",
         "fill_blank",
-        "pos",
-        "root",
+        "root_family",
+        "word",
     ]
     assert len(key) == 5
     assert [item["index"] for item in key] == [1, 2, 3, 4, 5]
@@ -79,63 +79,55 @@ async def test_builder_is_deterministic_for_one_seed(
     assert first_key == second_key
 
 
-async def test_fill_blank_serves_the_stored_verse_verbatim(
+async def test_fill_blank_shows_the_ayah_with_only_the_answer_missing(
+    db_session: AsyncSession, seed_quiz_data: None
+) -> None:
+    lesson = await _first_lesson(db_session)
+    questions, key = await QuizService(db_session).build_lesson_questions(
+        lesson, seed=5
+    )
+    fill = next(q for q in questions if q.type == "fill_blank")
+    answer = key[fill.index - 1]["correct_option_id"]
+
+    stored = (
+        await db_session.execute(select(Verse).where(Verse.id == fill.verse_id))
+    ).scalar_one()
+    assert fill.verse is not None
+    shown = [word.text_uthmani for word in fill.verse.words]
+    assert shown.count(None) == 1
+    assert fill.hidden_position == shown.index(None) + 1
+    assert " ".join(text or answer for text in shown) == stored.text_uthmani
+    assert fill.verse.translation_en == stored.translation_en
+    assert answer not in fill.model_dump_json(exclude={"options"})
+    assert fill.word_id is None
+    assert fill.highlight_word_id is None
+
+
+async def test_meaning_question_highlights_its_word_and_hides_the_translation(
     db_session: AsyncSession, seed_quiz_data: None
 ) -> None:
     lesson = await _first_lesson(db_session)
     questions, _ = await QuizService(db_session).build_lesson_questions(
-        lesson, seed=5
-    )
-    fill = next(q for q in questions if q.type == "fill_blank")
-
-    verse = (
-        await db_session.execute(select(Verse).where(Verse.id == fill.verse_id))
-    ).scalar_one()
-    assert fill.verse_text_uthmani == verse.text_uthmani
-    assert fill.hidden_position is not None
-    assert 1 <= fill.hidden_position <= len(verse.text_uthmani.split())
-    assert fill.word is None
-
-
-async def test_root_and_meaning_options_come_from_the_corpus(
-    db_session: AsyncSession, seed_quiz_data: None
-) -> None:
-    lesson = await _first_lesson(db_session)
-    questions, key = await QuizService(db_session).build_lesson_questions(
         lesson, seed=11
     )
+    meaning = questions[0]
 
-    root_question = questions[0]
-    root_key = key[0]
-    assert root_key["item_type"] == "root"
-    stored_forms = (
-        await db_session.execute(
-            select(Word.text_uthmani).where(Word.root == "رحم")
-        )
-    ).scalars().all()
-    assert root_question.word in stored_forms
-    assert all(
-        option.id == option.text for option in root_question.options
-    )
-
-    meaning_question = questions[1]
-    assert meaning_question.word is not None
-    assert all(option.id == option.text for option in meaning_question.options)
+    assert meaning.verse is not None
+    assert meaning.highlight_word_id in {word.word_id for word in meaning.verse.words}
+    assert meaning.verse.translation_en is None
 
 
-async def test_pos_options_use_readable_labels(
+async def test_lesson_from_the_old_seed_asks_for_a_refresh(
     db_session: AsyncSession, seed_quiz_data: None
 ) -> None:
     lesson = await _first_lesson(db_session)
-    questions, key = await QuizService(db_session).build_lesson_questions(
-        lesson, seed=3
-    )
-    pos_question = next(q for q in questions if q.type == "pos")
-    pos_key = key[3]
+    lesson.content_json = {"forms": []}
 
-    option_ids = {option.id for option in pos_question.options}
-    assert pos_key["correct_option_id"] in option_ids
-    assert all(option.text != option.id for option in pos_question.options)
+    with pytest.raises(HTTPException) as exc_info:
+        await QuizService(db_session).build_lesson_questions(lesson, seed=1)
+
+    assert exc_info.value.status_code == 409
+    assert "seed_lessons.py" in str(exc_info.value.detail)
 
 
 async def test_every_question_has_exactly_one_correct_option_and_unique_options(
@@ -162,53 +154,15 @@ async def test_every_question_has_exactly_one_correct_option_and_unique_options(
                 assert option.text != correct_text
 
 
-async def test_root_distractors_come_from_same_pos_words_of_similar_length(
-    db_session: AsyncSession, seed_quiz_data: None
-) -> None:
-    lesson = await _first_lesson(db_session)
-    questions, key = await QuizService(db_session).build_lesson_questions(
-        lesson, seed=44
-    )
-
-    for question, item in zip(questions, key, strict=True):
-        if question.type != "root":
-            continue
-        anchor = (
-            await db_session.execute(
-                select(Word).where(Word.id == item["word_id"])
-            )
-        ).scalar_one()
-        assert anchor.root is not None
-        tolerance = max(2, len(anchor.root) // 2)
-        for option in question.options:
-            if option.id == item["correct_option_id"]:
-                continue
-            assert option.text != anchor.root
-            assert abs(len(option.text) - len(anchor.root)) <= tolerance
-            source = (
-                await db_session.execute(
-                    select(Word.id)
-                    .where(
-                        Word.pos_tag == anchor.pos_tag,
-                        Word.root == option.text,
-                    )
-                    .limit(1)
-                )
-            ).scalar_one_or_none()
-            assert source is not None
-
-
 async def test_insufficient_distractors_returns_a_clear_409(
     db_session: AsyncSession, seed_quran_data: None
 ) -> None:
-    await db_session.execute(
-        delete(Word).where(Word.root.in_(["سمو", "اله"]))
-    )
+    await seed_lessons(db_session, bands=TINY_BANDS, min_occurrences=1)
     await db_session.commit()
-    lesson = await _first_lesson(db_session)
+    lesson = (await db_session.execute(select(Lesson).limit(1))).scalar_one()
 
     with pytest.raises(HTTPException) as exc_info:
         await QuizService(db_session).build_lesson_questions(lesson, seed=1)
 
     assert exc_info.value.status_code == 409
-    assert "distractor" in str(exc_info.value.detail).lower()
+    assert "wrong options" in str(exc_info.value.detail)
