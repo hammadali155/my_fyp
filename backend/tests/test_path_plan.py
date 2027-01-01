@@ -232,3 +232,39 @@ async def test_hidden_prerequisite_passes_its_own_prerequisite_on(
     await db_session.commit()
     plan = (await client.get("/api/v1/path/plan", headers=auth_headers)).json()
     assert {item["id"]: item["status"] for item in plan["lessons"]}[ids["third"]] == "locked"
+
+
+async def test_earlier_level_is_open_and_never_locked(
+    client, auth_headers, db_session: AsyncSession
+) -> None:
+    ids = await _seed_chain(db_session)
+    user = await _learner(db_session)
+    user.level = "intermediate"
+    await db_session.commit()
+
+    current = (await client.get("/api/v1/path/plan", headers=auth_headers)).json()
+    assert current["level"] == "intermediate"
+    assert current["levels"] == ["beginner", "intermediate"]
+
+    earlier = (
+        await client.get("/api/v1/path/plan?level=beginner", headers=auth_headers)
+    ).json()
+    assert earlier["level"] == "beginner"
+    assert {item["id"] for item in earlier["lessons"]} >= {ids["first"], ids["third"]}
+    assert earlier["counts"]["locked"] == 0
+
+    detail = await client.get(f"/api/v1/path/lessons/{ids['third']}", headers=auth_headers)
+    assert detail.status_code == 200
+    assert detail.json()["status"] == "available"
+
+
+async def test_later_level_stays_closed(
+    client, auth_headers, db_session: AsyncSession
+) -> None:
+    ids = await _seed_chain(db_session)
+
+    plan = await client.get("/api/v1/path/plan?level=advanced", headers=auth_headers)
+    lesson = await client.get(f"/api/v1/path/lessons/{ids['other']}", headers=auth_headers)
+
+    assert plan.status_code == 403
+    assert lesson.status_code == 404

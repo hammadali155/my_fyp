@@ -244,3 +244,23 @@ async def test_learner_stays_when_no_higher_lessons_exist(
     assert body["level"] == "beginner"
     assert body["level_up"] is False
     assert body["next_lesson_id"] is None
+
+
+async def test_earlier_level_lesson_leads_to_the_next_one_there(
+    client, auth_headers, db_session: AsyncSession
+) -> None:
+    ids = await _seed_chain(db_session)
+    upper = await _lesson(db_session, 50, "نور")
+    upper.level = "intermediate"
+    (await _learner(db_session)).level = "intermediate"
+    await db_session.commit()
+
+    middle = (await _complete(client, auth_headers, ids[2], db_session)).json()
+    assert middle["next_lesson_id"] == ids[3]
+    assert middle["level"] == "intermediate"
+    for lesson_id in (ids[0], ids[1], ids[3]):
+        await _complete(client, auth_headers, lesson_id, db_session)
+    last = (await _complete(client, auth_headers, ids[4], db_session)).json()
+
+    assert last["level_up"] is False
+    assert last["next_lesson_id"] == upper.id

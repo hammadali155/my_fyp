@@ -1,20 +1,25 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, status
+from typing import Annotated
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel
 
 from app.core.deps import CurrentUser, DbSession
 from app.core.logging import get_logger
 from app.schemas.auth import (
+    ForgotPasswordRequest,
     LoginRequest,
     RefreshTokenRequest,
     RegisterRequest,
+    ResetPasswordRequest,
     TokenResponse,
     UserResponse,
     UserUpdateRequest,
 )
 from app.schemas.common import MessageResponse
-from app.services.auth_service import AuthService
+from app.services.auth_service import RESET_CODE_MINUTES, AuthService
+from app.services.mail_service import Mailer, get_mailer
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 logger = get_logger("api.auth")
@@ -102,3 +107,44 @@ async def update_profile(
     auth_service = AuthService(db)
     updated = await auth_service.update_profile(current_user, req)
     return UserResponse.model_validate(updated)
+
+
+@router.post(
+    "/forgot-password",
+    response_model=MessageResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Email a six-digit code for choosing a new password",
+)
+async def forgot_password(
+    req: ForgotPasswordRequest,
+    db: DbSession,
+    background: BackgroundTasks,
+    mailer: Annotated[Mailer, Depends(get_mailer)],
+) -> MessageResponse:
+    if not mailer.configured:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Password reset email is not set up on this server yet.",
+        )
+    created = await AuthService(db).create_reset_code(req.email)
+    if created is not None:
+        address, code = created
+        background.add_task(
+            mailer.send,
+            address,
+            "Your Jawhar password code",
+            f"Your code is {code}. It works for {RESET_CODE_MINUTES} minutes.\n\n"
+            "Enter it in the app to choose a new password. "
+            "If you did not ask for this, you can ignore this email.",
+        )
+    return MessageResponse(message="If an account uses this email, a code is on its way.")
+
+
+@router.post(
+    "/reset-password",
+    response_model=MessageResponse,
+    summary="Choose a new password with an emailed code",
+)
+async def reset_password(req: ResetPasswordRequest, db: DbSession) -> MessageResponse:
+    await AuthService(db).reset_password(req.email, req.code, req.new_password)
+    return MessageResponse(message="Your password has been changed. Log in with the new one.")

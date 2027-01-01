@@ -51,6 +51,10 @@ UNLOCKED = (STATUS_AVAILABLE, STATUS_IN_PROGRESS)
 LEVELS = ("beginner", "intermediate", "advanced")
 
 
+def reached_levels(user: User) -> list[str]:
+    return list(LEVELS[: LEVELS.index(user.level) + 1])
+
+
 class PathService:
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -125,15 +129,18 @@ class PathService:
         return out
 
     async def _statuses(
-        self, lessons: list[Lesson], user_id: int
+        self, lessons: list[Lesson], user: User
     ) -> tuple[dict[int, LessonStatus], dict[int, UserLesson]]:
-        user_lessons = await self._user_lessons(user_id)
+        """Derive each lesson's state; lessons below the learner's level never lock."""
+        user_lessons = await self._user_lessons(user.id)
         completed = {
             lesson_id
             for lesson_id, row in user_lessons.items()
             if row.status == STATUS_COMPLETED
         }
-        prerequisites = await self._prerequisites([lesson.id for lesson in lessons])
+        prerequisites = await self._prerequisites(
+            [lesson.id for lesson in lessons if lesson.level == user.level]
+        )
 
         statuses: dict[int, LessonStatus] = {}
         for lesson in lessons:
@@ -202,7 +209,6 @@ class PathService:
                 .options(defer(Lesson.content_json))
                 .where(
                     Lesson.id.in_([card.id for card in candidates]),
-                    Lesson.level == user.level,
                 )
                 .order_by(
                     Lesson.sequence.asc(),
@@ -258,9 +264,15 @@ class PathService:
             est_minutes=lesson.est_minutes,
         )
 
-    async def get_plan(self, user: User) -> PathPlanResponse:
-        lessons = await self._band_lessons(user.level)
-        statuses, user_lessons = await self._statuses(lessons, user.id)
+    async def get_plan(self, user: User, level: str | None = None) -> PathPlanResponse:
+        level = level or user.level
+        if level not in reached_levels(user):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Finish your current level to open this one",
+            )
+        lessons = await self._band_lessons(level)
+        statuses, user_lessons = await self._statuses(lessons, user)
         cards = [
             self._card(lesson, statuses[lesson.id], user_lessons)
             for lesson in lessons
@@ -275,7 +287,8 @@ class PathService:
             (card.id for card in cards if card.status in UNLOCKED), None
         )
         return PathPlanResponse(
-            level=user.level,
+            level=level,
+            levels=reached_levels(user),
             lessons=cards,
             counts=counts,
             next_lesson_id=next_lesson_id,
@@ -356,7 +369,7 @@ class PathService:
         lessons = await self._band_lessons(user.level)
         if module is not None:
             lessons = [lesson for lesson in lessons if lesson.module == module]
-        statuses, user_lessons = await self._statuses(lessons, user.id)
+        statuses, user_lessons = await self._statuses(lessons, user)
         cards = [
             self._card(lesson, statuses[lesson.id], user_lessons)
             for lesson in lessons
@@ -366,7 +379,7 @@ class PathService:
         return LessonListResponse(lessons=cards, total=len(cards))
 
     async def lesson_status(self, user: User, lesson: Lesson) -> LessonStatus:
-        statuses, _ = await self._statuses([lesson], user.id)
+        statuses, _ = await self._statuses([lesson], user)
         return statuses[lesson.id]
 
     async def _passed_quiz(self, user_id: int, lesson_id: int) -> bool:
@@ -385,20 +398,34 @@ class PathService:
         ).scalar_one_or_none() is not None
 
     async def _advance(
-        self, user: User, lessons: list[Lesson], statuses: dict[int, LessonStatus]
+        self,
+        user: User,
+        lesson: Lesson,
+        lessons: list[Lesson],
+        statuses: dict[int, LessonStatus],
     ) -> tuple[bool, int | None]:
         """Return whether the learner moved up a level, and their next lesson."""
-        waiting = [lesson.id for lesson in lessons if statuses[lesson.id] in UNLOCKED]
-        if waiting or any(value != STATUS_COMPLETED for value in statuses.values()):
-            return False, waiting[0] if waiting else None
-        for level in LEVELS[LEVELS.index(user.level) + 1 :]:
+        place = lessons.index(lesson)
+        waiting = [
+            item.id
+            for item in (*lessons[place + 1 :], *lessons[:place])
+            if statuses[item.id] in UNLOCKED
+        ]
+        if waiting:
+            return False, waiting[0]
+        if any(value != STATUS_COMPLETED for value in statuses.values()):
+            return False, None
+        current = LEVELS.index(user.level)
+        start = current if lesson.level != user.level else current + 1
+        for level in LEVELS[start:]:
             higher = await self._band_lessons(level)
             if not higher:
                 continue
+            level_up = level != user.level
             user.level = level
-            found, _ = await self._statuses(higher, user.id)
-            return True, next(
-                (lesson.id for lesson in higher if found[lesson.id] in UNLOCKED), None
+            found, _ = await self._statuses(higher, user)
+            return level_up, next(
+                (item.id for item in higher if found[item.id] in UNLOCKED), None
             )
         return False, None
 
@@ -406,7 +433,14 @@ class PathService:
         self, user: User, lesson_id: int, *, require_quiz: bool = True
     ) -> LessonCompleteResponse:
         now = datetime.now(UTC)
-        lessons = await self._band_lessons(user.level)
+        level = (
+            await self.db.execute(
+                select(Lesson.level).where(
+                    Lesson.id == lesson_id, Lesson.level.in_(reached_levels(user))
+                )
+            )
+        ).scalar_one_or_none()
+        lessons = await self._band_lessons(level) if level else []
         lesson = next((item for item in lessons if item.id == lesson_id), None)
         if lesson is None:
             raise HTTPException(
@@ -414,7 +448,7 @@ class PathService:
                 detail="Lesson not found in your learning path",
             )
 
-        before, user_lessons = await self._statuses(lessons, user.id)
+        before, user_lessons = await self._statuses(lessons, user)
         row = user_lessons.get(lesson.id)
         current = before[lesson.id]
 
@@ -442,9 +476,9 @@ class PathService:
             await progress.apply_activity(user.id, now.date())
             await self.db.flush()
             await progress.check_and_award_badges(user.id)
-            after, _ = await self._statuses(lessons, user.id)
+            after, _ = await self._statuses(lessons, user)
 
-        level_up, next_lesson_id = await self._advance(user, lessons, after)
+        level_up, next_lesson_id = await self._advance(user, lesson, lessons, after)
         await self.db.commit()
         logger.info(
             "user_id=%d completed lesson_id=%d, xp=%d, level=%s",
@@ -473,13 +507,13 @@ class PathService:
         lesson = (
             await self.db.execute(select(Lesson).where(Lesson.id == lesson_id))
         ).scalar_one_or_none()
-        if lesson is None or not lesson.visible or lesson.level != user.level:
+        if lesson is None or not lesson.visible or lesson.level not in reached_levels(user):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Lesson not found in your learning path",
             )
 
-        statuses, _ = await self._statuses([lesson], user.id)
+        statuses, _ = await self._statuses([lesson], user)
         lesson_status = statuses[lesson.id]
         if lesson_status == STATUS_LOCKED:
             raise HTTPException(
