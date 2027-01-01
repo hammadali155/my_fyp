@@ -138,6 +138,7 @@ class ReviewState {
 class ScreenSession {
     val reader = ReaderState()
     val review = ReviewState()
+    var learnSection by mutableStateOf(0)
 }
 
 val LocalSession = compositionLocalOf { ScreenSession() }

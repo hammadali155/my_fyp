@@ -71,6 +71,7 @@ import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
 import com.meher.jawhar.nav.JNav
 import com.meher.jawhar.nav.LocalNav
+import com.meher.jawhar.nav.LocalSession
 
 fun Throwable.isAuthError(): Boolean =
     message?.contains("401") == true || message?.contains("Unauthorized") == true
@@ -298,6 +299,20 @@ fun LearnPathScreen() {
         return
     }
 
+    val session = LocalSession.current
+    Page(back = false, tab = JTab.Learn) {
+        JText("Your path", t.headlineL, c.onSurface)
+        JSegmented(listOf("Grammar", "Vocabulary roots"), session.learnSection, { session.learnSection = it })
+        if (session.learnSection == 0) GrammarPath() else VocabularyPath()
+    }
+}
+
+@Composable
+private fun VocabularyPath() {
+    val nav = LocalNav.current
+    val api = LocalApi.current
+    val c = Jawhar.colors
+    val t = Jawhar.type
     var plan by remember { mutableStateOf<PathPlanResponseDto?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -317,78 +332,75 @@ fun LearnPathScreen() {
         }
     }
 
-    Page(back = false, tab = JTab.Learn, right = JI.Sliders) {
-        JText("Your path", t.headlineL, c.onSurface)
-        when {
-            loading -> repeat(4) { JSkeleton(Modifier.fillMaxWidth().height(72.dp), radius = 24.dp) }
-            error != null -> {
-                JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load your path", error ?: "Check your connection and try again.")
-                JButton("Try again", { retry++ }, Modifier.fillMaxWidth(), JButtonStyle.Tonal)
+    when {
+        loading -> repeat(4) { JSkeleton(Modifier.fillMaxWidth().height(72.dp), radius = 24.dp) }
+        error != null -> {
+            JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load your path", error ?: "Check your connection and try again.")
+            JButton("Try again", { retry++ }, Modifier.fillMaxWidth(), JButtonStyle.Tonal)
+        }
+        plan != null -> {
+            val p = plan!!
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                JStatTile(JI.Check, p.counts.completed.toString(), "Completed", c.successContainer, c.success, Modifier.weight(1f))
+                JStatTile(JI.Play, p.counts.available.toString(), "Available", c.primaryContainer, c.onPrimaryContainer, Modifier.weight(1f))
+                JStatTile(JI.Lock, p.counts.locked.toString(), "Locked", c.bgSurfaceVariant, c.onSurfaceVariant, Modifier.weight(1f))
             }
-            plan != null -> {
-                val p = plan!!
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    JStatTile(JI.Check, p.counts.completed.toString(), "Completed", c.successContainer, c.success, Modifier.weight(1f))
-                    JStatTile(JI.Play, p.counts.available.toString(), "Available", c.primaryContainer, c.onPrimaryContainer, Modifier.weight(1f))
-                    JStatTile(JI.Lock, p.counts.locked.toString(), "Locked", c.bgSurfaceVariant, c.onSurfaceVariant, Modifier.weight(1f))
-                }
-                p.next_lesson_id?.let { nextId ->
-                    val next = p.lessons.firstOrNull { it.id == nextId }
-                    if (next != null) {
-                        HeroCard(color = c.accentContainer, starColor = c.accent, stars = listOf(StarSpec(330.dp, 20.dp, 220.dp, 0.28f))) {
-                            JText("NEXT LESSON", t.labelS, c.onAccentContainer)
-                            JText(next.title, t.headlineM, c.onSurface)
-                            JText("${next.module} · ${next.est_minutes} min", t.bodyM, c.onSurfaceVariant, Modifier.padding(top = 4.dp))
-                            JButton("Continue", { nav.go(Dest.Lesson, next.id) }, Modifier.padding(top = 16.dp).width(140.dp), JButtonStyle.Accent, height = 44.dp)
-                        }
+            p.next_lesson_id?.let { nextId ->
+                val next = p.lessons.firstOrNull { it.id == nextId }
+                if (next != null) {
+                    HeroCard(color = c.accentContainer, starColor = c.accent, stars = listOf(StarSpec(330.dp, 20.dp, 220.dp, 0.28f))) {
+                        JText("NEXT LESSON", t.labelS, c.onAccentContainer)
+                        JText(next.title, t.headlineM, c.onSurface)
+                        JText("${next.module} · ${next.est_minutes} min", t.bodyM, c.onSurfaceVariant, Modifier.padding(top = 4.dp))
+                        JButton("Continue", { nav.go(Dest.Lesson, next.id) }, Modifier.padding(top = 16.dp).width(140.dp), JButtonStyle.Accent, height = 44.dp)
                     }
                 }
-                SectionTitle("Lessons")
-                p.lessons.forEach { lesson ->
-                    val locked = lesson.status == "locked"
-                    val statusLabel = when (lesson.status) {
-                        "completed" -> "Completed"
-                        "in_progress" -> "In progress"
-                        "available" -> "Available"
-                        else -> "Locked"
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().clip(SquircleShape(24.dp)).background(c.bgSurfaceVariant)
-                            .then(if (!locked) Modifier.tappable { nav.go(Dest.Lesson, lesson.id) } else Modifier)
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            }
+            SectionTitle("Lessons")
+            p.lessons.forEach { lesson ->
+                val locked = lesson.status == "locked"
+                val statusLabel = when (lesson.status) {
+                    "completed" -> "Completed"
+                    "in_progress" -> "In progress"
+                    "available" -> "Available"
+                    else -> "Locked"
+                }
+                Row(
+                    Modifier.fillMaxWidth().clip(SquircleShape(24.dp)).background(c.bgSurfaceVariant)
+                        .then(if (!locked) Modifier.tappable { nav.go(Dest.Lesson, lesson.id) } else Modifier)
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(
+                            when (lesson.status) {
+                                "completed" -> c.successContainer
+                                "in_progress", "available" -> c.primaryContainer
+                                else -> c.bgSurface
+                            }
+                        ),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            Modifier.size(40.dp).clip(CircleShape).background(
-                                when (lesson.status) {
-                                    "completed" -> c.successContainer
-                                    "in_progress", "available" -> c.primaryContainer
-                                    else -> c.bgSurface
-                                }
-                            ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            JIcon(
-                                when (lesson.status) {
-                                    "completed" -> JI.Check
-                                    "locked" -> JI.Lock
-                                    else -> JI.Play
-                                },
-                                size = 20.dp,
-                                tint = when (lesson.status) {
-                                    "completed" -> c.success
-                                    "locked" -> c.onSurfaceSubtle
-                                    else -> c.onPrimaryContainer
-                                },
-                            )
-                        }
-                        Column(Modifier.weight(1f)) {
-                            JText(lesson.title, t.titleM, c.onSurface)
-                            JText("${lesson.module} · ${lesson.est_minutes} min", t.bodyS, c.onSurfaceVariant)
-                        }
-                        JTag(statusLabel, background = c.bgSurface, color = c.onSurfaceVariant)
+                        JIcon(
+                            when (lesson.status) {
+                                "completed" -> JI.Check
+                                "locked" -> JI.Lock
+                                else -> JI.Play
+                            },
+                            size = 20.dp,
+                            tint = when (lesson.status) {
+                                "completed" -> c.success
+                                "locked" -> c.onSurfaceSubtle
+                                else -> c.onPrimaryContainer
+                            },
+                        )
                     }
+                    Column(Modifier.weight(1f)) {
+                        JText(lesson.title, t.titleM, c.onSurface)
+                        JText("${lesson.module} · ${lesson.est_minutes} min", t.bodyS, c.onSurfaceVariant)
+                    }
+                    JTag(statusLabel, background = c.bgSurface, color = c.onSurfaceVariant)
                 }
             }
         }

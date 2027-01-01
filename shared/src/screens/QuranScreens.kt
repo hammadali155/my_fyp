@@ -54,7 +54,7 @@ fun AyahWords(words: List<String>, highlight: List<Int> = emptyList(), onWord: (
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             words.forEachIndexed { i, w ->
                 Box(
-                    Modifier.clip(SquircleShape(14.dp)).background(if (i in highlight) highlightColor else Color.Transparent).tappable { onWord(i) }.padding(horizontal = 6.dp),
+                    Modifier.background(if (i in highlight) highlightColor else Color.Transparent, SquircleShape(14.dp)).tappable { onWord(i) }.padding(horizontal = 6.dp),
                 ) { JArabic(w, Jawhar.type.arabicQuranL, Jawhar.colors.onSurface) }
             }
         }

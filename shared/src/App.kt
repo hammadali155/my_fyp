@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,7 +64,11 @@ fun App() {
         val session = remember { ScreenSession() }
         val canHandleBack = nav.canGoBack || (nav.current in Dest.TabDestinations && nav.current != Dest.Home)
 
+        var backendConfigured by remember { mutableStateOf(false) }
+
         LaunchedEffect(Unit) {
+            AppState.api.loadBaseUrl()
+            backendConfigured = true
             AppState.resolveBackendUrl()
         }
 
@@ -81,6 +86,7 @@ fun App() {
 
         CompositionLocalProvider(LocalNav provides nav, LocalSession provides session, LocalApi provides AppState.api) {
             BoxWithConstraints(Modifier.fillMaxSize().background(Jawhar.colors.bgBase)) {
+                if (!backendConfigured) return@BoxWithConstraints
                 if (maxWidth > 760.dp && maxHeight > 560.dp) {
                     DesktopShell(nav, maxHeight)
                 } else {

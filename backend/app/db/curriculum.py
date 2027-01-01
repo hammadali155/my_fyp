@@ -1,8 +1,9 @@
 """Authored grammar concepts for the learning curriculum.
 
-Rules are drafts until a qualified Arabic teacher approves them: set
-``reviewed_by`` to the reviewer's name to approve a concept. Unapproved
-concepts are hidden from learners unless ``CURRICULUM_SHOW_DRAFTS`` is on.
+``reviewed_by`` names whoever approved a concept; without it the concept is a
+draft, hidden from learners unless ``CURRICULUM_SHOW_DRAFTS`` is on. The current
+approval is provisional, by the project team. Replace it with the teacher's name
+once a qualified Arabic teacher has checked the rule.
 Quranic words are never typed here. Worked examples point at corpus positions,
 and seeding fails if the corpus tag there differs from ``expect``.
 """
@@ -10,6 +11,8 @@ and seeding fails if the corpus tag there differs from ``expect``.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+
+PROVISIONAL_REVIEWER = "Hammad Ali (project team, provisional)"
 
 
 @dataclass(frozen=True)
@@ -40,6 +43,7 @@ class ConceptSpec:
 CONCEPTS: tuple[ConceptSpec, ...] = (
     ConceptSpec(
         slug="word-types",
+        reviewed_by=PROVISIONAL_REVIEWER,
         title="The three kinds of word",
         title_ar="أقسام الكلمة",
         strand="nahw",
@@ -61,6 +65,7 @@ CONCEPTS: tuple[ConceptSpec, ...] = (
     ),
     ConceptSpec(
         slug="verb-tenses",
+        reviewed_by=PROVISIONAL_REVIEWER,
         title="Past, present and command",
         title_ar="الماضي والمضارع والأمر",
         strand="sarf",
@@ -82,6 +87,7 @@ CONCEPTS: tuple[ConceptSpec, ...] = (
     ),
     ConceptSpec(
         slug="case-endings",
+        reviewed_by=PROVISIONAL_REVIEWER,
         title="The three cases of a noun",
         title_ar="الرفع والنصب والجر",
         strand="nahw",
@@ -104,6 +110,7 @@ CONCEPTS: tuple[ConceptSpec, ...] = (
     ),
     ConceptSpec(
         slug="nominal-sentence",
+        reviewed_by=PROVISIONAL_REVIEWER,
         title="The nominal sentence",
         title_ar="المبتدأ والخبر",
         strand="nahw",
@@ -123,6 +130,7 @@ CONCEPTS: tuple[ConceptSpec, ...] = (
     ),
     ConceptSpec(
         slug="lam-jussive",
+        reviewed_by=PROVISIONAL_REVIEWER,
         title="Negating with lam",
         title_ar="لم والفعل المضارع المجزوم",
         strand="nahw",
@@ -142,6 +150,7 @@ CONCEPTS: tuple[ConceptSpec, ...] = (
     ),
     ConceptSpec(
         slug="kana",
+        reviewed_by=PROVISIONAL_REVIEWER,
         title="Kana and its sentence",
         title_ar="كان واسمها وخبرها",
         strand="nahw",
