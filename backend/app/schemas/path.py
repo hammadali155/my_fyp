@@ -93,6 +93,9 @@ class LessonCompleteResponse(BaseModel):
     unlocked: list[int]
     xp_awarded: int
     streak_days: int
+    level: str
+    level_up: bool = False
+    next_lesson_id: int | None = None
 
 
 class LessonDetailResponse(BaseModel):

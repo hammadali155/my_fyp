@@ -265,7 +265,7 @@ async def _complete_lessons(
     path = PathService(db)
     completed: list[Lesson] = []
     for lesson in lessons:
-        await path.complete_lesson(user, lesson.id)
+        await path.complete_lesson(user, lesson.id, require_quiz=False)
         completed.append(lesson)
     rows = (
         await db.execute(

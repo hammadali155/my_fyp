@@ -32,7 +32,7 @@ async def analyze_word(
     Quranic lemma lookup, and verb form identification.
     """
     service = MorphologyService(db)
-    return await service.analyze_word(req.word)
+    return await service.analyze_word(req.word, req.word_id)
 
 
 @router.post("/conjugate", response_model=ConjugateResponse)

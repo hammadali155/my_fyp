@@ -9,6 +9,9 @@ class MorphologyAnalyzeRequest(BaseModel):
     word: str = Field(
         ..., min_length=1, max_length=100, description="Arabic word token to analyze"
     )
+    word_id: int | None = Field(
+        default=None, description="Analyze this exact Quran word, not one spelled like it"
+    )
 
 
 class ConjugateRequest(BaseModel):

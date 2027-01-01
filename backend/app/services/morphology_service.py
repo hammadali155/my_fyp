@@ -8,8 +8,10 @@ and Quranic corpus frequency aggregation.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from typing import Any
 
+from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -367,7 +369,7 @@ class MorphologyService:
             "suffix": detected_suffix,
         }
 
-    async def analyze_word(self, word_raw: str) -> dict[str, Any]:
+    async def analyze_word(self, word_raw: str, word_id: int | None = None) -> dict[str, Any]:
         """Performs multi-layered morphological analysis: clitic segmentation,
 
         database lemma & root verification, and pattern matching.
@@ -378,18 +380,24 @@ class MorphologyService:
         stem = segmentation["stem"]
 
         # Search for exact word or stem in the Quranic word dictionary
-        stmt = (
-            select(Word)
-            .where(
-                (Word.text_imlaei == word_raw)
-                | (Word.text_imlaei == norm)
-                | (Word.text_imlaei == stem)
-                | (Word.text_uthmani == word_raw)
+        matched_words: Sequence[Word]
+        if word_id is not None:
+            word = await self.db.get(Word, word_id)
+            if word is None:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Word not found")
+            matched_words = [word]
+        else:
+            stmt = (
+                select(Word)
+                .where(
+                    (Word.text_imlaei == word_raw)
+                    | (Word.text_imlaei == norm)
+                    | (Word.text_imlaei == stem)
+                    | (Word.text_uthmani == word_raw)
+                )
+                .limit(10)
             )
-            .limit(10)
-        )
-        res = await self.db.execute(stmt)
-        matched_words = res.scalars().all()
+            matched_words = (await self.db.execute(stmt)).scalars().all()
 
         root = None
         lemma = None

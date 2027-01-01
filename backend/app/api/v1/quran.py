@@ -118,6 +118,9 @@ async def list_verses(
     page_number: int | None = Query(default=None, description="Filter by mushaf page number"),
     page: int = Query(default=1, ge=1, description="Page number"),
     page_size: int = Query(default=20, ge=1, le=100, description="Page size"),
+    include_features: bool = Query(
+        default=True, description="Send each word's features_json (about half of the reply)"
+    ),
     cache: CacheClient = Depends(get_cache),
 ) -> VerseListResponse:
     async def build() -> VerseListResponse:
@@ -128,10 +131,13 @@ async def list_verses(
             page_number=page_number,
             page=page,
             page_size=page_size,
+            include_features=include_features,
         )
 
         surah_obj = None
-        if surah_id is not None:
+        if surah_id is not None and verses:
+            surah_obj = SurahResponse.model_validate(verses[0].surah)
+        elif surah_id is not None:
             try:
                 surah_data = await service.get_surah(surah_id)
                 surah_obj = SurahResponse.model_validate(surah_data)

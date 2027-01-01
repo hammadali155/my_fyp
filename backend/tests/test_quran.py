@@ -3,6 +3,8 @@ from __future__ import annotations
 import pytest
 from httpx import AsyncClient
 
+from tests.test_query_counts import count_queries
+
 
 @pytest.mark.asyncio
 async def test_list_surahs(client: AsyncClient, seed_quran_data):
@@ -208,3 +210,28 @@ async def test_nahw_verse_no_annotations_404(client: AsyncClient, seed_quran_dat
     assert data["tokens"] == []
     assert data["has_annotations"] is False
     assert "No treebank data" in data["message"]
+
+
+async def test_verses_can_be_listed_without_word_features(
+    client: AsyncClient, seed_quran_data, db_session
+):
+    url = "/api/v1/quran/verses?surah_id=1"
+    full = (await client.get(url)).json()
+    with count_queries(db_session) as statements:
+        small = (await client.get(f"{url}&include_features=false")).json()
+
+    assert all(w["features_json"] is None for v in small["items"] for w in v["words"])
+    for verse in full["items"]:
+        for word in verse["words"]:
+            word["features_json"] = None
+    assert small == full
+    assert small["surah"]["number"] == 1
+    assert len(statements) <= 2
+    assert not any("features_json" in statement for statement in statements)
+
+
+async def test_page_past_the_end_keeps_the_total(client: AsyncClient, seed_quran_data):
+    body = (await client.get("/api/v1/quran/verses?surah_id=1&page=9")).json()
+
+    assert body["items"] == []
+    assert body["total"] == 2

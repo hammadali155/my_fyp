@@ -48,6 +48,7 @@ STATUS_AVAILABLE: LessonStatus = "available"
 STATUS_LOCKED: LessonStatus = "locked"
 
 UNLOCKED = (STATUS_AVAILABLE, STATUS_IN_PROGRESS)
+LEVELS = ("beginner", "intermediate", "advanced")
 
 
 class PathService:
@@ -368,8 +369,41 @@ class PathService:
         statuses, _ = await self._statuses([lesson], user.id)
         return statuses[lesson.id]
 
+    async def _passed_quiz(self, user_id: int, lesson_id: int) -> bool:
+        return (
+            await self.db.execute(
+                select(QuizAttempt.id)
+                .where(
+                    QuizAttempt.user_id == user_id,
+                    QuizAttempt.lesson_id == lesson_id,
+                    QuizAttempt.kind == "lesson",
+                    QuizAttempt.status == "submitted",
+                    QuizAttempt.score >= QUIZ_PASS_CORRECT,
+                )
+                .limit(1)
+            )
+        ).scalar_one_or_none() is not None
+
+    async def _advance(
+        self, user: User, lessons: list[Lesson], statuses: dict[int, LessonStatus]
+    ) -> tuple[bool, int | None]:
+        """Return whether the learner moved up a level, and their next lesson."""
+        waiting = [lesson.id for lesson in lessons if statuses[lesson.id] in UNLOCKED]
+        if waiting or any(value != STATUS_COMPLETED for value in statuses.values()):
+            return False, waiting[0] if waiting else None
+        for level in LEVELS[LEVELS.index(user.level) + 1 :]:
+            higher = await self._band_lessons(level)
+            if not higher:
+                continue
+            user.level = level
+            found, _ = await self._statuses(higher, user.id)
+            return True, next(
+                (lesson.id for lesson in higher if found[lesson.id] in UNLOCKED), None
+            )
+        return False, None
+
     async def complete_lesson(
-        self, user: User, lesson_id: int
+        self, user: User, lesson_id: int, *, require_quiz: bool = True
     ) -> LessonCompleteResponse:
         now = datetime.now(UTC)
         lessons = await self._band_lessons(user.level)
@@ -384,53 +418,55 @@ class PathService:
         row = user_lessons.get(lesson.id)
         current = before[lesson.id]
 
-        if current == STATUS_COMPLETED:
-            return LessonCompleteResponse(
-                lesson_id=lesson.id,
-                status=STATUS_COMPLETED,
-                score=row.score if row is not None else None,
-                unlocked=[],
-                xp_awarded=0,
-                streak_days=user.streak_days,
-            )
         if current == STATUS_LOCKED:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Lesson is locked; complete its prerequisites first",
             )
+        xp_awarded = 0
+        after = before
+        if current != STATUS_COMPLETED:
+            if require_quiz and not await self._passed_quiz(user.id, lesson.id):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Pass the quiz first: answer at least {QUIZ_PASS_CORRECT} of 5",
+                )
+            if row is None:
+                row = UserLesson(user_id=user.id, lesson_id=lesson.id)
+                self.db.add(row)
+            row.status = STATUS_COMPLETED
+            row.completed_at = now
+            xp_awarded = LESSON_COMPLETE_XP
+            progress = ProgressService(self.db)
+            progress.award_xp(user, xp_awarded, "lesson", lesson.id)
+            await progress.apply_activity(user.id, now.date())
+            await self.db.flush()
+            await progress.check_and_award_badges(user.id)
+            after, _ = await self._statuses(lessons, user.id)
 
-        if row is None:
-            row = UserLesson(user_id=user.id, lesson_id=lesson.id)
-            self.db.add(row)
-        row.status = STATUS_COMPLETED
-        row.completed_at = now
-        progress = ProgressService(self.db)
-        progress.award_xp(user, LESSON_COMPLETE_XP, "lesson", lesson.id)
-        await progress.apply_activity(user.id, now.date())
-        await self.db.flush()
-        await progress.check_and_award_badges(user.id)
-
-        after, _ = await self._statuses(lessons, user.id)
-        unlocked = [
-            item.id
-            for item in lessons
-            if before[item.id] == STATUS_LOCKED and after[item.id] != STATUS_LOCKED
-        ]
+        level_up, next_lesson_id = await self._advance(user, lessons, after)
         await self.db.commit()
         logger.info(
-            "user_id=%d completed lesson_id=%d, xp=%d, streak=%d",
+            "user_id=%d completed lesson_id=%d, xp=%d, level=%s",
             user.id,
             lesson.id,
             user.xp,
-            user.streak_days,
+            user.level,
         )
         return LessonCompleteResponse(
             lesson_id=lesson.id,
             status=STATUS_COMPLETED,
-            score=row.score,
-            unlocked=unlocked,
-            xp_awarded=LESSON_COMPLETE_XP,
+            score=row.score if row is not None else None,
+            unlocked=[
+                item.id
+                for item in lessons
+                if before[item.id] == STATUS_LOCKED and after[item.id] != STATUS_LOCKED
+            ],
+            xp_awarded=xp_awarded,
             streak_days=user.streak_days,
+            level=user.level,
+            level_up=level_up,
+            next_lesson_id=next_lesson_id,
         )
 
     async def get_lesson(self, user: User, lesson_id: int) -> LessonDetailResponse:
