@@ -934,3 +934,110 @@ data class DailyChallengeCompleteResponseDto(
     val xp_awarded: Int,
     val already_completed: Boolean,
 )
+
+
+// ---------- Curriculum ----------
+
+@Serializable
+data class ConceptCardDto(
+    val slug: String,
+    val title: String,
+    val title_ar: String,
+    val strand: String,
+    val sequence: Int,
+    val summary: String,
+    val status: String,
+    val mastery: Double,
+    val attempts: Int,
+    val requires: List<String> = emptyList(),
+    val review_status: String,
+)
+
+@Serializable
+data class ConceptListResponseDto(
+    val concepts: List<ConceptCardDto>,
+    val mastered: Int,
+    val total: Int,
+    val next_concept: String? = null,
+)
+
+@Serializable
+data class RuleSectionDto(val heading: String, val body: String)
+
+@Serializable
+data class CurriculumWordDto(val word_id: Int, val text_uthmani: String)
+
+@Serializable
+data class CurriculumVerseDto(
+    val surah_number: Int,
+    val ayah_number: Int,
+    val text_uthmani: String,
+    val translation_en: String? = null,
+    val words: List<CurriculumWordDto>,
+)
+
+@Serializable
+data class WorkedExampleDto(
+    val word_id: Int,
+    val word_text: String,
+    val note: String,
+    val verse: CurriculumVerseDto,
+)
+
+@Serializable
+data class ConceptDetailResponseDto(
+    val slug: String,
+    val title: String,
+    val title_ar: String,
+    val strand: String,
+    val summary: String,
+    val status: String,
+    val mastery: Double,
+    val attempts: Int,
+    val review_status: String,
+    val rule: List<RuleSectionDto>,
+    val worked_examples: List<WorkedExampleDto>,
+)
+
+@Serializable
+data class ExerciseOptionDto(val id: String, val text: String)
+
+@Serializable
+data class ExerciseItemDto(
+    val id: Int,
+    val prompt: String,
+    val highlight_word_id: Int? = null,
+    val verse: CurriculumVerseDto,
+    val options: List<ExerciseOptionDto>,
+)
+
+@Serializable
+data class PracticeResponseDto(val concept: String, val exercises: List<ExerciseItemDto>)
+
+@Serializable
+data class ExerciseAnswerRequestDto(val option_id: String)
+
+@Serializable
+data class ExerciseAnswerResponseDto(
+    val exercise_id: Int,
+    val correct: Boolean,
+    val correct_option_id: String,
+    val explanation: String,
+    val mastery: Double,
+    val attempts: Int,
+    val mastered: Boolean,
+    val xp_awarded: Int,
+    val unlocked: List<String> = emptyList(),
+)
+
+@Serializable
+data class SurahGoalResponseDto(
+    val surah_number: Int,
+    val name_arabic: String,
+    val name_transliteration: String,
+    val verses: List<CurriculumVerseDto>,
+    val concepts: List<ConceptCardDto>,
+    val mastered: Int,
+    val total: Int,
+    val next_concept: String? = null,
+)

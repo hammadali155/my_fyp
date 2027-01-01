@@ -473,6 +473,23 @@ suspend fun ApiClient.pathSubmitQuiz(attemptId: Int, answers: List<QuizAnswerReq
 suspend fun ApiClient.pathProgress(): PathProgressResponseDto =
     authorizedGet("$currentBaseUrl/api/v1/path/progress").body()
 
+// ---------- Curriculum ----------
+
+suspend fun ApiClient.curriculumConcepts(): ConceptListResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/curriculum/concepts").body()
+
+suspend fun ApiClient.curriculumConcept(slug: String): ConceptDetailResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/curriculum/concepts/$slug").body()
+
+suspend fun ApiClient.curriculumPractice(slug: String): PracticeResponseDto =
+    authorizedPost("$currentBaseUrl/api/v1/curriculum/concepts/$slug/practice", JsonObject(emptyMap())).body()
+
+suspend fun ApiClient.curriculumAnswer(exerciseId: Int, optionId: String): ExerciseAnswerResponseDto =
+    authorizedPost("$currentBaseUrl/api/v1/curriculum/exercises/$exerciseId/answer", ExerciseAnswerRequestDto(optionId)).body()
+
+suspend fun ApiClient.curriculumGoal(surahNumber: Int): SurahGoalResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/curriculum/goals/$surahNumber").body()
+
 // ---------- Health ----------
 
 suspend fun ApiClient.health(): HealthResponseDto =

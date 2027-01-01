@@ -86,9 +86,8 @@ fun App() {
 
         CompositionLocalProvider(LocalNav provides nav, LocalSession provides session, LocalApi provides AppState.api) {
             BoxWithConstraints(Modifier.fillMaxSize().background(Jawhar.colors.bgBase)) {
-                if (!backendConfigured) {
-                    Unit
-                } else if (maxWidth > 760.dp && maxHeight > 560.dp) {
+                if (!backendConfigured) return@BoxWithConstraints
+                if (maxWidth > 760.dp && maxHeight > 560.dp) {
                     DesktopShell(nav, maxHeight)
                 } else {
                     PhoneHost(nav)
