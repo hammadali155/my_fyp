@@ -62,11 +62,15 @@ import com.meher.jawhar.nahw.buildNahwForest
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
 import com.meher.jawhar.nav.LocalNav
+import com.meher.jawhar.nav.LocalSession
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 data class NahwExample(val ref: String, val text: String)
+
+/** The corpus writes "ـ" for a word that has no root. */
+fun realRoot(root: String?): String? = root?.takeIf { it.isNotBlank() && it != "ـ" }
 
 fun nahwExample(ref: String, verse: VerseDto): NahwExample = NahwExample(ref, verse.text_uthmani)
 
@@ -124,30 +128,35 @@ fun SarfEngineScreen(timeout: Boolean = false) {
     val c = Jawhar.colors
     val t = Jawhar.type
     val scope = rememberCoroutineScope()
-    var word by remember { mutableStateOf("يَكْتُبُونَ") }
-    var failed by remember { mutableStateOf(timeout) }
-    var result by remember { mutableStateOf<MorphologyAnalyzeResponseDto?>(null) }
+    val st = LocalSession.current.sarf
+    val route = remember { nav.route }
+    val failed = st.failed || timeout
+    val result = st.result
     var decks by remember { mutableStateOf<List<com.meher.jawhar.data.api.DeckDto>>(emptyList()) }
     var showDecks by remember { mutableStateOf(false) }
     var deckMsg by remember { mutableStateOf<String?>(null) }
     val submitTracker = remember { SubmitTracker() }
 
+    LaunchedEffect(route) {
+        if (st.enter(route)) submitTracker.submit()
+    }
+
     LaunchedEffect(submitTracker.requestId) {
         if (submitTracker.requestId == 0) return@LaunchedEffect
-        failed = false
-        result = null
+        st.failed = false
+        st.result = null
         try {
-            result = api.analyzeFull(word)
+            st.result = api.analyzeFull(st.word, st.wordId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            failed = true
+            st.failed = true
         } finally {
             submitTracker.finish()
         }
     }
 
-    val root = result?.root
+    val root = realRoot(result?.root)
     val showResult = result != null
 
     Page(
@@ -155,13 +164,13 @@ fun SarfEngineScreen(timeout: Boolean = false) {
         right = JI.More,
         cta = {
             if (failed) JButton("Back", { nav.back() }, style = JButtonStyle.Neutral)
-            else if (showResult) {
+            else if (root != null) {
                 val r = result
                 TwoButtons(
                     "Word family",
-                    { nav.go(Dest.WordFamily, r?.root) },
+                    { nav.go(Dest.WordFamily, root) },
                     "Conjugation",
-                    { nav.go(Dest.Conjugation, ConjugationNavArg(root = r?.root ?: "كتب", form = r?.detected_form?.form_number ?: 1, lemma = r?.lemma)) },
+                    { nav.go(Dest.Conjugation, ConjugationNavArg(root = root, form = r?.detected_form?.form_number ?: 1, lemma = r?.lemma)) },
                 )
             }
         },
@@ -169,9 +178,10 @@ fun SarfEngineScreen(timeout: Boolean = false) {
         JCard(Modifier.fillMaxWidth(), radius = 30.dp, padding = 20.dp) {
             JText("ARABIC WORD", t.labelS, c.onSurfaceSubtle)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                BasicTextField(word, { word = it; result = null }, Modifier.fillMaxWidth(), textStyle = t.arabicQuranL.copy(color = c.onSurface), cursorBrush = SolidColor(c.primary), singleLine = true)
+                BasicTextField(st.word, { st.edit(it) }, Modifier.fillMaxWidth(), textStyle = t.arabicQuranL.copy(color = c.onSurface), cursorBrush = SolidColor(c.primary), singleLine = true)
             }
-            JButton("Analyse", { submitTracker.submit() }, Modifier.width(112.dp), height = 36.dp, enabled = !submitTracker.loading && word.isNotBlank())
+            if (st.word.isEmpty()) JText("Type an Arabic word, or tap one in the Quran", t.bodyS, c.onSurfaceVariant)
+            JButton("Analyse", { submitTracker.submit() }, Modifier.width(112.dp), height = 36.dp, enabled = !submitTracker.loading && st.word.isNotBlank())
         }
         when {
             submitTracker.loading -> {
@@ -190,13 +200,11 @@ fun SarfEngineScreen(timeout: Boolean = false) {
             }
             showResult -> {
                 val r = result!!
-                val rootLetters = (r.root ?: "—").let { root ->
-                    if (root.contains(" ")) root.split(" ").filter { it.isNotBlank() }.take(3)
-                    else root.toList().map { it.toString() }.take(3)
-                }
+                val rootLetters = root.orEmpty().filterNot { it.isWhitespace() }.map { it.toString() }
                 HeroCard(color = c.primaryContainer, starColor = c.primary, stars = listOf(StarSpec(330.dp, 20.dp, 220.dp, 0.2f))) {
                     JText("ROOT", t.labelS, c.onPrimaryContainer)
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    if (root == null) JText("This word has no root", t.titleL, c.onSurface, Modifier.padding(vertical = 12.dp))
+                    else CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             rootLetters.forEach { l ->
                                 Box(Modifier.size(56.dp).clip(CircleShape).background(c.bgSurface), contentAlignment = Alignment.Center) { JArabic(l, t.arabicHeading, c.onPrimaryContainer) }
@@ -267,14 +275,14 @@ fun WordFamilyScreen() {
     val api = LocalApi.current
     val c = Jawhar.colors
     val t = Jawhar.type
-    val root = (nav.currentArg as? String)?.takeIf { it.isNotBlank() } ?: "كتب"
+    val root = remember { realRoot(nav.currentArg as? String) }
     var filter by remember { mutableStateOf(0) }
     var family by remember { mutableStateOf<WordFamilyResponseDto?>(null) }
     var loading by remember { mutableStateOf(true) }
 
     LaunchedEffect(root) {
         loading = true
-        try { family = api.wordFamily(root) } catch (_: Exception) { family = null } finally { loading = false }
+        try { family = root?.let { api.wordFamily(it) } } catch (e: CancellationException) { throw e } catch (_: Exception) { family = null } finally { loading = false }
     }
 
     val groups = family?.groups ?: emptyList()
@@ -295,7 +303,7 @@ fun WordFamilyScreen() {
                 }
             }
             Box(Modifier.size(104.dp).softShadow(CircleShape, 12.dp, 0.3f).clip(CircleShape).background(c.primary), contentAlignment = Alignment.Center) {
-                JArabic(family?.root ?: "ك ت ب", t.arabicHeading, c.onPrimary)
+                JArabic((family?.root ?: root).orEmpty(), t.arabicHeading, c.onPrimary)
             }
             nodes.forEach { n ->
                 val a = n.third * PI / 180.0
@@ -337,7 +345,7 @@ fun ConjugationScreen() {
     val api = LocalApi.current
     val c = Jawhar.colors
     val t = Jawhar.type
-    val arg = nav.currentArg as? ConjugationNavArg
+    val arg = remember { nav.currentArg as? ConjugationNavArg }
     val root = arg?.root?.takeIf { it.isNotBlank() } ?: "كتب"
     var tense by remember { mutableStateOf(0) }
     var voice by remember { mutableStateOf(0) }
@@ -615,7 +623,7 @@ fun NahwResultScreen() {
     val nav = LocalNav.current
     val c = Jawhar.colors
     val t = Jawhar.type
-    val parseResult = nahwDisplay(nav.currentArg)
+    val parseResult = remember { nahwDisplay(nav.currentArg) }
     val tokens = parseResult?.tokens ?: emptyList()
     val hasError = parseResult == null || tokens.isEmpty()
     val forest = remember(parseResult) {

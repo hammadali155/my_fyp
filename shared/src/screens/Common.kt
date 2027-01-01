@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +45,9 @@ fun Page(
     spacing: Dp = 16.dp,
     background: Color = Jawhar.colors.bgBase,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
+    listState: LazyListState? = null,
+    list: (LazyListScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val nav = LocalNav.current
     JScreen(
@@ -60,6 +64,8 @@ fun Page(
         scrollState = scrollState,
         spacing = spacing,
         overlay = overlay,
+        listState = listState,
+        list = list,
         content = content,
     )
 }

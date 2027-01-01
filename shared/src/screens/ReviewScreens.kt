@@ -51,7 +51,7 @@ fun FlashcardScreen(showBack: Boolean = false) {
     val c = Jawhar.colors
     val t = Jawhar.type
     val scope = rememberCoroutineScope()
-    val deckId = nav.currentArg as? Int
+    val deckId = remember { nav.currentArg as? Int }
 
     LaunchedEffect(deckId) {
         st.loading = true
@@ -280,7 +280,7 @@ fun DeckDetailScreen() {
     val api = LocalApi.current
     val c = Jawhar.colors
     val t = Jawhar.type
-    val deckId = nav.currentArg as? Int
+    val deckId = remember { nav.currentArg as? Int }
     val scope = rememberCoroutineScope()
     var detail by remember { mutableStateOf<DeckDetailResponseDto?>(null) }
     var loading by remember { mutableStateOf(true) }

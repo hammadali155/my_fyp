@@ -64,10 +64,10 @@ class ApiClient(val baseUrl: String = BackendConfig.url) {
         http.get("$currentBaseUrl/api/v1/quran/verses/$verseId").body()
 
     suspend fun getVerses(surahId: Int, page: Int = 1, pageSize: Int = 50): VerseListDto =
-        http.get("$currentBaseUrl/api/v1/quran/verses?surah_id=$surahId&page=$page&page_size=$pageSize").body()
+        http.get("$currentBaseUrl/api/v1/quran/verses?surah_id=$surahId&page=$page&page_size=$pageSize&include_features=false").body()
 
     suspend fun getVersesByJuz(juzNumber: Int, page: Int = 1, pageSize: Int = 50): VerseListDto =
-        http.get("$currentBaseUrl/api/v1/quran/verses?juz_number=$juzNumber&page=$page&page_size=$pageSize").body()
+        http.get("$currentBaseUrl/api/v1/quran/verses?juz_number=$juzNumber&page=$page&page_size=$pageSize&include_features=false").body()
 
     suspend fun listJuz(): JuzListResponseDto =
         http.get("$currentBaseUrl/api/v1/quran/juz").body()
@@ -78,10 +78,10 @@ class ApiClient(val baseUrl: String = BackendConfig.url) {
             setBody(AnalyzeRequestDto(word))
         }.body()
 
-    suspend fun analyzeFull(word: String): MorphologyAnalyzeResponseDto =
+    suspend fun analyzeFull(word: String, wordId: Int? = null): MorphologyAnalyzeResponseDto =
         http.post("$currentBaseUrl/api/v1/morphology/analyze") {
             contentType(ContentType.Application.Json)
-            setBody(AnalyzeRequestDto(word))
+            setBody(AnalyzeRequestDto(word, wordId))
         }.body()
 
     suspend fun segment(word: String): SegmentationDetailDto =

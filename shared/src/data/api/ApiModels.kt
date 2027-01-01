@@ -54,7 +54,7 @@ data class SurahListDto(val items: List<SurahDto>, val total: Int)
 data class VerseListDto(val items: List<VerseDto>, val total: Int, val surah: SurahDto? = null)
 
 @Serializable
-data class AnalyzeRequestDto(val word: String)
+data class AnalyzeRequestDto(val word: String, val word_id: Int? = null)
 
 @Serializable
 data class AnalyzeResponseDto(
@@ -705,6 +705,9 @@ data class LessonCompleteResponseDto(
     val unlocked: List<Int> = emptyList(),
     val xp_awarded: Int,
     val streak_days: Int,
+    val level: String? = null,
+    val level_up: Boolean = false,
+    val next_lesson_id: Int? = null,
 )
 
 @Serializable

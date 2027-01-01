@@ -100,10 +100,10 @@ fun App() {
 @Composable
 private fun ScreenHost(nav: JNav) {
     AnimatedContent(
-        targetState = nav.current,
+        targetState = nav.route,
         label = "screen_stack",
         transitionSpec = {
-            val isTab = nav.isTabSwitch || (initialState in Dest.TabDestinations && targetState in Dest.TabDestinations)
+            val isTab = nav.isTabSwitch || (initialState.dest in Dest.TabDestinations && targetState.dest in Dest.TabDestinations)
             if (isTab) {
                 fadeIn(animationSpec = motion(JawharMotion.effectsDefault())) togetherWith
                     fadeOut(animationSpec = motion(JawharMotion.effectsFast()))
@@ -122,8 +122,8 @@ private fun ScreenHost(nav: JNav) {
                 }
             }
         },
-    ) { id ->
-        val spec = activeCatalog[id]
+    ) { route ->
+        val spec = activeCatalog[route.dest]
         if (spec != null) spec.content()
     }
 }
