@@ -43,6 +43,12 @@ private val ArabicLineStyle = LineHeightStyle(
     trim = LineHeightStyle.Trim.None,
 )
 
+/** Quran fonts draw kasra far below the baseline, so spare height is trimmed from the top only. */
+private val QuranLineStyle = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Bottom,
+    trim = LineHeightStyle.Trim.None,
+)
+
 fun buildJawharType(
     display: FontFamily,
     ui: FontFamily,
@@ -61,12 +67,12 @@ fun buildJawharType(
         letterSpacing = spacing.sp,
     )
 
-    fun arabic(family: FontFamily, weight: FontWeight, size: Int, line: Int) = TextStyle(
+    fun arabic(family: FontFamily, weight: FontWeight, size: Int, line: Int, style: LineHeightStyle = ArabicLineStyle) = TextStyle(
         fontFamily = family,
         fontWeight = weight,
         fontSize = size.sp,
         lineHeight = line.sp,
-        lineHeightStyle = ArabicLineStyle,
+        lineHeightStyle = style,
     )
 
     return JawharType(
@@ -84,11 +90,11 @@ fun buildJawharType(
         labelM = latin(ui, FontWeight.SemiBold, 12, 16, 0.3f),
         labelS = latin(ui, FontWeight.Bold, 10, 14, 0.8f),
         translit = TextStyle(fontFamily = translit, fontStyle = FontStyle.Italic, fontSize = 16.sp, lineHeight = 24.sp),
-        arabicQuranXL = arabic(quran, FontWeight.Normal, 44, 76),
-        arabicQuranL = arabic(quran, FontWeight.Normal, 32, 58),
-        arabicQuranM = arabic(quran, FontWeight.Normal, 26, 46),
+        arabicQuranXL = arabic(quran, FontWeight.Normal, 44, 92, QuranLineStyle),
+        arabicQuranL = arabic(quran, FontWeight.Normal, 32, 67, QuranLineStyle),
+        arabicQuranM = arabic(quran, FontWeight.Normal, 26, 54, QuranLineStyle),
         arabicWordXL = arabic(wordBold, FontWeight.Bold, 64, 96),
-        arabicWordL = arabic(wordRegular, FontWeight.Normal, 40, 64),
+        arabicWordL = arabic(wordRegular, FontWeight.Normal, 40, 82, QuranLineStyle),
         arabicHeading = arabic(heading, FontWeight.Bold, 28, 44),
         arabicTitle = arabic(arabicUi, FontWeight.SemiBold, 18, 30),
         arabicBody = arabic(arabicUi, FontWeight.Normal, 15, 26),
