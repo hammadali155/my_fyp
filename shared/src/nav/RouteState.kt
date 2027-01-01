@@ -11,6 +11,11 @@ import com.meher.jawhar.data.api.SrsCardDto
 import com.meher.jawhar.data.api.SurahDto
 import com.meher.jawhar.data.api.VerseDto
 import com.meher.jawhar.data.api.WordDto
+import kotlin.time.TimeSource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 enum class ReaderMode { Surah, Juz }
 
@@ -120,51 +125,100 @@ class ReaderState {
     }
 }
 
+data class SavedReview(val logId: Int, val intervalDays: Int)
+
+class ReviewRecord(val index: Int, val cardId: Int, val rating: Int)
+
 class ReviewState {
+    private var route: Route? = null
+    private var startedAt = TimeSource.Monotonic.markNow()
+    private var records by mutableStateOf<List<ReviewRecord>>(emptyList())
+    private var saved by mutableStateOf<Map<ReviewRecord, SavedReview>>(emptyMap())
+    private var failures by mutableStateOf<Set<ReviewRecord>>(emptySet())
+
     var queue by mutableStateOf<List<SrsCardDto>>(emptyList())
         private set
     var index by mutableStateOf(0)
         private set
+    var minutes by mutableStateOf(0)
+        private set
     var back by mutableStateOf(false)
     var loading by mutableStateOf(false)
-    var undoAvailable by mutableStateOf(false)
-    var suspendedCardIds by mutableStateOf<Set<Int>>(emptySet())
-    var capRemainingNew by mutableStateOf<Int?>(null)
+    var failed by mutableStateOf(false)
     var capMessage by mutableStateOf<String?>(null)
-    var lastReviewLogId by mutableStateOf<Int?>(null)
 
     val card: SrsCardDto? get() = queue.getOrNull(index)
+    val finished: Boolean get() = queue.isNotEmpty() && index >= queue.size
+    val reviewed: Int get() = records.size
+    val goodOrEasy: Int get() = records.count { it.rating >= 3 }
+    val toRetry: Int get() = records.count { it.rating == 1 }
+    val rememberedPercent: Int get() = if (records.isEmpty()) 0 else (reviewed - toRetry) * 100 / reviewed
+    val saving: Boolean get() = records.any { it !in saved && it !in failures }
+    val unsaved: List<ReviewRecord> get() = records.filter { it in failures }
+    val nextReviewDays: Int? get() = records.mapNotNull { saved[it]?.intervalDays }.minOrNull()
+    val lastRecord: ReviewRecord? get() = records.lastOrNull()
+    val canUndo: Boolean get() = lastRecord in saved
 
-    fun enter(cards: List<SrsCardDto>, showBack: Boolean) {
-        if (queue.isNotEmpty()) {
-            back = showBack
-            return
-        }
+    /** Start a new session; false when coming back to the one already open. */
+    fun enter(from: Route): Boolean {
+        if (from === route) return false
+        route = from
+        queue = emptyList()
+        records = emptyList()
+        saved = emptyMap()
+        failures = emptySet()
+        index = 0
+        minutes = 0
+        back = false
+        failed = false
+        capMessage = null
+        loading = true
+        return true
+    }
+
+    fun load(cards: List<SrsCardDto>) {
         queue = cards
-        back = showBack
+        loading = false
+        startedAt = TimeSource.Monotonic.markNow()
     }
 
     fun reveal() {
         back = true
     }
 
-    fun advance() {
+    fun rate(rating: Int): ReviewRecord {
+        val record = ReviewRecord(index, queue[index].id, rating)
+        records = records + record
+        skip()
+        return record
+    }
+
+    fun skip() {
         back = false
         index++
+        minutes = startedAt.elapsedNow().inWholeMinutes.toInt()
     }
 
-    fun recordReview(reviewLogId: Int?) {
-        lastReviewLogId = reviewLogId
-        undoAvailable = reviewLogId != null
+    suspend fun save(record: ReviewRecord, send: suspend (cardId: Int, rating: Int) -> SavedReview) {
+        failures = failures - record
+        try {
+            val result = send(record.cardId, record.rating)
+            saved = saved + (record to result)
+        } catch (e: CancellationException) {
+            failures = failures + record
+            throw e
+        } catch (_: Exception) {
+            failures = failures + record
+        }
     }
 
-    fun markUndone() {
-        undoAvailable = false
-        lastReviewLogId = null
-    }
+    fun logIdOf(record: ReviewRecord): Int? = saved[record]?.logId
 
-    fun suspendCurrent(cardId: Int) {
-        suspendedCardIds = suspendedCardIds + cardId
+    fun undone(record: ReviewRecord) {
+        records = records - record
+        saved = saved - record
+        index = record.index
+        back = true
     }
 }
 
@@ -203,7 +257,9 @@ class QuranListState {
     val list = LazyListState()
 }
 
-class ScreenSession {
+/** [scope] outlives every screen, so saving work can finish after its screen closes. */
+class ScreenSession(val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
+    var learnLevel by mutableStateOf<String?>(null)
     val reader = ReaderState()
     val quranList = QuranListState()
     val sarf = SarfState()

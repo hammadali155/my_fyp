@@ -171,6 +171,20 @@ object AuthApi {
         return res
     }
 
+    suspend fun forgotPassword(api: ApiClient, email: String) {
+        api.http.post("${api.currentBaseUrl}/api/v1/auth/forgot-password") {
+            contentType(ContentType.Application.Json)
+            setBody(ForgotPasswordRequestDto(email))
+        }
+    }
+
+    suspend fun resetPassword(api: ApiClient, email: String, code: String, newPassword: String) {
+        api.http.post("${api.currentBaseUrl}/api/v1/auth/reset-password") {
+            contentType(ContentType.Application.Json)
+            setBody(ResetPasswordRequestDto(email, code, newPassword))
+        }
+    }
+
     suspend fun register(api: ApiClient, email: String, name: String, password: String): AuthResponseDto {
         val res: AuthResponseDto = api.http.post("${api.currentBaseUrl}/api/v1/auth/register") {
             contentType(ContentType.Application.Json)
@@ -446,8 +460,14 @@ suspend fun ApiClient.tutorSession(sessionId: Int): TutorSessionDetailDto =
 
 // ---------- Learning Path ----------
 
-suspend fun ApiClient.pathPlan(): PathPlanResponseDto =
-    authorizedGet("$currentBaseUrl/api/v1/path/plan").body()
+suspend fun ApiClient.pathPlan(level: String? = null): PathPlanResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/path/plan" + if (level != null) "?level=$level" else "").body()
+
+suspend fun ApiClient.placementTest(): PlacementTestDto =
+    authorizedGet("$currentBaseUrl/api/v1/path/assess").body()
+
+suspend fun ApiClient.submitPlacement(answers: List<QuizAnswerRequestDto>): PlacementResultDto =
+    authorizedPost("$currentBaseUrl/api/v1/path/assess", QuizSubmitRequestDto(answers)).body()
 
 suspend fun ApiClient.pathLessons(module: String? = null, status: String? = null): LessonListResponseDto {
     val params = buildList {

@@ -223,11 +223,12 @@ fun HomeScreen() {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 JText("CONTINUE LEARNING", t.labelS, c.onSurfaceSubtle)
                 JText(
-                    nextLesson?.title
+                    nextLesson?.let { lessonTitle(it.title).first }
                         ?: if (currentPlan != null) "You're all caught up" else "Continue learning",
                     t.titleM,
                     c.onSurface,
                 )
+                nextLesson?.let { lessonTitle(it.title).second }?.let { JArabic(it, t.arabicQuranM, c.onSurface) }
                 val moduleLabel = listOfNotNull(nextLesson?.module, nextLesson?.level).joinToString(" · ")
                 if (moduleLabel.isNotEmpty()) JText(moduleLabel, t.bodyS, c.onSurfaceVariant)
                 if (percent != null) {
@@ -313,11 +314,12 @@ private fun VocabularyPath() {
     var error by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableStateOf(0) }
 
-    LaunchedEffect(retry) {
+    val session = LocalSession.current
+    LaunchedEffect(retry, session.learnLevel) {
         loading = true
         error = null
         try {
-            plan = api.pathPlan()
+            plan = api.pathPlan(session.learnLevel)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -327,6 +329,14 @@ private fun VocabularyPath() {
         }
     }
 
+    val levels = plan?.levels.orEmpty()
+    if (levels.size > 1) {
+        JSegmented(
+            levels.map { level -> level.replaceFirstChar { it.uppercase() } },
+            levels.indexOf(session.learnLevel ?: levels.last()).coerceAtLeast(0),
+            { session.learnLevel = levels[it] },
+        )
+    }
     when {
         loading -> repeat(4) { JSkeleton(Modifier.fillMaxWidth().height(72.dp), radius = 24.dp) }
         error != null -> {
@@ -497,6 +507,7 @@ fun LessonScreen() {
 
     fun backToPath() {
         session.learnSection = 1
+        if (completed?.level_up == true) session.learnLevel = null
         nav.tab(JTab.Learn)
     }
 

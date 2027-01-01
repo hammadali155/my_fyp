@@ -25,7 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.meher.jawhar.data.LocalApi
 import com.meher.jawhar.data.posLabel
-import com.meher.jawhar.data.api.SrsCardDto
+import com.meher.jawhar.data.api.ApiClient
 import com.meher.jawhar.data.api.DeckDto
 import com.meher.jawhar.data.api.DeckDetailResponseDto
 import com.meher.jawhar.data.api.deckDetail
@@ -41,29 +41,47 @@ import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
 import com.meher.jawhar.nav.LocalNav
 import com.meher.jawhar.nav.LocalSession
+import com.meher.jawhar.nav.SavedReview
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
 fun FlashcardScreen(showBack: Boolean = false) {
     val nav = LocalNav.current
     val api = LocalApi.current
-    val st = LocalSession.current.review
+    val session = LocalSession.current
+    val st = session.review
+    val route = remember { nav.route }
     val c = Jawhar.colors
     val t = Jawhar.type
     val scope = rememberCoroutineScope()
     val deckId = remember { nav.currentArg as? Int }
 
-    LaunchedEffect(deckId) {
+    suspend fun load() {
+        st.failed = false
         st.loading = true
         try {
-            st.enter(api.srsDue(deckId), showBack)
             val caps = api.srsCaps()
-            st.capRemainingNew = caps.new_cards_remaining_today
             st.capMessage = if (caps.new_cards_remaining_today <= 0) "Daily new cards limit reached. Review cards are still available." else null
+            st.load(api.srsDue(deckId))
+            st.back = showBack
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
+            st.failed = true
         } finally {
             st.loading = false
         }
+    }
+
+    LaunchedEffect(route) {
+        if (st.enter(route) || (st.queue.isEmpty() && !st.finished)) load()
+    }
+
+    fun rate(rating: Int) {
+        val record = st.rate(rating)
+        session.scope.launch { st.save(record, api::saveReview) }
+        if (st.finished) nav.replace(Dest.ReviewDone)
     }
 
     val total = st.queue.size
@@ -71,12 +89,13 @@ fun FlashcardScreen(showBack: Boolean = false) {
 
     Page(
         backIcon = JI.Close,
-        title = if (st.loading) "…" else "${st.index + 1} / $total",
+        title = if (st.loading || card == null) "Review" else "${st.index + 1} / $total",
         right = JI.More,
         scroll = false,
         cta = {
             when {
                 st.loading -> JSkeleton(Modifier.fillMaxWidth().height(56.dp), radius = 30.dp)
+                st.failed -> JButton("Try again", { scope.launch { load() } })
                 card == null -> JButton("Done", { nav.reset(Dest.Home) })
                 !st.back -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     st.capMessage?.let { JText(it, t.bodyS, c.onSurfaceVariant) }
@@ -85,40 +104,26 @@ fun FlashcardScreen(showBack: Boolean = false) {
                 else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         JRating.values().forEach { r ->
-                            JRatingButton(r, {
-                                val cardId = card.id
-                                val rating = r.ordinal + 1
-                                if (st.index + 1 >= total) {
-                                    nav.go(Dest.ReviewDone)
-                                } else {
-                                    st.advance()
-                                }
-                                scope.launch {
-                                    try {
-                                        val res = api.srsReview(cardId, rating)
-                                        st.recordReview(res.review_log_id)
-                                    } catch (_: Exception) {
-                                    }
-                                }
-                            }, Modifier.weight(1f))
+                            JRatingButton(r, { rate(r.ordinal + 1) }, Modifier.weight(1f))
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         JButton(
                             "Undo last review",
                             {
-                                val reviewId = st.lastReviewLogId ?: return@JButton
+                                val record = st.lastRecord ?: return@JButton
+                                val reviewId = st.logIdOf(record) ?: return@JButton
                                 scope.launch {
                                     try {
                                         api.srsUndo(reviewId)
-                                        st.markUndone()
+                                        st.undone(record)
                                     } catch (_: Exception) {
                                     }
                                 }
                             },
                             Modifier.weight(1f),
                             JButtonStyle.Tonal,
-                            enabled = st.undoAvailable && st.lastReviewLogId != null,
+                            enabled = st.canUndo,
                             height = 44.dp,
                         )
                         JButton(
@@ -128,8 +133,8 @@ fun FlashcardScreen(showBack: Boolean = false) {
                                 scope.launch {
                                     try {
                                         api.srsSuspend(cardId)
-                                        st.suspendCurrent(cardId)
-                                        if (st.index + 1 >= total) nav.go(Dest.ReviewDone) else st.advance()
+                                        st.skip()
+                                        if (st.finished) nav.replace(Dest.ReviewDone)
                                     } catch (_: Exception) {
                                     }
                                 }
@@ -145,6 +150,8 @@ fun FlashcardScreen(showBack: Boolean = false) {
     ) {
         if (st.loading) {
             JSkeleton(Modifier.fillMaxWidth().height(520.dp), radius = 48.dp)
+        } else if (st.failed) {
+            JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not load your cards", "Check your connection and try again.")
         } else if (card == null) {
             JCenterState(JI.Check, c.successContainer, c.success, "Queue empty", "All cards reviewed. Come back tomorrow!")
         } else {
@@ -194,29 +201,59 @@ fun FlashcardScreen(showBack: Boolean = false) {
     }
 }
 
+private suspend fun ApiClient.saveReview(cardId: Int, rating: Int): SavedReview =
+    srsReview(cardId, rating).let { SavedReview(it.review_log_id, it.new_interval_days) }
+
+private fun counted(count: Int, noun: String) = if (count == 1) "1 $noun" else "$count ${noun}s"
+
 @Composable
 fun ReviewCompleteScreen() {
     val nav = LocalNav.current
+    val api = LocalApi.current
+    val session = LocalSession.current
+    val st = session.review
     val c = Jawhar.colors
     val t = Jawhar.type
-    Page(back = false, cta = { JButton("Done", { nav.reset(Dest.Home) }) }) {
+    val unsaved = st.unsaved
+    Page(back = false, cta = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (unsaved.isNotEmpty()) {
+                JBanner(JBannerKind.Error, "${counted(unsaved.size, "rating")} not saved", "Check your connection and try again.", floating = true)
+                JButton("Save again", { unsaved.forEach { record -> session.scope.launch { st.save(record, api::saveReview) } } })
+            }
+            JButton(
+                if (st.saving) "Saving..." else "Done",
+                { nav.reset(Dest.Home) },
+                style = if (unsaved.isEmpty()) JButtonStyle.Filled else JButtonStyle.Neutral,
+                enabled = !st.saving,
+            )
+        }
+    }) {
         Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(330.dp).starOrnaments(c.accent, StarSpec(165.dp, 165.dp, 330.dp, 0.3f)), contentAlignment = Alignment.Center) {
-                JProgressRing(0.87f, size = 168.dp) {
+                JProgressRing(st.rememberedPercent / 100f, size = 168.dp) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        JText("87%", t.headlineL, c.onSurface)
+                        JText("${st.rememberedPercent}%", t.headlineL, c.onSurface)
                         JText("remembered", t.labelM, c.onSurfaceVariant)
                     }
                 }
             }
         }
-        BigTitle("Session complete", "You reviewed 15 cards in 5 minutes.", center = true)
+        val time = if (st.minutes < 1) "less than a minute" else counted(st.minutes, "minute")
+        BigTitle("Session complete", "You reviewed ${counted(st.reviewed, "card")} in $time.", center = true)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            JStatTile(JI.Cards, "15", "Reviewed", c.primaryContainer, c.onPrimaryContainer, Modifier.weight(1f))
-            JStatTile(JI.Check, "13", "Good or Easy", c.successContainer, c.success, Modifier.weight(1f))
-            JStatTile(JI.Refresh, "2", "To retry", c.accentContainer, c.onAccentContainer, Modifier.weight(1f))
+            JStatTile(JI.Cards, st.reviewed.toString(), "Reviewed", c.primaryContainer, c.onPrimaryContainer, Modifier.weight(1f))
+            JStatTile(JI.Check, st.goodOrEasy.toString(), "Good or Easy", c.successContainer, c.success, Modifier.weight(1f))
+            JStatTile(JI.Refresh, st.toRetry.toString(), "Again", c.accentContainer, c.onAccentContainer, Modifier.weight(1f))
         }
-        JInfoCard("Next review tomorrow", "8 cards are scheduled for 8:00 AM. Keep your streak going.", tone = JTone.Info, icon = JI.Calendar)
+        st.nextReviewDays?.let { days ->
+            val day = when (days) {
+                0 -> "today"
+                1 -> "tomorrow"
+                else -> "in $days days"
+            }
+            JInfoCard("Next review $day", "That is when the first of these cards comes back.", tone = JTone.Info, icon = JI.Calendar)
+        }
     }
 }
 
