@@ -405,6 +405,18 @@ private fun VocabularyPath() {
 }
 
 @Composable
+private fun SaveButton(label: String, savingLabel: String, saving: Boolean, error: String?, onClick: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (saving) {
+            JBanner(JBannerKind.Info, savingLabel, "This can take a few seconds.", floating = true)
+        } else if (error != null) {
+            JBanner(JBannerKind.Error, "Not saved", error, floating = true)
+        }
+        JButton(if (saving) "Please wait..." else if (error != null) "Try again" else label, onClick, enabled = !saving)
+    }
+}
+
+@Composable
 fun LessonScreen() {
     val nav = LocalNav.current
     val api = LocalApi.current
@@ -420,6 +432,7 @@ fun LessonScreen() {
     var quizIndex by remember { mutableStateOf(0) }
     var answers by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var submitting by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<QuizSubmitResponseDto?>(null) }
     var completing by remember { mutableStateOf(false) }
     var completed by remember { mutableStateOf(false) }
@@ -479,21 +492,23 @@ fun LessonScreen() {
     if (result != null) {
         val r = result!!
         Page(title = lessonName, cta = {
-            JButton(if (completing) "Completing..." else "Complete lesson", {
+            SaveButton("Complete lesson", "Saving your progress", completing, saveError) {
                 scope.launch {
                     completing = true
+                    saveError = null
                     try {
                         val done = api.pathComplete(lesson.id)
                         completionXp = done.xp_awarded
                         completed = true
-                    } catch (_: Exception) {
-                        completionXp = 0
-                        completed = true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        saveError = extractErrorMessage(e, "Check your connection and try again.")
                     } finally {
                         completing = false
                     }
                 }
-            }, enabled = !completing)
+            }
         }) {
             BigTitle(if (r.passed) "Quiz passed" else "Quiz finished", "${r.correct}/${r.total} correct")
             JTag(if (r.passed) "Passed" else "Keep practicing", background = if (r.passed) c.successContainer else c.accentContainer, color = c.onSurface)
@@ -513,21 +528,23 @@ fun LessonScreen() {
             } else if (quizIndex < activeQuiz.questions.lastIndex) {
                 JButton("Next", { quizIndex++ })
             } else {
-                JButton(if (submitting) "Submitting..." else "Submit quiz", {
+                SaveButton("Submit quiz", "Checking your answers", submitting, saveError) {
                     scope.launch {
                         submitting = true
+                        saveError = null
                         try {
                             result = api.pathSubmitQuiz(activeQuiz.attempt_id, activeQuiz.questions.mapNotNull { qq ->
                                 answers[qq.index]?.let { QuizAnswerRequestDto(qq.index, it) }
                             })
-                        } catch (_: Exception) {
-                            error = "Could not submit quiz."
-                            quiz = null
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            saveError = extractErrorMessage(e, "Your answers are still here. Check your connection and try again.")
                         } finally {
                             submitting = false
                         }
                     }
-                }, enabled = !submitting)
+                }
             }
         }) {
             VocabularyQuestionContent(q, picked) { answers = answers + (q.index to it) }
@@ -542,6 +559,7 @@ fun LessonScreen() {
                     quiz = api.pathStartQuiz(lesson.id)
                     quizIndex = 0
                     answers = emptyMap()
+                    saveError = null
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
