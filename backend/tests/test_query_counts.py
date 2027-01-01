@@ -3,14 +3,21 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+import pytest
 from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.bookmark import Bookmark
 from app.models.deck import Deck
+from app.models.path import Lesson, QuizAttempt
 from app.models.quran import Verse, Word
+from app.models.user import User
+from app.schemas.path import QuizAnswerRequest
 from app.services.bookmark_service import BookmarkService
 from app.services.deck_service import DeckService
+from app.services.lesson_seed import seed_lessons
+from app.services.progress_service import ProgressService
+from app.services.quiz_service import QuizService
 
 
 @contextmanager
@@ -73,3 +80,73 @@ async def test_adding_words_does_not_query_per_word(
         )
     assert (added, skipped, len(card_ids)) == (4, 1, 4)
     assert sum(1 for item in statements if item.lstrip().startswith("SELECT")) <= 3
+
+
+async def _open_quiz(db: AsyncSession, user: User) -> QuizAttempt:
+    lesson = (
+        await db.execute(
+            select(Lesson).where(Lesson.level == "beginner").order_by(Lesson.sequence).limit(1)
+        )
+    ).scalar_one()
+    questions, key = await QuizService(db).build_lesson_questions(lesson, seed=1)
+    attempt = QuizAttempt(
+        user_id=user.id,
+        lesson_id=lesson.id,
+        kind="lesson",
+        seed=1,
+        questions_json=[question.model_dump() for question in questions],
+        answer_key_json=key,
+        total=len(key),
+    )
+    db.add(attempt)
+    await db.commit()
+    return attempt
+
+
+@pytest.mark.parametrize(("wrong", "limit"), [(0, 4), (1, 8), (5, 8)])
+async def test_quiz_submit_does_not_query_per_mistake_or_badge(
+    db_session: AsyncSession, registered_user: dict, seed_quiz_data, wrong: int, limit: int
+) -> None:
+    await seed_lessons(
+        db_session,
+        bands={"beginner": (1, 2), "intermediate": (3, 8), "advanced": (9, 30)},
+        min_occurrences=1,
+    )
+    user = await db_session.get(User, int(registered_user["user"]["id"]))
+    assert user is not None
+    service = QuizService(db_session)
+    for expected_wrong in (0, wrong):
+        attempt = await _open_quiz(db_session, user)
+        answers = [
+            QuizAnswerRequest(
+                index=item["index"],
+                option_id=item["correct_option_id"]
+                if item["index"] > expected_wrong
+                else next(
+                    option["id"]
+                    for option in question["options"]
+                    if option["id"] != item["correct_option_id"]
+                ),
+            )
+            for item, question in zip(
+                attempt.answer_key_json, attempt.questions_json, strict=True
+            )
+        ]
+        with count_queries(db_session) as statements:
+            result = await service.submit_quiz(user, attempt.id, answers)
+    assert result.correct == 5 - wrong
+    assert bool(result.srs_card_ids) == bool(wrong)
+    reads = [statement for statement in statements if statement.startswith("SELECT")]
+    assert len(reads) <= limit, "\n".join(reads)
+
+
+async def test_checking_badges_uses_a_fixed_number_of_queries(
+    db_session: AsyncSession, registered_user: dict
+) -> None:
+    user_id = int(registered_user["user"]["id"])
+    service = ProgressService(db_session)
+    await service.check_and_award_badges(user_id)
+    await db_session.commit()
+    with count_queries(db_session) as statements:
+        assert await service.check_and_award_badges(user_id) == []
+    assert len(statements) <= 2

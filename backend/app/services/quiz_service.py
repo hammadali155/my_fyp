@@ -1010,15 +1010,15 @@ class QuizService:
         )
 
     async def _source_deck(self, user_id: int, lesson_id: int | None) -> Deck:
-        lesson = (
-            await self.db.execute(select(Lesson).where(Lesson.id == lesson_id))
+        title = (
+            await self.db.execute(select(Lesson.title).where(Lesson.id == lesson_id))
         ).scalar_one_or_none()
-        if lesson is None:
+        if title is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Lesson not found",
             )
-        name = f"{LESSON_DECK_PREFIX}{lesson.title}"
+        name = f"{LESSON_DECK_PREFIX}{title}"
         deck = (
             await self.db.execute(
                 select(Deck).where(Deck.user_id == user_id, Deck.name == name)
@@ -1055,82 +1055,62 @@ class QuizService:
         if not word_ids:
             return []
         words = {
-            word.id: word
-            for word in (
+            word.id: (word, surah_number, ayah_number)
+            for word, surah_number, ayah_number in (
                 await self.db.execute(
-                    select(Word).where(Word.id.in_(word_ids))
+                    select(Word, Surah.number, Verse.ayah_number)
+                    .join(Verse, Verse.id == Word.verse_id)
+                    .join(Surah, Surah.id == Verse.surah_id)
+                    .where(Word.id.in_(word_ids))
                 )
-            ).scalars().all()
+            ).all()
         }
-        verses = await self._verses({word.verse_id for word in words.values()})
-        surah_ids = {verse.surah_id for verse in verses.values()}
-        surah_numbers = {
-            surah_id: number
-            for number, surah_id in (
+        known = {
+            (word_id, item_type): card_id
+            for card_id, word_id, item_type in (
                 await self.db.execute(
-                    select(Surah.number, Surah.id).where(
-                        Surah.id.in_(surah_ids)
+                    select(SRSCard.id, SRSCard.word_id, SRSCard.item_type).where(
+                        SRSCard.user_id == user.id,
+                        SRSCard.deck_id == deck.id,
+                        SRSCard.word_id.in_(word_ids),
                     )
                 )
             ).all()
         }
 
-        card_ids: list[int] = []
-        seen: dict[tuple[int, str], int] = {}
-        srs = SRSService(self.db)
+        wanted: list[tuple[int, str]] = []
+        new: dict[tuple[int, str], SRSCardCreate] = {}
         for item in wrong_items:
-            word_id = item.get("word_id")
-            if word_id is None:
+            if item.get("word_id") is None:
                 continue
+            word_id = int(item["word_id"])
             qtype: QuizType = item["item_type"]
             item_type = ITEM_TYPE_BY_QUIZ[qtype]
-            key = (int(word_id), item_type)
-            if key in seen:
-                card_ids.append(seen[key])
-                continue
-
-            existing = (
-                await self.db.execute(
-                    select(SRSCard.id).where(
-                        SRSCard.user_id == user.id,
-                        SRSCard.deck_id == deck.id,
-                        SRSCard.word_id == int(word_id),
-                        SRSCard.item_type == item_type,
-                    )
-                )
-            ).scalar_one_or_none()
-            if existing is not None:
-                seen[key] = existing
-                card_ids.append(existing)
-                continue
-
-            word = words.get(int(word_id))
-            if word is None:
-                continue
-            back, hint = self._card_back(qtype, word)
-            if qtype not in ("root", "root_family", "pos") and item.get("gloss"):
-                back = str(item["gloss"])
-            if not back:
-                continue
-            verse = verses.get(word.verse_id)
-            card, _ = await srs.add_card(
-                user.id,
-                SRSCardCreate(
+            key = (word_id, item_type)
+            if key not in known and key not in new:
+                if word_id not in words:
+                    continue
+                word, surah_number, ayah_number = words[word_id]
+                back, hint = self._card_back(qtype, word)
+                if qtype not in ("root", "root_family", "pos") and item.get("gloss"):
+                    back = str(item["gloss"])
+                if not back:
+                    continue
+                new[key] = SRSCardCreate(
                     item_type=item_type,
                     front=word.text_uthmani,
                     back=back,
                     hint=hint,
                     word_id=word.id,
                     deck_id=deck.id,
-                    surah_number=(
-                        surah_numbers.get(verse.surah_id) if verse else None
-                    ),
-                    ayah_number=verse.ayah_number if verse else None,
-                ),
-            )
-            seen[key] = card.id
-            card_ids.append(card.id)
-        return card_ids
+                    surah_number=surah_number,
+                    ayah_number=ayah_number,
+                )
+            wanted.append(key)
+        if new:
+            cards = await SRSService(self.db).add_checked_cards(user.id, list(new.values()))
+            known.update(zip(new, (card.id for card in cards), strict=True))
+        return [known[key] for key in wanted]
 
     async def submit_quiz(
         self, user: User, attempt_id: int, answers: list[Any]

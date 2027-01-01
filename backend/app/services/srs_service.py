@@ -259,7 +259,17 @@ class SRSService:
             if ayah_number is None:
                 ayah_number = context.example_ayah_number
 
-        card = SRSCard(
+        card = self._new_card(
+            user_id,
+            req.model_copy(update={"surah_number": surah_number, "ayah_number": ayah_number}),
+        )
+        self.db.add(card)
+        await self.db.flush()
+        return card, context
+
+    @staticmethod
+    def _new_card(user_id: int, req: SRSCardCreate) -> SRSCard:
+        return SRSCard(
             user_id=user_id,
             item_type=req.item_type,
             front=req.front,
@@ -267,12 +277,18 @@ class SRSService:
             hint=req.hint,
             word_id=req.word_id,
             deck_id=req.deck_id,
-            surah_number=surah_number,
-            ayah_number=ayah_number,
+            surah_number=req.surah_number,
+            ayah_number=req.ayah_number,
         )
-        self.db.add(card)
+
+    async def add_checked_cards(
+        self, user_id: int, requests: Sequence[SRSCardCreate]
+    ) -> list[SRSCard]:
+        """Add cards together; the caller has checked the deck and words, and commits."""
+        cards = [self._new_card(user_id, req) for req in requests]
+        self.db.add_all(cards)
         await self.db.flush()
-        return card, context
+        return cards
 
     async def get_due_queue(
         self,
