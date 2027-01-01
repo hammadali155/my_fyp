@@ -32,6 +32,7 @@ test_session_factory = async_sessionmaker(
 def override_settings():
     settings = get_settings()
     settings.debug = True
+    settings.curriculum_show_drafts = False
     settings.jwt_secret = "test-jwt-secret-key-32-chars-minimum-xxx"
     return settings
 
