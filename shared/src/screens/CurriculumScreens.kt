@@ -95,18 +95,26 @@ private fun MasteryRow(mastery: Double, mastered: Boolean) {
 
 @Composable
 private fun VerseCard(verse: CurriculumVerseDto, highlightWordId: Int?, showTranslation: Boolean = true) {
+    VerseCard(
+        reference = "${verse.surah_number}:${verse.ayah_number}",
+        words = verse.words.map { it.text_uthmani },
+        highlight = verse.words.indexOfFirst { it.word_id == highlightWordId },
+        translation = if (showTranslation) verse.translation_en else null,
+    )
+}
+
+@Composable
+internal fun VerseCard(reference: String, words: List<String>, highlight: Int, translation: String?) {
     val c = Jawhar.colors
     val t = Jawhar.type
-    val highlight = verse.words.indexOfFirst { it.word_id == highlightWordId }
     JCard(Modifier.fillMaxWidth(), padding = 18.dp) {
-        JText("${verse.surah_number}:${verse.ayah_number}", t.labelM, c.onSurfaceSubtle)
+        JText(reference, t.labelM, c.onSurfaceSubtle)
         AyahWords(
-            verse.words.map { it.text_uthmani },
+            words,
             highlight = if (highlight >= 0) listOf(highlight) else emptyList(),
             highlightColor = c.accentContainer,
         )
-        val translation = verse.translation_en
-        if (showTranslation && translation != null) JText(translation, t.bodyM, c.onSurfaceVariant, Modifier.padding(top = 6.dp))
+        if (translation != null) JText(translation, t.bodyM, c.onSurfaceVariant, Modifier.padding(top = 12.dp))
     }
 }
 

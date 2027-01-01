@@ -159,7 +159,7 @@ fun JQuizOption(
             JText(letter, t.labelL, if (state == JQuizState.Default) c.onSurfaceVariant else accent)
         }
         Box(Modifier.weight(1f)) {
-            if (arabic) JArabic(text, t.arabicTitle, c.onSurface, Modifier.fillMaxWidth(), TextAlign.End)
+            if (arabic) JArabic(text, t.arabicQuranM, c.onSurface, Modifier.fillMaxWidth(), TextAlign.End)
             else JText(text, t.bodyL, c.onSurface)
         }
         if (state == JQuizState.Correct) JIcon(JI.Check, size = 22.dp, tint = c.success)

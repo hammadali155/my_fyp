@@ -1,5 +1,6 @@
 package com.meher.jawhar.screens
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,27 +36,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import com.meher.jawhar.data.LocalApi
 import com.meher.jawhar.data.AppState
 import com.meher.jawhar.data.api.LessonCardDto
 import com.meher.jawhar.data.api.LessonDetailResponseDto
 import com.meher.jawhar.data.api.PathPlanResponseDto
 import com.meher.jawhar.data.api.QuizAnswerRequestDto
-import com.meher.jawhar.data.api.QuizQuestionDto
-import com.meher.jawhar.data.api.QuizResultItemDto
 import com.meher.jawhar.data.api.QuizStartResponseDto
 import com.meher.jawhar.data.api.QuizSubmitResponseDto
 import com.meher.jawhar.data.api.me
 import com.meher.jawhar.data.api.NahwParseResponseDto
 import com.meher.jawhar.data.api.dailyChallenge
+import com.meher.jawhar.data.api.extractErrorMessage
 import com.meher.jawhar.data.api.completeDailyChallenge
 import com.meher.jawhar.data.api.nahwVerse
 import com.meher.jawhar.data.api.pathComplete
@@ -72,6 +64,8 @@ import com.meher.jawhar.nav.Dest
 import com.meher.jawhar.nav.JNav
 import com.meher.jawhar.nav.LocalNav
 import com.meher.jawhar.nav.LocalSession
+import com.meher.jawhar.vocabulary.lessonTitle
+import com.meher.jawhar.vocabulary.vocabularyContent
 
 fun Throwable.isAuthError(): Boolean =
     message?.contains("401") == true || message?.contains("Unauthorized") == true
@@ -350,8 +344,10 @@ private fun VocabularyPath() {
                 if (next != null) {
                     HeroCard(color = c.accentContainer, starColor = c.accent, stars = listOf(StarSpec(330.dp, 20.dp, 220.dp, 0.28f))) {
                         JText("NEXT LESSON", t.labelS, c.onAccentContainer)
-                        JText(next.title, t.headlineM, c.onSurface)
-                        JText("${next.module} · ${next.est_minutes} min", t.bodyM, c.onSurfaceVariant, Modifier.padding(top = 4.dp))
+                        val (meaning, word) = lessonTitle(next.title)
+                        JText(meaning, t.headlineM, c.onSurface)
+                        if (word != null) JArabic(word, t.arabicQuranL, c.onAccentContainer)
+                        JText("Lesson ${next.sequence} · ${next.est_minutes} min", t.bodyM, c.onSurfaceVariant, Modifier.padding(top = 4.dp))
                         JButton("Continue", { nav.go(Dest.Lesson, next.id) }, Modifier.padding(top = 16.dp).width(140.dp), JButtonStyle.Accent, height = 44.dp)
                     }
                 }
@@ -396,11 +392,12 @@ private fun VocabularyPath() {
                             },
                         )
                     }
+                    val (meaning, word) = lessonTitle(lesson.title)
                     Column(Modifier.weight(1f)) {
-                        JText(lesson.title, t.titleM, c.onSurface)
-                        JText("${lesson.module} · ${lesson.est_minutes} min", t.bodyS, c.onSurfaceVariant)
+                        JText(meaning, t.titleM, if (locked) c.onSurfaceVariant else c.onSurface)
+                        JText("Lesson ${lesson.sequence} · $statusLabel", t.bodyS, c.onSurfaceVariant)
                     }
-                    JTag(statusLabel, background = c.bgSurface, color = c.onSurfaceVariant)
+                    if (word != null) JArabic(word, t.arabicQuranM, if (locked) c.onSurfaceVariant else c.onSurface)
                 }
             }
         }
@@ -413,7 +410,7 @@ fun LessonScreen() {
     val api = LocalApi.current
     val c = Jawhar.colors
     val t = Jawhar.type
-    val lessonId = nav.currentArg as? Int
+    val lessonId = remember { nav.currentArg as? Int }
     val scope = rememberCoroutineScope()
 
     var detail by remember { mutableStateOf<LessonDetailResponseDto?>(null) }
@@ -460,18 +457,8 @@ fun LessonScreen() {
     }
 
     val lesson = detail!!
-    val content = lesson.content
-    val root = content["root"]?.jsonPrimitive?.contentOrNull ?: lesson.root ?: "—"
-    val occurrences = content["occurrences"]?.jsonPrimitive?.intOrNull
-    val forms = (content["forms"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
-    val example = content["example"] as? JsonObject
-    val exampleText = example?.get("text_uthmani")?.jsonPrimitive?.contentOrNull
-    val exampleTranslation = example?.get("translation_en")?.jsonPrimitive?.contentOrNull
-    val exampleRef = run {
-        val s = example?.get("surah_number")?.jsonPrimitive?.intOrNull
-        val a = example?.get("ayah_number")?.jsonPrimitive?.intOrNull
-        if (s != null && a != null) "$s:$a" else null
-    }
+    val content = remember(lesson) { lesson.vocabularyContent() }
+    val (lessonName, _) = lessonTitle(lesson.title)
 
     if (completed) {
         Page(back = false, cta = {
@@ -480,7 +467,7 @@ fun LessonScreen() {
                 JButton("Back to path", { nav.go(Dest.Learn) }, style = JButtonStyle.Neutral)
             }
         }) {
-            JCenterState(JI.Trophy, c.successContainer, c.success, "Lesson complete", lesson.title)
+            JCenterState(JI.Trophy, c.successContainer, c.success, "Lesson complete", lessonName)
             JStatTile(JI.Bolt, "+$completionXp", "XP earned", c.accentContainer, c.onAccentContainer, Modifier.fillMaxWidth())
             result?.let { r ->
                 JStatTile(JI.Target, "${r.correct}/${r.total}", "Quiz score", c.primaryContainer, c.onPrimaryContainer, Modifier.fillMaxWidth())
@@ -491,7 +478,7 @@ fun LessonScreen() {
 
     if (result != null) {
         val r = result!!
-        Page(title = lesson.title, cta = {
+        Page(title = lessonName, cta = {
             JButton(if (completing) "Completing..." else "Complete lesson", {
                 scope.launch {
                     completing = true
@@ -510,12 +497,7 @@ fun LessonScreen() {
         }) {
             BigTitle(if (r.passed) "Quiz passed" else "Quiz finished", "${r.correct}/${r.total} correct")
             JTag(if (r.passed) "Passed" else "Keep practicing", background = if (r.passed) c.successContainer else c.accentContainer, color = c.onSurface)
-            r.results.forEach { item ->
-                Column(Modifier.fillMaxWidth().clip(SquircleShape(24.dp)).background(if (item.correct) c.successContainer else c.errorContainer).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    JText(if (item.correct) "Correct" else "Incorrect", t.titleS, c.onSurface)
-                    JText(item.explanation, t.bodyM, c.onSurfaceVariant)
-                }
-            }
+            r.results.forEach { VocabularyResultRow(it) }
         }
         return
     }
@@ -524,7 +506,8 @@ fun LessonScreen() {
     if (activeQuiz != null) {
         val q = activeQuiz.questions[quizIndex]
         val picked = answers[q.index]
-        Page(title = lesson.title, overlay = { TopProgress((quizIndex + 1).toFloat() / activeQuiz.total, "${quizIndex + 1} / ${activeQuiz.total}") }, cta = {
+        val scroll = remember(quizIndex) { ScrollState(0) }
+        Page(backIcon = JI.Close, scrollState = scroll, overlay = { TopProgress((quizIndex + 1).toFloat() / activeQuiz.total, "${quizIndex + 1} / ${activeQuiz.total}") }, cta = {
             if (picked == null) {
                 JButton("Choose an answer", {}, enabled = false)
             } else if (quizIndex < activeQuiz.questions.lastIndex) {
@@ -547,62 +530,27 @@ fun LessonScreen() {
                 }, enabled = !submitting)
             }
         }) {
-            JText(q.prompt, t.headlineM, c.onSurface)
-            q.word?.let { JArabic(it, t.arabicWordL, c.onSurface) }
-            q.verse_text_uthmani?.let {
-                JCard(Modifier.fillMaxWidth(), padding = 16.dp) { JArabic(it, t.arabicQuranM, c.onSurface) }
-            }
-            q.options.forEachIndexed { i, opt ->
-                val state = when {
-                    picked == null -> JQuizState.Default
-                    picked == opt.id -> JQuizState.Selected
-                    else -> JQuizState.Default
-                }
-                JQuizOption(opt.text, listOf("A", "B", "C", "D", "E")[i % 5], state, { if (picked == null) answers = answers + (q.index to opt.id) }, arabic = true)
-            }
+            VocabularyQuestionContent(q, picked) { answers = answers + (q.index to it) }
         }
         return
     }
 
-    Page(title = lesson.title, cta = {
+    Page(title = lessonName, cta = {
         JButton("Start quiz", {
             scope.launch {
                 try {
                     quiz = api.pathStartQuiz(lesson.id)
                     quizIndex = 0
                     answers = emptyMap()
-                } catch (_: Exception) {
-                    error = "Could not start quiz."
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    error = extractErrorMessage(e, "Could not start the quiz.")
                 }
             }
         })
     }) {
-        HeroCard(color = c.primaryContainer, starColor = c.primary, stars = listOf(StarSpec(330.dp, 20.dp, 220.dp, 0.2f))) {
-            JText("ROOT", t.labelS, c.onPrimaryContainer)
-            JArabic(root, t.arabicWordXL, c.onSurface)
-            occurrences?.let { JText("$it occurrences in the Quran", t.bodyM, c.onSurfaceVariant) }
-        }
-        SectionTitle("Common forms")
-        forms.forEach { form ->
-            val text = form["text_uthmani"]?.jsonPrimitive?.contentOrNull ?: return@forEach
-            val gloss = form["gloss"]?.jsonPrimitive?.contentOrNull ?: ""
-            val count = form["count"]?.jsonPrimitive?.intOrNull
-            Row(Modifier.fillMaxWidth().clip(SquircleShape(24.dp)).background(c.bgSurfaceVariant).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    JText(gloss, t.titleS, c.onSurface)
-                    count?.let { JText("$it occurrences", t.bodyS, c.onSurfaceVariant) }
-                }
-                JArabic(text, t.arabicTitle, c.onSurface)
-            }
-        }
-        if (exampleText != null) {
-            SectionTitle("Example from the Quran")
-            JCard(Modifier.fillMaxWidth(), padding = 20.dp) {
-                exampleRef?.let { JText(it, t.labelM, c.onSurfaceSubtle) }
-                JArabic(exampleText, t.arabicQuranM, c.onSurface)
-                exampleTranslation?.let { JText(it, t.bodyM, c.onSurfaceVariant) }
-            }
-        }
+        VocabularyLessonContent(lesson, content)
     }
 }
 

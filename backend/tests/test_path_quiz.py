@@ -9,8 +9,8 @@ from app.services.lesson_seed import seed_lessons
 
 TINY_BANDS = {
     "beginner": (1, 2),
-    "intermediate": (3, 3),
-    "advanced": (4, 4),
+    "intermediate": (3, 8),
+    "advanced": (9, 30),
 }
 
 

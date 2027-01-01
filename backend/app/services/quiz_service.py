@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
@@ -16,7 +16,6 @@ from app.models.deck import LESSON_DECK_PREFIX, Deck
 from app.models.path import (
     AssessmentAttempt,
     Lesson,
-    LessonWord,
     QuizAnswer,
     QuizAttempt,
     UserLesson,
@@ -32,6 +31,8 @@ from app.schemas.path import (
     QuizStartResponse,
     QuizSubmitResponse,
     QuizType,
+    QuizVerse,
+    QuizVerseWord,
 )
 from app.schemas.srs import SRSCardCreate
 from app.services.frequency_service import PLACEHOLDER_ROOT, FrequencyService
@@ -45,16 +46,18 @@ from app.services.path_service import (
 )
 from app.services.progress_service import ProgressService
 from app.services.srs_service import SRSService
+from app.services.vocabulary_quiz import (
+    GAP,
+    Entry,
+    VocabularyQuestion,
+    VocabularyQuizError,
+    build_quiz,
+    lesson_entries,
+)
 
 logger = get_logger("services.quiz")
 
-LESSON_QUESTION_TYPES: tuple[QuizType, ...] = (
-    "root",
-    "meaning",
-    "fill_blank",
-    "pos",
-    "root",
-)
+NEARBY_LESSONS = 12
 OPTIONS_PER_QUESTION = 4
 MAX_CANDIDATE_ROWS = 5000
 XP_PER_CORRECT = 2
@@ -78,6 +81,8 @@ ITEM_TYPE_BY_QUIZ: dict[QuizType, str] = {
     "meaning": "vocabulary",
     "fill_blank": "verse_fill_blank",
     "pos": "grammar_rule",
+    "word": "vocabulary",
+    "root_family": "root",
 }
 
 PROMPTS: dict[QuizType, str] = {
@@ -104,6 +109,15 @@ def locate_token(verse_text: str, word_text: str) -> int | None:
     if len(near) == 1:
         return near[0] + 1
     return None
+
+
+def verse_with_gap(generated: GeneratedQuestion) -> str | None:
+    """Return the verse with its hidden word replaced, so the answer is not sent."""
+    if generated.verse_text_uthmani is None or generated.hidden_position is None:
+        return None
+    tokens = generated.verse_text_uthmani.split()
+    tokens[generated.hidden_position - 1] = GAP
+    return " ".join(tokens)
 
 
 def placement_for_score(score: int) -> str:
@@ -606,82 +620,6 @@ class QuizService:
         ).scalars().all()
         return {verse.id: verse for verse in rows}
 
-    async def _lesson_forms(self, lesson: Lesson) -> list[Word]:
-        rows = (
-            await self.db.execute(
-                select(Word)
-                .join(LessonWord, LessonWord.word_id == Word.id)
-                .where(
-                    LessonWord.lesson_id == lesson.id,
-                    LessonWord.kind == "form",
-                )
-                .order_by(LessonWord.sort_order.asc(), Word.id.asc())
-            )
-        ).scalars().all()
-        forms = list({word.id: word for word in rows}.values())
-        if forms:
-            return forms
-        if lesson.root is None:
-            return []
-        fallback = (
-            await self.db.execute(
-                select(Word)
-                .where(Word.root == lesson.root)
-                .order_by(Word.id.asc())
-                .limit(20)
-            )
-        ).scalars().all()
-        return list({word.id: word for word in fallback}.values())
-
-    async def _fill_anchor(
-        self, forms: list[Word], lesson: Lesson
-    ) -> tuple[Word, int, str] | None:
-        refs = await self._verse_refs({word.verse_id for word in forms})
-        for word in forms:
-            ref = refs.get(word.verse_id)
-            if ref is None:
-                continue
-            position = locate_token(ref[2], word.text_uthmani)
-            if position is not None:
-                return word, position, ref[2]
-
-        if lesson.root is None:
-            return None
-        extra = (
-            await self.db.execute(
-                select(Word)
-                .where(Word.root == lesson.root)
-                .order_by(Word.id.asc())
-                .limit(50)
-            )
-        ).scalars().all()
-        extra_refs = await self._verse_refs(
-            {word.verse_id for word in extra}
-        )
-        for word in extra:
-            ref = extra_refs.get(word.verse_id)
-            if ref is None:
-                continue
-            position = locate_token(ref[2], word.text_uthmani)
-            if position is not None:
-                return word, position, ref[2]
-        return None
-
-    def _word_for(
-        self, forms: list[Word], qtype: QuizType, offset: int
-    ) -> Word:
-        ordered = forms[offset:] + forms[:offset]
-        for word in ordered:
-            if qtype == "meaning" and not word.translation_en:
-                continue
-            if qtype == "pos" and word.pos_tag not in POS_LABELS:
-                continue
-            return word
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Lesson words lack the corpus data this quiz needs",
-        )
-
     @staticmethod
     def _anchor(
         word: Word,
@@ -727,7 +665,7 @@ class QuizService:
                 if generated.type == "fill_blank"
                 else None
             ),
-            verse_text_uthmani=generated.verse_text_uthmani,
+            verse_text_uthmani=verse_with_gap(generated),
             hidden_position=generated.hidden_position,
         )
 
@@ -746,65 +684,103 @@ class QuizService:
             "verse_id": generated.verse_id,
         }
 
+    @staticmethod
+    def _vocabulary_question(item: VocabularyQuestion, index: int) -> QuizQuestion:
+        verse = None
+        position = None
+        gap_text = None
+        if item.example is not None:
+            words = item.example["words"]
+            position = next(
+                place
+                for place, word in enumerate(words, start=1)
+                if word["word_id"] == item.example["word_id"]
+            )
+            verse = QuizVerse(
+                surah_number=item.example["surah_number"],
+                ayah_number=item.example["ayah_number"],
+                translation_en=item.example["translation_en"] if item.hides_word else None,
+                words=[
+                    QuizVerseWord(word_id=None, text_uthmani=None)
+                    if item.hides_word and place == position
+                    else QuizVerseWord(**word)
+                    for place, word in enumerate(words, start=1)
+                ],
+            )
+            gap_text = " ".join(word.text_uthmani or GAP for word in verse.words)
+        return QuizQuestion(
+            index=index,
+            type=item.type,
+            prompt=item.prompt,
+            options=[QuizOption(id=text, text=text) for text in item.options],
+            word=None,
+            word_id=item.word_id if item.type == "meaning" else None,
+            verse_id=item.example["verse_id"] if item.example else None,
+            verse_text_uthmani=gap_text if item.hides_word else None,
+            hidden_position=position if item.hides_word else None,
+            verse=verse,
+            highlight_word_id=item.word_id if item.type == "meaning" else None,
+        )
+
+    async def _nearby_entries(self, lesson: Lesson) -> tuple[list[Entry], list[Entry]]:
+        """Return words of the lessons just before and after this one."""
+        level_rank = case({"beginner": 0, "intermediate": 1}, value=Lesson.level, else_=2)
+        ids = list(
+            (
+                await self.db.execute(
+                    select(Lesson.id)
+                    .where(Lesson.module == lesson.module, Lesson.visible.is_(True))
+                    .order_by(level_rank, Lesson.sequence)
+                )
+            ).scalars()
+        )
+        place = ids.index(lesson.id) if lesson.id in ids else 0
+        start = max(0, min(place - NEARBY_LESSONS, len(ids) - 2 * NEARBY_LESSONS - 1))
+        window = ids[start : start + 2 * NEARBY_LESSONS + 1]
+        rows = (
+            await self.db.execute(
+                select(Lesson.id, Lesson.root, Lesson.content_json["forms"]).where(
+                    Lesson.id.in_(window)
+                )
+            )
+        ).all()
+        found = {
+            lesson_id: lesson_entries({"root": root, "forms": forms or []})
+            for lesson_id, root, forms in rows
+        }
+        earlier = [e for i in window if ids.index(i) < place for e in found.get(i, [])]
+        later = [e for i in window if ids.index(i) > place for e in found.get(i, [])]
+        return earlier, later
+
     async def build_lesson_questions(
         self, lesson: Lesson, *, seed: int
     ) -> tuple[list[QuizQuestion], list[dict[str, Any]]]:
-        forms = await self._lesson_forms(lesson)
-        if not forms:
+        if not lesson.content_json.get("words"):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Lesson has no corpus words to quiz",
+                detail="This lesson needs refreshing; run scripts/seed_lessons.py",
             )
-
-        fill = await self._fill_anchor(forms, lesson)
-        if fill is None:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="No locatable verse token for this lesson",
-            )
-        fill_word, fill_position, _ = fill
-
-        specs: list[tuple[QuizType, Word, int | None]] = []
-        for index, qtype in enumerate(LESSON_QUESTION_TYPES, start=1):
-            if qtype == "fill_blank":
-                specs.append((qtype, fill_word, fill_position))
-            else:
-                specs.append(
-                    (qtype, self._word_for(forms, qtype, index - 1), None)
-                )
-
-        refs = await self._verse_refs(
-            {word.verse_id for _, word, _ in specs}
-        )
-        slots = [
-            QuizSlot(
-                type=qtype,
-                anchor=self._anchor(word, refs[word.verse_id], position),
-            )
-            for qtype, word, position in specs
-        ]
-        roots, glosses, word_texts = await self._candidates()
+        earlier, later = await self._nearby_entries(lesson)
         try:
-            generated = generate_quiz(
-                slots,
-                roots=roots,
-                glosses=glosses,
-                word_texts=word_texts,
-                seed=seed,
-            )
-        except QuizGenerationError as exc:
+            built = build_quiz(lesson.content_json, earlier, later, random.Random(seed))
+        except VocabularyQuizError as exc:
             raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=str(exc),
+                status_code=status.HTTP_409_CONFLICT, detail=str(exc)
             ) from exc
-
         questions = [
-            self._public_question(question, index)
-            for index, question in enumerate(generated, start=1)
+            self._vocabulary_question(item, index) for index, item in enumerate(built, start=1)
         ]
         key = [
-            self._answer_key(question, index)
-            for index, question in enumerate(generated, start=1)
+            {
+                "index": index,
+                "item_type": item.type,
+                "correct_option_id": item.answer,
+                "explanation": item.explanation,
+                "word_id": item.word_id,
+                "verse_id": item.example["verse_id"] if item.example else None,
+                "gloss": item.gloss,
+            }
+            for index, item in enumerate(built, start=1)
         ]
         return questions, key
 
@@ -1056,9 +1032,9 @@ class QuizService:
 
     @staticmethod
     def _card_back(qtype: QuizType, word: Word) -> tuple[str | None, str | None]:
-        if qtype == "root":
+        if qtype in ("root", "root_family"):
             return word.root, "root"
-        if qtype == "meaning":
+        if qtype in ("meaning", "word"):
             return word.translation_en, "meaning"
         if qtype == "fill_blank":
             return word.translation_en, "fill in the verse"
@@ -1132,6 +1108,8 @@ class QuizService:
             if word is None:
                 continue
             back, hint = self._card_back(qtype, word)
+            if qtype not in ("root", "root_family", "pos") and item.get("gloss"):
+                back = str(item["gloss"])
             if not back:
                 continue
             verse = verses.get(word.verse_id)

@@ -61,6 +61,10 @@ ROOTS = (
 )
 POS = ("N", "ADJ", "PN", "V")
 FORMS_PER_ROOT = 3
+GLOSSES = (
+    "knowledge", "writing", "pen", "light", "door", "judgement", "mercy", "praise",
+    "hearing", "sight", "speech", "work", "making", "remembrance", "thanks", "patience",
+)
 
 
 @pytest.fixture
@@ -89,7 +93,7 @@ async def demo_corpus(db_session: AsyncSession) -> None:
                     position=len(tokens),
                     text_uthmani=token,
                     text_imlaei=token,
-                    translation_en=f"{root} gloss {form_index + 1}",
+                    translation_en=f"{GLOSSES[root_index]} {form_index + 1}",
                     root=root,
                     lemma=f"{root} lemma {form_index + 1}",
                     pos_tag=POS[(root_index + form_index) % len(POS)],

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.deck import Deck
 from app.models.path import Lesson, QuizAttempt
+from app.models.quran import Verse, Word
 from app.models.srs import SRSCard
 from app.models.user import User
 from app.services.lesson_seed import seed_lessons
@@ -14,8 +15,8 @@ from app.services.quiz_service import QuizService
 
 TINY_BANDS = {
     "beginner": (1, 2),
-    "intermediate": (3, 3),
-    "advanced": (4, 4),
+    "intermediate": (3, 8),
+    "advanced": (9, 30),
 }
 
 
@@ -105,11 +106,16 @@ async def test_wrong_answers_create_cards_in_lesson_source_deck(
         "root",
         "vocabulary",
         "verse_fill_blank",
-        "grammar_rule",
     }
     assert all(card.front and card.back for card in cards)
     assert all(card.surah_number == 1 for card in cards)
-    assert {card.ayah_number for card in cards} == {1}
+    for card in cards:
+        word = await db_session.get(Word, card.word_id)
+        assert word is not None
+        verse = await db_session.get(Verse, word.verse_id)
+        assert verse is not None
+        assert card.front == word.text_uthmani
+        assert card.ayah_number == verse.ayah_number
 
 
 async def test_correct_answers_create_no_cards(

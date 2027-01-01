@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import aliased, defer
 
 from app.core.logging import get_logger
 from app.models.path import (
@@ -58,6 +58,7 @@ class PathService:
         rows = (
             await self.db.execute(
                 select(Lesson)
+                .options(defer(Lesson.content_json))
                 .where(Lesson.level == level, Lesson.visible.is_(True))
                 .order_by(Lesson.sequence.asc(), Lesson.id.asc())
             )
@@ -197,6 +198,7 @@ class PathService:
                 select(Lesson, LessonWord, Word)
                 .join(Lesson, LessonWord.lesson_id == Lesson.id)
                 .join(Word, LessonWord.word_id == Word.id)
+                .options(defer(Lesson.content_json))
                 .where(
                     Lesson.id.in_([card.id for card in candidates]),
                     Lesson.level == user.level,

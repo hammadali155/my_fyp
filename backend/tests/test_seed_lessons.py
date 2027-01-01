@@ -1,118 +1,150 @@
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.path import Lesson, LessonPrerequisite, LessonWord
+from app.models.quran import Verse, Word
 from app.services.lesson_seed import seed_lessons
 
 TINY_BANDS = {
     "beginner": (1, 2),
-    "intermediate": (3, 3),
-    "advanced": (4, 4),
+    "intermediate": (3, 8),
+    "advanced": (9, 30),
 }
+LEVELS = ("beginner", "intermediate", "advanced")
 
 
-async def test_seed_creates_lessons_from_corpus_rows(
-    db_session: AsyncSession, seed_quran_data: None
+async def _seed(db: AsyncSession) -> list[Lesson]:
+    await seed_lessons(db, bands=TINY_BANDS, min_occurrences=1)
+    await db.commit()
+    db.expire_all()
+    lessons = (
+        await db.execute(select(Lesson).where(Lesson.visible.is_(True)))
+    ).scalars().all()
+    return sorted(lessons, key=lambda item: (LEVELS.index(item.level), item.sequence))
+
+
+async def test_most_frequent_word_is_the_first_lesson(
+    db_session: AsyncSession, seed_quiz_data: None
 ) -> None:
-    result = await seed_lessons(
-        db_session, bands=TINY_BANDS, min_occurrences=1
+    lessons = await _seed(db_session)
+
+    first = lessons[0]
+    assert first.root == "كتب"
+    assert (first.level, first.sequence) == ("beginner", 1)
+    assert first.title == "A written book · كِتَابٌ"
+    assert first.content_json["rank"] == 1
+    assert first.content_json["occurrences"] == 2
+    assert first.content_json["root_letters"] == "ك ت ب"
+    assert [lesson.content_json["rank"] for lesson in lessons] == list(
+        range(1, len(lessons) + 1)
+    )
+
+
+async def test_every_word_has_an_ayah_taken_from_the_corpus(
+    db_session: AsyncSession, seed_quiz_data: None
+) -> None:
+    lessons = await _seed(db_session)
+
+    for lesson in lessons:
+        for word in lesson.content_json["words"]:
+            assert word["examples"]
+            for example in word["examples"]:
+                verse = await db_session.get(Verse, example["verse_id"])
+                target = await db_session.get(Word, example["word_id"])
+                assert verse is not None and target is not None
+                assert example["text_uthmani"] == verse.text_uthmani
+                assert example["translation_en"] == verse.translation_en
+                assert target.verse_id == verse.id
+                assert " ".join(w["text_uthmani"] for w in example["words"]) == (
+                    verse.text_uthmani
+                )
+
+
+async def test_ayah_that_differs_from_its_words_is_never_shown(
+    db_session: AsyncSession, seed_quiz_data: None
+) -> None:
+    lessons = await _seed(db_session)
+
+    assert "حمد" not in {lesson.root for lesson in lessons}
+
+
+async def test_lesson_words_follow_the_lesson_content(
+    db_session: AsyncSession, seed_quiz_data: None
+) -> None:
+    for lesson in await _seed(db_session):
+        rows = (
+            await db_session.execute(
+                select(LessonWord)
+                .where(LessonWord.lesson_id == lesson.id)
+                .order_by(LessonWord.sort_order)
+            )
+        ).scalars().all()
+        assert {row.kind for row in rows} == {"form"}
+        assert [row.word_id for row in rows] == [
+            word["word_id"] for word in lesson.content_json["words"]
+        ]
+
+
+async def test_each_lesson_requires_the_one_before_it(
+    db_session: AsyncSession, seed_quiz_data: None
+) -> None:
+    lessons = await _seed(db_session)
+    links = (await db_session.execute(select(LessonPrerequisite))).scalars().all()
+
+    assert {(link.lesson_id, link.requires_lesson_id) for link in links} == {
+        (current.id, previous.id)
+        for previous, current in zip(lessons, lessons[1:], strict=False)
+    }
+
+
+async def test_seeding_again_changes_nothing(
+    db_session: AsyncSession, seed_quiz_data: None
+) -> None:
+    async def snapshot() -> list[tuple[int, str, str, int]]:
+        return [(x.id, x.title, x.level, x.sequence) for x in await _seed(db_session)]
+
+    first = await snapshot()
+    words = select(func.count()).select_from(LessonWord)
+    before = (await db_session.execute(words)).scalar_one()
+
+    assert await snapshot() == first
+    assert (await db_session.execute(words)).scalar_one() == before
+
+
+async def test_reordering_keeps_lesson_ids_and_hidden_choice(
+    db_session: AsyncSession, seed_quiz_data: None
+) -> None:
+    before = {lesson.root: lesson.id for lesson in await _seed(db_session)}
+    await db_session.execute(
+        update(Lesson).where(Lesson.root == "نور").values(visible=False)
+    )
+    await db_session.execute(
+        update(Word).where(Word.root.in_(["كتب", "بوب"])).values(root="بوب")
     )
     await db_session.commit()
 
-    lessons = (
-        await db_session.execute(select(Lesson).order_by(Lesson.id))
-    ).scalars().all()
-    assert result["lessons"] == 4
-    assert [lesson.root for lesson in lessons] == ["رحم", "اله", "حمد", "سمو"]
-    assert [lesson.level for lesson in lessons] == [
-        "beginner",
-        "beginner",
-        "intermediate",
-        "advanced",
-    ]
-    assert [lesson.sequence for lesson in lessons] == [1, 2, 1, 1]
+    lessons = await _seed(db_session)
+    after = {lesson.root: lesson.id for lesson in lessons}
 
-    first = lessons[0]
-    assert first.title == "Root رحم"
-    assert first.content_json["occurrences"] == 2
-    assert first.content_json["forms"]
-    assert first.content_json["example"]["surah_number"] == 1
-    assert first.content_json["example"]["ayah_number"] == 1
-    assert first.content_json["example"]["translation_en"]
+    assert lessons[0].root == "بوب"
+    assert "نور" not in after
+    assert all(before[root] == lesson_id for root, lesson_id in after.items())
 
 
-async def test_seed_writes_form_and_example_words(
-    db_session: AsyncSession, seed_quran_data: None
+async def test_lesson_without_words_is_hidden_until_it_returns(
+    db_session: AsyncSession, seed_quiz_data: None
 ) -> None:
-    await seed_lessons(db_session, bands=TINY_BANDS, min_occurrences=1)
+    before = {lesson.root: lesson.id for lesson in await _seed(db_session)}
+    await db_session.execute(update(Word).where(Word.root == "قلم").values(root=None))
     await db_session.commit()
+    assert "قلم" not in {lesson.root for lesson in await _seed(db_session)}
 
-    first = (
-        await db_session.execute(select(Lesson).where(Lesson.root == "رحم"))
-    ).scalar_one()
-    rows = (
-        await db_session.execute(
-            select(LessonWord).where(LessonWord.lesson_id == first.id)
-        )
-    ).scalars().all()
-    kinds = {row.kind for row in rows}
-    assert kinds == {"form", "example"}
-    assert {row.word_id for row in rows} <= {1, 2, 3, 4, 5}
-
-
-async def test_seed_chains_prerequisites_in_band_order(
-    db_session: AsyncSession, seed_quran_data: None
-) -> None:
-    await seed_lessons(db_session, bands=TINY_BANDS, min_occurrences=1)
+    await db_session.execute(
+        update(Word).where(Word.lemma == "قَلَم").values(root="قلم")
+    )
     await db_session.commit()
+    after = {lesson.root: lesson.id for lesson in await _seed(db_session)}
 
-    lessons = (
-        await db_session.execute(select(Lesson).order_by(Lesson.id))
-    ).scalars().all()
-    prereqs = (
-        await db_session.execute(select(LessonPrerequisite))
-    ).scalars().all()
-    assert len(prereqs) == len(lessons) - 1
-    pairs = {(p.lesson_id, p.requires_lesson_id) for p in prereqs}
-    for previous, current in zip(lessons, lessons[1:], strict=False):
-        assert (current.id, previous.id) in pairs
-
-
-async def test_seed_is_idempotent(
-    db_session: AsyncSession, seed_quran_data: None
-) -> None:
-    await seed_lessons(db_session, bands=TINY_BANDS, min_occurrences=1)
-    await db_session.commit()
-    await seed_lessons(db_session, bands=TINY_BANDS, min_occurrences=1)
-    await db_session.commit()
-
-    lesson_count = (
-        await db_session.execute(select(func.count()).select_from(Lesson))
-    ).scalar_one()
-    prereq_count = (
-        await db_session.execute(select(func.count()).select_from(LessonPrerequisite))
-    ).scalar_one()
-    word_count = (
-        await db_session.execute(select(func.count()).select_from(LessonWord))
-    ).scalar_one()
-    assert lesson_count == 4
-    assert prereq_count == 3
-    assert word_count > 0
-
-    first = (
-        await db_session.execute(select(Lesson).where(Lesson.root == "رحم"))
-    ).scalar_one()
-    rows = (
-        await db_session.execute(
-            select(func.count()).select_from(LessonWord).where(
-                LessonWord.lesson_id == first.id
-            )
-        )
-    ).scalar_one()
-    assert rows == len({(r.kind, r.word_id) for r in (
-        await db_session.execute(
-            select(LessonWord).where(LessonWord.lesson_id == first.id)
-        )
-    ).scalars().all()})
+    assert after["قلم"] == before["قلم"]

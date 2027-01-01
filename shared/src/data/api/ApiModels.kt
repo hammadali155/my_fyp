@@ -721,6 +721,44 @@ data class LessonDetailResponseDto(
 )
 
 @Serializable
+data class QuizVerseWordDto(
+    val word_id: Int? = null,
+    val text_uthmani: String? = null,
+)
+
+@Serializable
+data class QuizVerseDto(
+    val surah_number: Int,
+    val ayah_number: Int,
+    val word_id: Int? = null,
+    val translation_en: String? = null,
+    val words: List<QuizVerseWordDto> = emptyList(),
+)
+
+@Serializable
+data class VocabularyWordDto(
+    val word_id: Int,
+    val text_uthmani: String,
+    val gloss: String? = null,
+    val description: String? = null,
+    val count: Int? = null,
+    val examples: List<QuizVerseDto> = emptyList(),
+)
+
+@Serializable
+data class VocabularyContentDto(
+    val root: String? = null,
+    val root_letters: String? = null,
+    val occurrences: Int? = null,
+    val surah_count: Int? = null,
+    val percent_of_quran: Double? = null,
+    val words: List<VocabularyWordDto> = emptyList(),
+    val forms: List<VocabularyWordDto> = emptyList(),
+) {
+    val taught: List<VocabularyWordDto> get() = words.ifEmpty { forms }
+}
+
+@Serializable
 data class QuizOptionDto(
     val id: String,
     val text: String,
@@ -737,6 +775,8 @@ data class QuizQuestionDto(
     val verse_id: Int? = null,
     val verse_text_uthmani: String? = null,
     val hidden_position: Int? = null,
+    val verse: QuizVerseDto? = null,
+    val highlight_word_id: Int? = null,
 )
 
 @Serializable

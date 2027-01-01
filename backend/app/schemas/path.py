@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from app.schemas.srs import SRSStatsResponse
 
 LessonStatus = Literal["locked", "available", "in_progress", "completed"]
-QuizType = Literal["root", "meaning", "fill_blank", "pos"]
+QuizType = Literal["root", "meaning", "fill_blank", "pos", "word", "root_family"]
 
 
 class LessonCard(BaseModel):
@@ -107,6 +107,18 @@ class LessonDetailResponse(BaseModel):
     status: LessonStatus
 
 
+class QuizVerseWord(BaseModel):
+    word_id: int | None
+    text_uthmani: str | None
+
+
+class QuizVerse(BaseModel):
+    surah_number: int
+    ayah_number: int
+    translation_en: str | None = None
+    words: list[QuizVerseWord]
+
+
 class QuizOption(BaseModel):
     id: str
     text: str
@@ -122,6 +134,8 @@ class QuizQuestion(BaseModel):
     verse_id: int | None = None
     verse_text_uthmani: str | None = None
     hidden_position: int | None = None
+    verse: QuizVerse | None = None
+    highlight_word_id: int | None = None
 
 
 class QuizStartResponse(BaseModel):
