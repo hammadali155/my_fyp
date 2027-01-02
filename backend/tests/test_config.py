@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from app.core.config import Settings
+import pytest
+from alembic.config import Config
+
+from app.core.config import Settings, escape_percent
 
 
 def settings_for(url: str) -> Settings:
@@ -68,3 +72,38 @@ async def test_startup_leaves_postgres_tables_to_migrations(monkeypatch) -> None
     monkeypatch.setattr(session, "engine", Engine())
     monkeypatch.setattr(session, "_settings", settings_for("postgresql://u:p@host:5432/db"))
     await session.init_db()
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("*", ["*"]),
+        ('["*"]', ["*"]),
+        ("https://a.com, https://b.com", ["https://a.com", "https://b.com"]),
+        ('["https://a.com"]', ["https://a.com"]),
+    ],
+)
+def test_cors_origins_can_be_typed_plainly(monkeypatch, value: str, expected: list[str]) -> None:
+    monkeypatch.setenv("CORS_ORIGINS", value)
+    assert Settings(_env_file=None).cors_origins == expected
+
+
+def test_database_url_ignores_pasted_quotes_and_spaces(monkeypatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", ' "postgresql://u:p@host:5432/db" ')
+    assert Settings(_env_file=None).database_url_asyncpg == "postgresql+asyncpg://u:p@host:5432/db"
+
+
+def test_migrations_accept_a_percent_sign_in_the_password() -> None:
+    url = "postgresql+asyncpg://u:p%40ss@host/db"
+    config = Config()
+    config.set_main_option("sqlalchemy.url", escape_percent(url))
+    assert config.get_main_option("sqlalchemy.url") == url
+    env = (Path(__file__).parents[1] / "alembic" / "env.py").read_text("utf-8")
+    assert "escape_percent(settings.database_url_asyncpg)" in env
+
+
+def test_public_default_secret_is_reported(monkeypatch) -> None:
+    monkeypatch.delenv("JWT_SECRET", raising=False)
+    assert Settings(_env_file=None).uses_default_secret
+    monkeypatch.setenv("JWT_SECRET", "something-private")
+    assert not Settings(_env_file=None).uses_default_secret

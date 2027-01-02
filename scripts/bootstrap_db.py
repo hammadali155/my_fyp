@@ -184,9 +184,11 @@ def main() -> None:
         run_step("backfill_word_translations.py", *corpus)
         run_step("ingest_nahw.py", *corpus)
         run_step("backfill_nahw_syntax.py", *corpus)
+        run_step("seed_word_parts.py")
 
     if args.force or need_quran or not lessons_done:
         run_step("seed_lessons.py")
+        run_step("seed_curriculum.py")
 
     if before["users"] > 0:
         run_step("seed_default_deck.py")  # gives existing users their starter deck

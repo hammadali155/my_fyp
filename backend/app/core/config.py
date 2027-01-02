@@ -1,11 +1,20 @@
 from __future__ import annotations
 
+import json
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+DEFAULT_JWT_SECRET = "CHANGE-ME-in-production"
+
+
+def escape_percent(url: str) -> str:
+    """Escape a URL for Alembic's config, which treats % as a placeholder."""
+    return url.replace("%", "%%")
 
 
 class Settings(BaseSettings):
@@ -21,12 +30,12 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite+aiosqlite:///./jawhar.db"
 
-    jwt_secret: str = "CHANGE-ME-in-production"
+    jwt_secret: str = DEFAULT_JWT_SECRET
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 7
 
-    cors_origins: list[str] = ["*"]
+    cors_origins: Annotated[list[str], NoDecode] = ["*"]
 
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.5-flash-lite"
@@ -58,6 +67,25 @@ class Settings(BaseSettings):
 
     log_level: str = "INFO"
     log_json: bool = False
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _read_origins(cls, value: object) -> object:
+        """Accept a JSON list, a comma-separated list or a single origin."""
+        if not isinstance(value, str):
+            return value
+        if value.strip().startswith("["):
+            return json.loads(value)
+        return [item.strip() for item in value.split(",") if item.strip()]
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _trim_url(cls, value: object) -> object:
+        return value.strip().strip("\"'").strip() if isinstance(value, str) else value
+
+    @property
+    def uses_default_secret(self) -> bool:
+        return self.jwt_secret == DEFAULT_JWT_SECRET
 
     @property
     def project_root(self) -> Path:

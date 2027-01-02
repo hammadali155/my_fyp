@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 import app.models  # noqa: F401 - ensure all models are registered
 from alembic import context
-from app.core.config import get_settings
+from app.core.config import escape_percent, get_settings
 from app.db.base import Base
 
 # this is the Alembic Config object, which provides
@@ -26,7 +26,7 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.database_url_asyncpg)
+config.set_main_option("sqlalchemy.url", escape_percent(settings.database_url_asyncpg))
 
 
 def run_migrations_offline() -> None:

@@ -23,6 +23,8 @@ logger = get_logger("main")
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("Initializing %s v%s", settings.app_name, settings.app_version)
+    if settings.uses_default_secret and not settings.is_sqlite:
+        logger.error("JWT_SECRET is not set: anyone could forge a login. Set it and redeploy.")
     await init_db()
     logger.info("Application startup complete")
     yield
