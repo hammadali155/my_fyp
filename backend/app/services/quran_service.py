@@ -6,7 +6,8 @@ from typing import cast
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.core.logging import get_logger
 from app.db.quran_metadata import JUZ_STARTS
@@ -73,6 +74,7 @@ class QuranService:
         page_number: int | None = None,
         page: int = 1,
         page_size: int = 20,
+        include_features: bool = True,
     ) -> tuple[list[Verse], int]:
         logger.debug(
             "Listing verses filter: surah_id=%s juz_number=%s page_number=%s page=%d page_size=%d",
@@ -83,7 +85,7 @@ class QuranService:
             page_size,
         )
 
-        base_stmt = select(Verse)
+        base_stmt = select(Verse, func.count().over())
         count_stmt = select(func.count(Verse.id))
 
         if surah_id is not None:
@@ -98,23 +100,27 @@ class QuranService:
             base_stmt = base_stmt.where(Verse.page_number == page_number)
             count_stmt = count_stmt.where(Verse.page_number == page_number)
 
-        total_res = await self.db.execute(count_stmt)
-        total = total_res.scalar_one()
-
+        words = selectinload(Verse.words)
+        if not include_features:
+            words = words.defer(Word.features_json)
         offset = (page - 1) * page_size
         stmt = (
-            base_stmt.options(selectinload(Verse.words))
+            base_stmt.options(words, joinedload(Verse.surah))
             .order_by(Verse.surah_id.asc(), Verse.ayah_number.asc())
             .offset(offset)
             .limit(page_size)
         )
 
-        result = await self.db.execute(stmt)
-        verses = list(result.scalars().all())
+        rows = (await self.db.execute(stmt)).all()
+        verses = [verse for verse, _ in rows]
+        total = rows[0][1] if rows else (await self.db.execute(count_stmt)).scalar_one()
 
         # Sort words in memory to ensure position order
         for v in verses:
             v.words.sort(key=lambda w: w.position)
+            if not include_features:
+                for word in v.words:
+                    set_committed_value(word, "features_json", None)
 
         logger.debug("Retrieved %d verses out of %d total", len(verses), total)
         return verses, total

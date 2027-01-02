@@ -56,6 +56,7 @@ import com.meher.jawhar.data.AppState
 import com.meher.jawhar.data.SubmitTracker
 import com.meher.jawhar.data.LocalApi
 import com.meher.jawhar.data.api.AuthApi
+import com.meher.jawhar.data.api.Session
 import com.meher.jawhar.data.api.extractErrorMessage
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
@@ -593,30 +594,112 @@ fun LogInScreen(error: Boolean = false) {
 @Composable
 fun ForgotPasswordScreen() {
     val nav = LocalNav.current
+    val api = LocalApi.current
+    var email by remember { mutableStateOf(Session.userEmail.orEmpty()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val submitTracker = remember { SubmitTracker() }
+
+    LaunchedEffect(submitTracker.requestId) {
+        if (submitTracker.requestId == 0) return@LaunchedEffect
+        error = null
+        try {
+            AuthApi.forgotPassword(api, email.trim())
+            nav.go(Dest.ResetSent, email.trim())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = extractErrorMessage(e, "Could not send the code. Check the email and try again.")
+        } finally {
+            submitTracker.finish()
+        }
+    }
+
     Page {
         CircleIcon(JI.Lock, Jawhar.colors.primaryContainer, Jawhar.colors.onPrimaryContainer)
-        BigTitle("Forgot your password?", "Enter the email you signed up with and we will send a reset link.")
-        StatefulField("Email", "", "you@example.com", trailing = JI.Mail, keyboardType = KeyboardType.Email)
-        JButton("Send reset link", { nav.go(Dest.ResetSent) })
-        JButton("Back to log in", { nav.back() }, style = JButtonStyle.Text)
+        BigTitle("Choose a new password", "Enter the email you signed up with and we will send you a 6 digit code.")
+        error?.let { JBanner(JBannerKind.Error, "Code not sent", it) }
+        JTextField(email, { email = it; error = null }, "Email", placeholder = "you@example.com", trailing = JI.Mail, keyboardType = KeyboardType.Email)
+        JButton(if (submitTracker.loading) "Sending..." else "Send code", { submitTracker.submit() }, enabled = !submitTracker.loading && email.isNotBlank())
+        JButton("Back", { nav.back() }, style = JButtonStyle.Text)
     }
 }
 
+private const val RESEND_SECONDS = 60
+private const val MIN_PASSWORD = 8
+
 @Composable
-fun ResetSentScreen() {
+fun ResetPasswordScreen() {
     val nav = LocalNav.current
-    StateScreen(
-        icon = JI.Mail,
-        tile = Jawhar.colors.primaryContainer,
-        tint = Jawhar.colors.primary,
-        title = "Check your inbox",
-        body = "We sent a reset link to meher@email.com. It expires in 30 minutes.",
-        primary = "Open email app",
-        secondary = "Resend link",
-        back = true,
-        onSecondary = {},
-        onPrimary = { nav.go(Dest.LogIn) },
-    )
+    val api = LocalApi.current
+    val scope = rememberCoroutineScope()
+    val email = remember { (nav.currentArg as? String).orEmpty() }
+    var code by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var done by remember { mutableStateOf(false) }
+    var wait by remember { mutableStateOf(RESEND_SECONDS) }
+    val submitTracker = remember { SubmitTracker() }
+
+    LaunchedEffect(wait > 0) {
+        while (wait > 0) {
+            kotlinx.coroutines.delay(1000)
+            wait--
+        }
+    }
+
+    LaunchedEffect(submitTracker.requestId) {
+        if (submitTracker.requestId == 0) return@LaunchedEffect
+        error = null
+        try {
+            AuthApi.resetPassword(api, email, code, password)
+            AppState.logout()
+            done = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = extractErrorMessage(e, "Could not change your password. Try again.")
+        } finally {
+            submitTracker.finish()
+        }
+    }
+
+    if (done) {
+        Page(back = false, cta = { JButton("Log in", { nav.reset(Dest.LogIn) }) }) {
+            JCenterState(JI.Check, Jawhar.colors.successContainer, Jawhar.colors.success, "Password changed", "Log in with your new password. Other devices have been logged out.")
+        }
+        return
+    }
+    Page {
+        CircleIcon(JI.Mail, Jawhar.colors.primaryContainer, Jawhar.colors.onPrimaryContainer)
+        BigTitle("Check your inbox", "If an account uses $email, a 6 digit code is on its way. It works for 15 minutes.")
+        error?.let { JBanner(JBannerKind.Error, "Password not changed", it) }
+        JTextField(code, { text -> code = text.filter { it.isDigit() }.take(6); error = null }, "6 digit code", keyboardType = KeyboardType.NumberPassword)
+        JTextField(password, { password = it; error = null }, "New password", helper = "At least $MIN_PASSWORD characters", password = true)
+        JButton(
+            if (submitTracker.loading) "Saving..." else "Change password",
+            { submitTracker.submit() },
+            enabled = !submitTracker.loading && code.length == 6 && password.length >= MIN_PASSWORD,
+        )
+        if (wait > 0) JText("You can ask for a new code in ${wait}s", Jawhar.type.labelL, Jawhar.colors.onSurfaceVariant, Modifier.fillMaxWidth(), TextAlign.Center)
+        else JButton(
+            "Send a new code",
+            {
+                scope.launch {
+                    try {
+                        AuthApi.forgotPassword(api, email)
+                        code = ""
+                        error = null
+                        wait = RESEND_SECONDS
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        error = extractErrorMessage(e, "Could not send a new code.")
+                    }
+                }
+            },
+            style = JButtonStyle.Text,
+        )
+    }
 }
 
 @Composable

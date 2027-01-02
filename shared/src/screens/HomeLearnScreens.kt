@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import com.meher.jawhar.data.LocalApi
 import com.meher.jawhar.data.AppState
 import com.meher.jawhar.data.api.LessonCardDto
+import com.meher.jawhar.data.api.LessonCompleteResponseDto
 import com.meher.jawhar.data.api.LessonDetailResponseDto
 import com.meher.jawhar.data.api.PathPlanResponseDto
 import com.meher.jawhar.data.api.QuizAnswerRequestDto
@@ -222,11 +223,12 @@ fun HomeScreen() {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 JText("CONTINUE LEARNING", t.labelS, c.onSurfaceSubtle)
                 JText(
-                    nextLesson?.title
+                    nextLesson?.let { lessonTitle(it.title).first }
                         ?: if (currentPlan != null) "You're all caught up" else "Continue learning",
                     t.titleM,
                     c.onSurface,
                 )
+                nextLesson?.let { lessonTitle(it.title).second }?.let { JArabic(it, t.arabicQuranM, c.onSurface) }
                 val moduleLabel = listOfNotNull(nextLesson?.module, nextLesson?.level).joinToString(" · ")
                 if (moduleLabel.isNotEmpty()) JText(moduleLabel, t.bodyS, c.onSurfaceVariant)
                 if (percent != null) {
@@ -312,11 +314,12 @@ private fun VocabularyPath() {
     var error by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableStateOf(0) }
 
-    LaunchedEffect(retry) {
+    val session = LocalSession.current
+    LaunchedEffect(retry, session.learnLevel) {
         loading = true
         error = null
         try {
-            plan = api.pathPlan()
+            plan = api.pathPlan(session.learnLevel)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -326,6 +329,14 @@ private fun VocabularyPath() {
         }
     }
 
+    val levels = plan?.levels.orEmpty()
+    if (levels.size > 1) {
+        JSegmented(
+            levels.map { level -> level.replaceFirstChar { it.uppercase() } },
+            levels.indexOf(session.learnLevel ?: levels.last()).coerceAtLeast(0),
+            { session.learnLevel = levels[it] },
+        )
+    }
     when {
         loading -> repeat(4) { JSkeleton(Modifier.fillMaxWidth().height(72.dp), radius = 24.dp) }
         error != null -> {
@@ -405,6 +416,18 @@ private fun VocabularyPath() {
 }
 
 @Composable
+private fun SaveButton(label: String, savingLabel: String, saving: Boolean, error: String?, onClick: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (saving) {
+            JBanner(JBannerKind.Info, savingLabel, "This can take a few seconds.", floating = true)
+        } else if (error != null) {
+            JBanner(JBannerKind.Error, "Something went wrong", error, floating = true)
+        }
+        JButton(if (saving) "Please wait..." else if (error != null) "Try again" else label, onClick, enabled = !saving)
+    }
+}
+
+@Composable
 fun LessonScreen() {
     val nav = LocalNav.current
     val api = LocalApi.current
@@ -420,10 +443,12 @@ fun LessonScreen() {
     var quizIndex by remember { mutableStateOf(0) }
     var answers by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var submitting by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<QuizSubmitResponseDto?>(null) }
     var completing by remember { mutableStateOf(false) }
-    var completed by remember { mutableStateOf(false) }
-    var completionXp by remember { mutableStateOf(0) }
+    var completed by remember { mutableStateOf<LessonCompleteResponseDto?>(null) }
+    var starting by remember { mutableStateOf(false) }
+    val session = LocalSession.current
 
     LaunchedEffect(lessonId) {
         if (lessonId == null) {
@@ -460,15 +485,48 @@ fun LessonScreen() {
     val content = remember(lesson) { lesson.vocabularyContent() }
     val (lessonName, _) = lessonTitle(lesson.title)
 
-    if (completed) {
+    fun startQuiz() {
+        if (starting) return
+        starting = true
+        saveError = null
+        scope.launch {
+            try {
+                quiz = api.pathStartQuiz(lesson.id)
+                quizIndex = 0
+                answers = emptyMap()
+                result = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                saveError = extractErrorMessage(e, "Could not start the quiz. Try again.")
+            } finally {
+                starting = false
+            }
+        }
+    }
+
+    fun backToPath() {
+        session.learnSection = 1
+        if (completed?.level_up == true) session.learnLevel = null
+        nav.tab(JTab.Learn)
+    }
+
+    val done = completed
+    if (done != null) {
+        val next = done.next_lesson_id
         Page(back = false, cta = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                JButton("Continue", { nav.reset(Dest.Home) })
-                JButton("Back to path", { nav.go(Dest.Learn) }, style = JButtonStyle.Neutral)
+                if (next != null) JButton("Continue", { nav.replace(Dest.Lesson, next) })
+                JButton("Back to path", { backToPath() }, style = if (next == null) JButtonStyle.Filled else JButtonStyle.Neutral)
             }
         }) {
             JCenterState(JI.Trophy, c.successContainer, c.success, "Lesson complete", lessonName)
-            JStatTile(JI.Bolt, "+$completionXp", "XP earned", c.accentContainer, c.onAccentContainer, Modifier.fillMaxWidth())
+            if (done.level_up) {
+                JBanner(JBannerKind.Success, "New level: ${done.level.orEmpty().replaceFirstChar { it.uppercase() }}", "You finished every ${lesson.level} lesson.")
+            } else if (next == null) {
+                JBanner(JBannerKind.Success, "All lessons finished", "You have completed every vocabulary lesson.")
+            }
+            JStatTile(JI.Bolt, "+${done.xp_awarded}", "XP earned", c.accentContainer, c.onAccentContainer, Modifier.fillMaxWidth())
             result?.let { r ->
                 JStatTile(JI.Target, "${r.correct}/${r.total}", "Quiz score", c.primaryContainer, c.onPrimaryContainer, Modifier.fillMaxWidth())
             }
@@ -478,24 +536,28 @@ fun LessonScreen() {
 
     if (result != null) {
         val r = result!!
+        val mayComplete = r.passed || lesson.status == "completed"
         Page(title = lessonName, cta = {
-            JButton(if (completing) "Completing..." else "Complete lesson", {
+            if (!mayComplete) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SaveButton("Try the quiz again", "Preparing your quiz", starting, saveError) { startQuiz() }
+                if (!starting) JButton("Review the lesson", { result = null; quiz = null; saveError = null }, style = JButtonStyle.Neutral)
+            } else SaveButton("Complete lesson", "Saving your progress", completing, saveError) {
                 scope.launch {
                     completing = true
+                    saveError = null
                     try {
-                        val done = api.pathComplete(lesson.id)
-                        completionXp = done.xp_awarded
-                        completed = true
-                    } catch (_: Exception) {
-                        completionXp = 0
-                        completed = true
+                        completed = api.pathComplete(lesson.id)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        saveError = extractErrorMessage(e, "Check your connection and try again.")
                     } finally {
                         completing = false
                     }
                 }
-            }, enabled = !completing)
+            }
         }) {
-            BigTitle(if (r.passed) "Quiz passed" else "Quiz finished", "${r.correct}/${r.total} correct")
+            BigTitle(if (r.passed) "Quiz passed" else "Not passed yet", if (r.passed) "${r.correct}/${r.total} correct" else "${r.correct}/${r.total} correct. You need 4 to open the next lesson.")
             JTag(if (r.passed) "Passed" else "Keep practicing", background = if (r.passed) c.successContainer else c.accentContainer, color = c.onSurface)
             r.results.forEach { VocabularyResultRow(it) }
         }
@@ -513,21 +575,23 @@ fun LessonScreen() {
             } else if (quizIndex < activeQuiz.questions.lastIndex) {
                 JButton("Next", { quizIndex++ })
             } else {
-                JButton(if (submitting) "Submitting..." else "Submit quiz", {
+                SaveButton("Submit quiz", "Checking your answers", submitting, saveError) {
                     scope.launch {
                         submitting = true
+                        saveError = null
                         try {
                             result = api.pathSubmitQuiz(activeQuiz.attempt_id, activeQuiz.questions.mapNotNull { qq ->
                                 answers[qq.index]?.let { QuizAnswerRequestDto(qq.index, it) }
                             })
-                        } catch (_: Exception) {
-                            error = "Could not submit quiz."
-                            quiz = null
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            saveError = extractErrorMessage(e, "Your answers are still here. Check your connection and try again.")
                         } finally {
                             submitting = false
                         }
                     }
-                }, enabled = !submitting)
+                }
             }
         }) {
             VocabularyQuestionContent(q, picked) { answers = answers + (q.index to it) }
@@ -536,19 +600,7 @@ fun LessonScreen() {
     }
 
     Page(title = lessonName, cta = {
-        JButton("Start quiz", {
-            scope.launch {
-                try {
-                    quiz = api.pathStartQuiz(lesson.id)
-                    quizIndex = 0
-                    answers = emptyMap()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    error = extractErrorMessage(e, "Could not start the quiz.")
-                }
-            }
-        })
+        SaveButton("Start quiz", "Preparing your quiz", starting, saveError) { startQuiz() }
     }) {
         VocabularyLessonContent(lesson, content)
     }

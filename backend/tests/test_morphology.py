@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 from httpx import AsyncClient
 
+from app.models.quran import Word
 from app.services.morphology_service import (
     is_rootless_gold,
     normalize_arabic,
@@ -541,3 +542,34 @@ def test_normalize_dep_label():
     assert normalize_dep_label("  Subj <<kan>> ") == "subj"
     assert normalize_dep_label("NMOD") == "nmod"
     assert normalize_dep_label("subj_<<kan>>") == "subj"
+
+
+async def test_analysis_by_word_id_uses_exactly_that_word(client, db_session, seed_quran_data):
+    twin = Word(
+        verse_id=2,
+        position=9,
+        text_uthmani="ٱللَّهِ",
+        text_imlaei="الله",
+        root="ولي",
+        lemma="hand-made",
+        pos_tag="N",
+    )
+    db_session.add(twin)
+    await db_session.commit()
+
+    body = (
+        await client.post(
+            "/api/v1/morphology/analyze", json={"word": "ٱللَّهِ", "word_id": twin.id}
+        )
+    ).json()
+
+    assert body["root"] == "ولي"
+    assert body["lemma"] == "hand-made"
+    assert body["source"] == "corpus"
+
+
+async def test_analysis_by_unknown_word_id_returns_404(client, seed_quran_data):
+    response = await client.post(
+        "/api/v1/morphology/analyze", json={"word": "ٱللَّهِ", "word_id": 999999}
+    )
+    assert response.status_code == 404

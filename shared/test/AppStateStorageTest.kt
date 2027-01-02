@@ -56,6 +56,7 @@ class AppStateStorageTest {
     @BeforeTest
     fun setUp() {
         storage = InMemorySettingsStorage()
+        AppState.useStorage(storage)
     }
 
     @Test
@@ -123,6 +124,21 @@ class AppStateStorageTest {
 
         AppState.updateThemeMode(ThemeMode.System)
         assertEquals(ThemeMode.System, AppState.themeMode)
+    }
+
+    @Test
+    fun lastReadPlacePersistsUntilLogout() {
+        AppState.updateLastRead(LastRead(2, 142))
+        assertEquals(LastRead(2, 142), AppState.lastRead)
+        assertEquals(2, AppState.storage.getInt("reader.last_surah"))
+
+        AppState.loadSettings()
+        assertEquals(LastRead(2, 142), AppState.lastRead)
+
+        AppState.logout()
+        assertNull(AppState.lastRead)
+        AppState.loadSettings()
+        assertNull(AppState.lastRead)
     }
 
     @Test

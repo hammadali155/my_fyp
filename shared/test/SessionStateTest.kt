@@ -6,6 +6,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.startCoroutine
+
+private fun runNow(block: suspend () -> Unit) =
+    block.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
 
 class SessionStateTest {
     private fun card(id: Int) = SrsCardDto(id = id, item_type = "word", front = "كَتَبَ", back = "wrote", state = "review")
@@ -38,57 +44,97 @@ class SessionStateTest {
         assertEquals("Ali 'Imran", r.surahName)
     }
 
-    @Test
-    fun reviewQueueIsFetchedOnceAndSurvivesReturn() {
-        val rv = ReviewState()
-        rv.enter(listOf(card(1), card(2)), showBack = false)
-        rv.reveal()
-        rv.advance()
-        assertEquals(1, rv.index)
-        assertEquals(2, rv.card?.id)
-
-        rv.enter(emptyList(), showBack = false)
-        assertEquals(2, rv.queue.size, "re-entering must not wipe the queue")
-        assertEquals(1, rv.index, "re-entering must not rewind")
-        assertFalse(rv.back, "a new card starts face down")
+    private fun session(vararg ids: Int) = ReviewState().apply {
+        enter(Route(Dest.FlashFront))
+        load(ids.map { card(it) })
     }
 
     @Test
-    fun advanceRevealsThenMoves() {
-        val rv = ReviewState()
-        rv.enter(listOf(card(1), card(2)), showBack = false)
-        assertFalse(rv.back)
+    fun everyNewSessionStartsFresh() {
+        val rv = session(1)
         rv.reveal()
-        assertTrue(rv.back)
-        rv.advance()
-        assertFalse(rv.back, "advance must hide the answer for the next card")
-        assertEquals(1, rv.index)
-    }
+        rv.rate(3)
+        assertTrue(rv.finished)
 
-    @Test
-    fun emptyQueueHasNoCard() {
-        val rv = ReviewState()
-        rv.enter(emptyList(), showBack = false)
+        assertTrue(rv.enter(Route(Dest.FlashFront)), "a new visit must load new cards")
+        assertTrue(rv.loading)
         assertNull(rv.card)
+        assertEquals(0, rv.reviewed)
+        assertFalse(rv.finished)
     }
 
     @Test
-    fun reviewStateTracksUndoSuspendAndCaps() {
+    fun returningToTheSameSessionKeepsYourPlace() {
         val rv = ReviewState()
-        rv.enter(listOf(card(1)), showBack = false)
-        rv.recordReview(99)
-        assertTrue(rv.undoAvailable)
-        assertEquals(99, rv.lastReviewLogId)
-        rv.markUndone()
-        assertFalse(rv.undoAvailable)
-        assertNull(rv.lastReviewLogId)
+        val route = Route(Dest.FlashFront)
+        rv.enter(route)
+        rv.load(listOf(card(1), card(2)))
+        rv.rate(3)
+        assertFalse(rv.enter(route))
+        assertEquals(2, rv.card?.id)
+    }
 
-        rv.suspendCurrent(1)
-        assertTrue(1 in rv.suspendedCardIds)
+    @Test
+    fun ratingMovesOnWithTheAnswerHidden() {
+        val rv = session(1, 2)
+        rv.reveal()
+        rv.rate(3)
+        assertFalse(rv.back)
+        assertEquals(2, rv.card?.id)
+    }
 
-        rv.capRemainingNew = 0
-        rv.capMessage = "Daily new cards limit reached"
-        assertEquals(0, rv.capRemainingNew)
-        assertEquals("Daily new cards limit reached", rv.capMessage)
+    @Test
+    fun emptyQueueIsNotAFinishedSession() {
+        val rv = session()
+        assertNull(rv.card)
+        assertFalse(rv.finished)
+    }
+
+    @Test
+    fun resultsCountWhatTheLearnerDid() {
+        val rv = session(1, 2, 3, 4)
+        listOf(1, 2, 3, 4).forEach { rv.rate(it) }
+        assertEquals(4, rv.reviewed)
+        assertEquals(2, rv.goodOrEasy)
+        assertEquals(1, rv.toRetry)
+        assertEquals(75, rv.rememberedPercent)
+    }
+
+    @Test
+    fun failedRatingIsKeptAndCanBeSentAgain() = runNow {
+        val rv = session(1, 2)
+        val first = rv.rate(3)
+        rv.save(first) { _, _ -> error("offline") }
+        assertEquals(listOf(first), rv.unsaved)
+        assertFalse(rv.canUndo)
+
+        var sent: Pair<Int, Int>? = null
+        rv.save(first) { id, rating -> sent = id to rating; SavedReview(99, 4) }
+        assertEquals(1 to 3, sent)
+        assertTrue(rv.unsaved.isEmpty())
+        assertEquals(4, rv.nextReviewDays)
+        assertTrue(rv.canUndo)
+    }
+
+    @Test
+    fun undoBringsTheCardBack() = runNow {
+        val rv = session(1, 2)
+        val first = rv.rate(1)
+        rv.save(first) { _, _ -> SavedReview(99, 1) }
+        rv.undone(first)
+        assertEquals(1, rv.card?.id)
+        assertTrue(rv.back)
+        assertEquals(0, rv.reviewed)
+    }
+
+    @Test
+    fun suspendedCardIsSkippedAndNotCounted() {
+        val rv = session(1, 2)
+        rv.skip()
+        assertEquals(2, rv.card?.id)
+        rv.skip()
+        assertTrue(rv.finished)
+        assertEquals(0, rv.reviewed)
+        assertEquals(0, rv.rememberedPercent)
     }
 }

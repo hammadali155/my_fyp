@@ -368,8 +368,8 @@ fun JLessonNode(label: String, state: JNodeState, modifier: Modifier = Modifier,
     }
 }
 
-enum class JRating(val label: String, val interval: String) {
-    Again("Again", "<1m"), Hard("Hard", "1d"), Good("Good", "3d"), Easy("Easy", "7d")
+enum class JRating(val label: String) {
+    Again("Again"), Hard("Hard"), Good("Good"), Easy("Easy")
 }
 
 @Composable
@@ -387,7 +387,6 @@ fun JRatingButton(rating: JRating, onClick: () -> Unit, modifier: Modifier = Mod
         verticalArrangement = Arrangement.Center,
     ) {
         JText(rating.label, Jawhar.type.titleS, spec.second)
-        JText(rating.interval, Jawhar.type.bodyS, spec.second)
     }
 }
 

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
+import secrets
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, status
 from jwt import ExpiredSignatureError, InvalidTokenError
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -17,7 +19,7 @@ from app.core.security import (
     hash_password,
     verify_password,
 )
-from app.models.user import RefreshToken, User
+from app.models.user import PasswordReset, RefreshToken, User
 from app.schemas.auth import (
     LoginRequest,
     RegisterRequest,
@@ -26,6 +28,11 @@ from app.schemas.auth import (
 )
 
 logger = get_logger("services.auth")
+
+RESET_CODE_MINUTES = 15
+RESET_CODE_TRIES = 5
+RESET_CODES_PER_DAY = 5
+RESET_RESEND_SECONDS = 60
 
 
 def _hash_token(token: str) -> str:
@@ -183,6 +190,96 @@ class AuthService:
                 t.revoked_at = datetime.now(UTC)
             await self.db.commit()
             logger.debug("Revoked all active refresh tokens for user_id=%d", user_id)
+
+    def _reset_code_hash(self, user_id: int, code: str) -> str:
+        return hmac.new(
+            self.settings.jwt_secret.encode(), f"reset:{user_id}:{code}".encode(), hashlib.sha256
+        ).hexdigest()
+
+    async def create_reset_code(self, email: str) -> tuple[str, str] | None:
+        """Return the address and a new code, or None when no email should go out."""
+        user = (
+            await self.db.execute(select(User).where(User.email == email.lower()))
+        ).scalar_one_or_none()
+        if user is None or not user.is_active:
+            return None
+        now = datetime.now(UTC)
+        recent, today = (
+            await self.db.execute(
+                select(
+                    func.count().filter(
+                        PasswordReset.created_at > now - timedelta(seconds=RESET_RESEND_SECONDS)
+                    ),
+                    func.count(),
+                ).where(
+                    PasswordReset.user_id == user.id,
+                    PasswordReset.created_at > now - timedelta(days=1),
+                )
+            )
+        ).one()
+        if recent or today >= RESET_CODES_PER_DAY:
+            logger.warning("Password reset limit reached for user_id=%d", user.id)
+            return None
+        await self.db.execute(
+            update(PasswordReset)
+            .where(PasswordReset.user_id == user.id, PasswordReset.used_at.is_(None))
+            .values(used_at=now)
+        )
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        self.db.add(
+            PasswordReset(
+                user_id=user.id,
+                code_hash=self._reset_code_hash(user.id, code),
+                expires_at=now + timedelta(minutes=RESET_CODE_MINUTES),
+                created_at=now,
+            )
+        )
+        await self.db.commit()
+        logger.info("Created a password reset code for user_id=%d", user.id)
+        return user.email, code
+
+    async def reset_password(self, email: str, code: str, new_password: str) -> None:
+        refused = HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="That code is wrong or has expired. Ask for a new one.",
+        )
+        now = datetime.now(UTC)
+        user = (
+            await self.db.execute(select(User).where(User.email == email.lower()))
+        ).scalar_one_or_none()
+        if user is None or not user.is_active:
+            raise refused
+        row = (
+            await self.db.execute(
+                update(PasswordReset)
+                .where(
+                    PasswordReset.user_id == user.id,
+                    PasswordReset.used_at.is_(None),
+                    PasswordReset.expires_at > now,
+                    PasswordReset.attempts < RESET_CODE_TRIES,
+                )
+                .values(attempts=PasswordReset.attempts + 1)
+                .returning(PasswordReset.id, PasswordReset.code_hash)
+                .execution_options(synchronize_session=False)
+            )
+        ).first()
+        if row is None or not hmac.compare_digest(
+            row.code_hash, self._reset_code_hash(user.id, code)
+        ):
+            await self.db.commit()
+            logger.warning("Refused a password reset code for user_id=%d", user.id)
+            raise refused
+        user.password_hash = hash_password(new_password)
+        await self.db.execute(
+            update(PasswordReset).where(PasswordReset.id == row.id).values(used_at=now)
+        )
+        await self.db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
+        await self.db.commit()
+        logger.info("Password was reset for user_id=%d", user.id)
 
     async def update_profile(self, user: User, req: UserUpdateRequest) -> User:
         logger.info("Updating profile for user_id=%d", user.id)

@@ -45,6 +45,7 @@ class PathPlanResponse(BaseModel):
     counts: PathCounts
     next_lesson_id: int | None
     next_items: list[PathNextItem] = Field(default_factory=list)
+    levels: list[str] = Field(default_factory=list)
 
 
 class PathProgressCounts(PathCounts):
@@ -93,6 +94,9 @@ class LessonCompleteResponse(BaseModel):
     unlocked: list[int]
     xp_awarded: int
     streak_days: int
+    level: str
+    level_up: bool = False
+    next_lesson_id: int | None = None
 
 
 class LessonDetailResponse(BaseModel):
@@ -184,9 +188,17 @@ class AssessmentSubmitRequest(BaseModel):
     answers: list[QuizAnswerRequest] = Field(default_factory=list)
 
 
+class AssessmentSkill(BaseModel):
+    type: QuizType
+    correct: int
+    total: int
+
+
 class AssessmentResultResponse(BaseModel):
     score: int
     total: int
     correct: int
     placed_level: str
     previous_level: str
+    skills: list[AssessmentSkill]
+    results: list[QuizResultItem]

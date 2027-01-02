@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -221,7 +225,9 @@ fun JScreen(
     topSpace: Dp = 68.dp,
     horizontalPadding: Dp = 24.dp,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
+    listState: LazyListState? = null,
+    list: (LazyListScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val top = LocalTopInset.current
     val extraBottom = (LocalBottomInset.current - 24.dp).coerceAtLeast(0.dp)
@@ -231,7 +237,18 @@ fun JScreen(
     Box(modifier.fillMaxSize().background(background)) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(background)) {
             val base = Modifier.fillMaxSize()
-            Column(
+            if (list != null) LazyColumn(
+                base,
+                state = listState ?: rememberLazyListState(),
+                contentPadding = PaddingValues(
+                    start = horizontalPadding,
+                    top = top + topSpace,
+                    end = horizontalPadding,
+                    bottom = (if (hasBottom) 120.dp else 32.dp) + spacing,
+                ),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+                content = list,
+            ) else Column(
                 (if (scroll) base.verticalScroll(scrollState ?: rememberScrollState()) else base).padding(horizontal = horizontalPadding),
                 verticalArrangement = Arrangement.spacedBy(spacing),
             ) {

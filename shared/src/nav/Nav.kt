@@ -14,13 +14,20 @@ class JNav(start: String) {
         private set
 
     val current: String get() = stack.last().dest
-    val currentArg: Any? get() = stack.last().arg
+    val route: Route get() = stack.last()
+    val currentArg: Any? get() = route.arg
     val canGoBack: Boolean get() = stack.size > 1
 
     fun go(id: String, arg: Any? = null) {
         isForward = true
         isTabSwitch = false
         stack.add(Route(id, arg))
+    }
+
+    fun replace(id: String, arg: Any? = null) {
+        isForward = true
+        isTabSwitch = false
+        stack[stack.lastIndex] = Route(id, arg)
     }
 
     fun back() {

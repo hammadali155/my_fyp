@@ -225,3 +225,75 @@ def build_quiz(
         build = _fill if kind == "fill_blank" else _meaning
         questions.append(build(entry, example, wrong, rng))
     return questions
+
+
+PLACEMENT_KINDS = ("meaning", "word", "fill_blank", "root_family")
+
+
+def _placement_question(
+    kind: str,
+    content: dict[str, Any],
+    near: Sequence[Entry],
+    asked: set[tuple[str, int]],
+    shown: set[int],
+    rng: random.Random,
+) -> VocabularyQuestion | None:
+    """Ask one question of this kind about a word of the lesson, or None."""
+    if kind == "root_family" and content["kind"] != "root":
+        return None
+    examples = {word["word_id"]: word["examples"] for word in content["words"]}
+    entries = [e for e in lesson_entries(content) if (kind, e.word_id) not in asked]
+    for entry in sorted(entries, key=lambda e: e.word_id in shown):
+        example = None
+        if kind in ("meaning", "fill_blank"):
+            found = examples[entry.word_id]
+            if kind == "fill_blank":
+                found = [item for item in found if _hides_answer(item)]
+            if not found:
+                continue
+            example = found[0]
+        try:
+            wrong = _distractors(
+                entry,
+                (near,),
+                rng,
+                lambda item: kind != "root_family" or item.root is not None,
+            )
+        except VocabularyQuizError:
+            continue
+        asked.add((kind, entry.word_id))
+        shown.add(entry.word_id)
+        if kind == "root_family":
+            return _root_family(entry, content["root_letters"], wrong, rng)
+        if example is None:
+            return _word(entry, wrong, rng)
+        return (_fill if kind == "fill_blank" else _meaning)(entry, example, wrong, rng)
+    return None
+
+
+def build_placement(
+    bands: Sequence[tuple[Sequence[dict[str, Any]], int]], rng: random.Random
+) -> list[VocabularyQuestion]:
+    """Build the placement test: for each band of lessons, this many questions."""
+    everything = [entry for lessons, _ in bands for item in lessons for entry in lesson_entries(item)]
+    asked: set[tuple[str, int]] = set()
+    shown: set[int] = set()
+    questions: list[VocabularyQuestion] = []
+    for lessons, wanted in bands:
+        own = [entry for item in lessons for entry in lesson_entries(item)]
+        near = own if len(own) > OPTION_COUNT * 3 else everything
+        taken = 0
+        for turn in range(wanted * len(PLACEMENT_KINDS)):
+            if taken == wanted or not lessons:
+                break
+            content = lessons[turn % len(lessons)]
+            for step in range(len(PLACEMENT_KINDS)):
+                kind = PLACEMENT_KINDS[(taken + step) % len(PLACEMENT_KINDS)]
+                question = _placement_question(kind, content, near, asked, shown, rng)
+                if question is not None:
+                    questions.append(question)
+                    taken += 1
+                    break
+        if taken < wanted:
+            raise VocabularyQuizError("There are too few lessons for a placement test")
+    return questions

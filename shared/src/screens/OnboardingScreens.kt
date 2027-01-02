@@ -1,6 +1,7 @@
 package com.meher.jawhar.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,61 +19,119 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.meher.jawhar.data.LocalApi
+import com.meher.jawhar.data.api.PlacementResultDto
+import com.meher.jawhar.data.api.PlacementTestDto
+import com.meher.jawhar.data.api.QuizAnswerRequestDto
+import com.meher.jawhar.data.api.extractErrorMessage
+import com.meher.jawhar.data.api.placementTest
+import com.meher.jawhar.data.api.submitPlacement
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
 import com.meher.jawhar.nav.LocalNav
+import com.meher.jawhar.nav.LocalSession
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 fun PlacementScreen() {
     val nav = LocalNav.current
-    val qs = Mock.placementQuestions
-    var step by remember { mutableStateOf(0) }
-    var reviewing by remember { mutableStateOf(false) }
-    var picks by remember { mutableStateOf(List<Int?>(qs.size) { null }) }
+    val api = LocalApi.current
+    val session = LocalSession.current
+    val scope = rememberCoroutineScope()
+    val fromSettings = remember { nav.canGoBack }
+    var test by remember { mutableStateOf<PlacementTestDto?>(null) }
+    var index by remember { mutableStateOf(0) }
+    var answers by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    var result by remember { mutableStateOf<PlacementResultDto?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
 
-    val pick: (Int) -> Unit = { i ->
-        picks = picks.toMutableList().also { it[step - 1] = i }
+    fun request(fallback: String, block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = extractErrorMessage(e, fallback)
+            } finally {
+                busy = false
+            }
+        }
     }
 
+    val placed = result
+    val questions = test?.questions.orEmpty()
     when {
-        step == 0 -> PlacementIntroStep(questions = qs.size, onStart = { step = 1 })
-        step > qs.size -> PlacementResultStep(
-            picks = picks,
-            onReview = { reviewing = true; step = 1 },
-            onBuild = { nav.go(Dest.DailyGoal) },
-        )
+        placed != null -> PlacementResultStep(placed) {
+            session.learnLevel = null
+            if (fromSettings) {
+                session.learnSection = 1
+                nav.tab(JTab.Learn)
+            } else {
+                nav.go(Dest.DailyGoal, true)
+            }
+        }
+        questions.isEmpty() -> PlacementIntroStep(busy, error) {
+            request("Could not load the placement test. Try again.") { test = api.placementTest() }
+        }
         else -> {
-            val i = step - 1
-            PlacementQuestionStep(
-                q = qs[i],
-                index = i,
-                total = qs.size,
-                picked = picks[i],
-                reviewing = reviewing,
-                onPick = pick,
-                onBack = {
-                    if (reviewing && step == 1) { reviewing = false; step = qs.size + 1 } else step -= 1
+            val question = questions[index]
+            val picked = answers[question.index]
+            val scroll = remember(index) { ScrollState(0) }
+            Page(
+                onBack = { if (index > 0) index-- else test = null },
+                scrollState = scroll,
+                overlay = { TopProgress((index + 1).toFloat() / questions.size, "${index + 1} / ${questions.size}") },
+                cta = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        error?.let { JBanner(JBannerKind.Error, "Not saved", it, floating = true) }
+                        val next: () -> Unit = {
+                            if (index < questions.lastIndex) index++
+                            else request("Your answers are still here. Try again.") {
+                                result = api.submitPlacement(answers.map { QuizAnswerRequestDto(it.key, it.value) })
+                            }
+                        }
+                        JButton(
+                            when {
+                                busy -> "Finding your level..."
+                                picked == null -> "I don't know"
+                                index < questions.lastIndex -> "Next"
+                                else -> "See my level"
+                            },
+                            next,
+                            style = if (picked == null) JButtonStyle.Tonal else JButtonStyle.Filled,
+                            enabled = !busy,
+                        )
+                    }
                 },
-                onNext = { step += 1 },
-            )
+            ) {
+                VocabularyQuestionContent(question, picked) { answers = answers + (question.index to it) }
+            }
         }
     }
 }
 
 @Composable
-internal fun PlacementIntroStep(questions: Int, onStart: () -> Unit) {
+internal fun PlacementIntroStep(loading: Boolean = false, error: String? = null, onStart: () -> Unit) {
     val nav = LocalNav.current
     val c = Jawhar.colors
     Page(
         cta = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                JButton("Start assessment", onStart)
+                error?.let { JBanner(JBannerKind.Error, "Test not loaded", it, floating = true) }
+                JButton(if (loading) "Loading..." else "Start the test", onStart, enabled = !loading)
                 JButton("Skip, start from the beginning", { nav.reset(Dest.Home) }, style = JButtonStyle.Text)
             }
         },
@@ -90,122 +149,53 @@ internal fun PlacementIntroStep(questions: Int, onStart: () -> Unit) {
                 }
             }
         }
-        BigTitle("Find your starting point", "It takes about 6 minutes and sets your level in three areas.")
-        JListItem("Vocabulary", subtitle = "Words you already know", icon = JI.Cards, trailing = null)
-        JListItem("Sarf", subtitle = "How words are built from roots", icon = JI.Tree, trailing = null)
-        JListItem("Nahw", subtitle = "How words connect in a sentence", icon = JI.Layers, trailing = null)
-        JText("$questions questions · about 6 minutes", Jawhar.type.labelM, c.onSurfaceSubtle, Modifier.fillMaxWidth(), TextAlign.Center)
+        BigTitle("Find your starting point", "20 short questions, from very common Quran words to rarer ones.")
+        JListItem("Words", subtitle = "What common Quran words mean", icon = JI.Cards, trailing = null)
+        JListItem("Ayat", subtitle = "Choosing the word that completes an ayah", icon = JI.Quran, trailing = null)
+        JListItem("Roots", subtitle = "Seeing which words belong together", icon = JI.Tree, trailing = null)
+        JText("If you do not know an answer, say so. Guessing can place you too high.", Jawhar.type.labelM, c.onSurfaceSubtle, Modifier.fillMaxWidth(), TextAlign.Center)
     }
 }
 
-@Composable
-internal fun PlacementQuestionStep(
-    q: PlacementQ,
-    index: Int,
-    total: Int,
-    picked: Int?,
-    reviewing: Boolean = false,
-    onPick: (Int) -> Unit,
-    onBack: () -> Unit,
-    onNext: () -> Unit,
-) {
-    val c = Jawhar.colors
-    val t = Jawhar.type
-    val answered = picked != null
-    val right = answered && picked == q.answer
-    Page(
-        backIcon = JI.Back,
-        onBack = onBack,
-        overlay = { TopProgress((index + 1).toFloat() / total, "${index + 1} / $total") },
-        cta = {
-            JButton(
-                when {
-                    index + 1 != total -> "Next"
-                    reviewing -> "Back to my results"
-                    else -> "See my level"
-                },
-                onNext,
-                enabled = answered || reviewing,
-            )
-        },
-    ) {
-        JTag("${q.skill}", background = c.primaryContainer, color = c.onPrimaryContainer)
-        JText(q.prompt, t.headlineM, c.onSurface)
-        if (q.word != null) {
-            Box(
-                Modifier.fillMaxWidth().height(148.dp).clip(SquircleShape(34.dp)).background(c.bgSurfaceVariant)
-                    .starOrnaments(c.primary, StarSpec(171.dp, 74.dp, 220.dp, 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) { JArabic(q.word, t.arabicWordXL, c.onSurface) }
-        }
-        if (reviewing && answered) {
-            JBanner(
-                if (right) JBannerKind.Success else JBannerKind.Error,
-                if (right) "Correct" else "Not quite",
-                if (right) "You chose the right answer."
-                else "The right answer is ${q.options[q.answer]}.",
-            )
-        }
-        q.options.forEachIndexed { i, o ->
-            val s = when {
-                reviewing && answered && i == q.answer -> JQuizState.Correct
-                reviewing && answered && i == picked -> JQuizState.Incorrect
-                picked == i -> JQuizState.Selected
-                else -> JQuizState.Default
-            }
-            JQuizOption(o, listOf("A", "B", "C", "D")[i], s, { onPick(i) }, arabic = true)
-        }
-    }
+private fun skillName(type: String) = when (type) {
+    "meaning" -> "Meaning in an ayah"
+    "word" -> "Finding the word"
+    "fill_blank" -> "Completing an ayah"
+    else -> "Word roots"
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PlacementResultStep(picks: List<Int?>, onReview: () -> Unit, onBuild: () -> Unit) {
+internal fun PlacementResultStep(result: PlacementResultDto, onBuild: () -> Unit) {
     val c = Jawhar.colors
     val t = Jawhar.type
-    val score = Mock.placementScore(picks)
-    val overall = score.values.average().toFloat()
-    val level = when {
-        overall >= 0.85f -> "Advanced"
-        overall >= 0.6f -> "Intermediate"
-        overall >= 0.3f -> "Beginner II"
-        else -> "Beginner I"
-    }
-    val focus = score.entries.sortedBy { it.value }.filter { it.value < overall }.take(2)
-
-    Page(back = false, cta = { JButton("Build my learning path", onBuild) }) {
+    var reviewing by remember { mutableStateOf(false) }
+    Page(back = false, cta = { JButton("Start learning", onBuild) }) {
         HeroCard(stars = listOf(StarSpec(330.dp, 20.dp, 240.dp, 0.28f), StarSpec(300.dp, 150.dp, 160.dp, 0.2f))) {
-            JText("YOUR STARTING LEVEL", t.labelS, c.accent)
-            JText(level, t.headlineL, c.onPrimary)
+            JText("YOUR LEVEL", t.labelS, c.accent)
+            JText(result.placed_level.replaceFirstChar { it.uppercase() }, t.headlineL, c.onPrimary)
             Spacer(Modifier.height(8.dp))
-            JText("${(overall * 100).toInt()}% overall. We will start here and build up from there.", t.bodyM, c.onPrimary.copy(alpha = 0.82f), Modifier.padding(end = 70.dp))
+            JText("${result.correct} of ${result.total} correct. Your vocabulary lessons start here.", t.bodyM, c.onPrimary.copy(alpha = 0.82f), Modifier.padding(end = 70.dp))
         }
-        SectionTitle("Your three skills")
-        listOf(Triple("Vocabulary", score["Vocabulary"], JI.Cards), Triple("Sarf", score["Sarf"], JI.Tree), Triple("Nahw", score["Nahw"], JI.Layers)).forEach { (label, v, ic) ->
+        SectionTitle("How you did")
+        result.skills.forEach { skill ->
             JCard(Modifier.fillMaxWidth(), radius = 26.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    JIcon(ic, size = 20.dp, tint = c.primary)
-                    JText(label, t.titleS, c.onSurface, Modifier.weight(1f))
-                    JText("${((v ?: 0f) * 100).toInt()}%", t.labelL, c.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    JText(skillName(skill.type), t.titleS, c.onSurface, Modifier.weight(1f))
+                    JText("${skill.correct} / ${skill.total}", t.labelL, c.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(12.dp))
-                JProgressBar(v ?: 0f, track = c.bgSurfaceHigh)
+                JProgressBar(skill.correct.toFloat() / skill.total.coerceAtLeast(1), track = c.bgSurfaceHigh)
             }
         }
-        SectionTitle("Focus areas", "Review answers") { onReview() }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (focus.isEmpty()) {
-                JChip("Full syllabus ahead", false, {})
-            } else {
-                focus.forEach { (skill, v) -> JChip("$skill · ${(v * 100).toInt()}%", false, {}) }
-            }
-        }
+        SectionTitle("Answers", if (reviewing) "Hide" else "Review answers") { reviewing = !reviewing }
+        if (reviewing) result.results.forEach { VocabularyResultRow(it) }
     }
 }
 
 @Composable
 fun DailyGoalScreen() {
     val nav = LocalNav.current
+    val onboarding = remember { nav.currentArg == true || !nav.canGoBack }
     val c = Jawhar.colors
     val goals = listOf(Triple("5", "Casual", "A few cards a day"), Triple("10", "Regular", "Steady, one short lesson"), Triple("15", "Serious", "A lesson and a review"), Triple("25", "Intense", "Fastest progress"))
     val currentMinutes = com.meher.jawhar.data.AppState.dailyGoalMinutes
@@ -215,7 +205,7 @@ fun DailyGoalScreen() {
     Page(cta = {
         JButton("Continue", {
             com.meher.jawhar.data.AppState.updateDailyGoalMinutes(goals[picked].first.toInt())
-            if (nav.canGoBack) nav.back() else nav.go(Dest.NotifPermission)
+            if (onboarding) nav.reset(Dest.Home) else nav.back()
         })
     }) {
         BigTitle("Set a daily goal", "How much time can you give Arabic each day?")

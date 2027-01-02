@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Query
 
 from app.core.deps import CurrentUser, DbSession
@@ -30,8 +32,14 @@ logger = get_logger("api.path")
     response_model=PathPlanResponse,
     summary="Get the current user's personalized learning path",
 )
-async def get_plan(db: DbSession, current_user: CurrentUser) -> PathPlanResponse:
-    return await PathService(db).get_plan(current_user)
+async def get_plan(
+    db: DbSession,
+    current_user: CurrentUser,
+    level: Literal["beginner", "intermediate", "advanced"] | None = Query(
+        default=None, description="Show a level the learner has already reached"
+    ),
+) -> PathPlanResponse:
+    return await PathService(db).get_plan(current_user, level)
 
 
 @router.get(

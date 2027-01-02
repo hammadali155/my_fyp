@@ -64,10 +64,10 @@ class ApiClient(val baseUrl: String = BackendConfig.url) {
         http.get("$currentBaseUrl/api/v1/quran/verses/$verseId").body()
 
     suspend fun getVerses(surahId: Int, page: Int = 1, pageSize: Int = 50): VerseListDto =
-        http.get("$currentBaseUrl/api/v1/quran/verses?surah_id=$surahId&page=$page&page_size=$pageSize").body()
+        http.get("$currentBaseUrl/api/v1/quran/verses?surah_id=$surahId&page=$page&page_size=$pageSize&include_features=false").body()
 
     suspend fun getVersesByJuz(juzNumber: Int, page: Int = 1, pageSize: Int = 50): VerseListDto =
-        http.get("$currentBaseUrl/api/v1/quran/verses?juz_number=$juzNumber&page=$page&page_size=$pageSize").body()
+        http.get("$currentBaseUrl/api/v1/quran/verses?juz_number=$juzNumber&page=$page&page_size=$pageSize&include_features=false").body()
 
     suspend fun listJuz(): JuzListResponseDto =
         http.get("$currentBaseUrl/api/v1/quran/juz").body()
@@ -78,10 +78,10 @@ class ApiClient(val baseUrl: String = BackendConfig.url) {
             setBody(AnalyzeRequestDto(word))
         }.body()
 
-    suspend fun analyzeFull(word: String): MorphologyAnalyzeResponseDto =
+    suspend fun analyzeFull(word: String, wordId: Int? = null): MorphologyAnalyzeResponseDto =
         http.post("$currentBaseUrl/api/v1/morphology/analyze") {
             contentType(ContentType.Application.Json)
-            setBody(AnalyzeRequestDto(word))
+            setBody(AnalyzeRequestDto(word, wordId))
         }.body()
 
     suspend fun segment(word: String): SegmentationDetailDto =
@@ -169,6 +169,20 @@ object AuthApi {
         Session.save(com.meher.jawhar.data.AppState.storage, res.tokens.access_token, res.tokens.refresh_token, res.user.name, res.user.email)
         com.meher.jawhar.data.AppState.updateOnboardingCompleted(true)
         return res
+    }
+
+    suspend fun forgotPassword(api: ApiClient, email: String) {
+        api.http.post("${api.currentBaseUrl}/api/v1/auth/forgot-password") {
+            contentType(ContentType.Application.Json)
+            setBody(ForgotPasswordRequestDto(email))
+        }
+    }
+
+    suspend fun resetPassword(api: ApiClient, email: String, code: String, newPassword: String) {
+        api.http.post("${api.currentBaseUrl}/api/v1/auth/reset-password") {
+            contentType(ContentType.Application.Json)
+            setBody(ResetPasswordRequestDto(email, code, newPassword))
+        }
     }
 
     suspend fun register(api: ApiClient, email: String, name: String, password: String): AuthResponseDto {
@@ -446,8 +460,14 @@ suspend fun ApiClient.tutorSession(sessionId: Int): TutorSessionDetailDto =
 
 // ---------- Learning Path ----------
 
-suspend fun ApiClient.pathPlan(): PathPlanResponseDto =
-    authorizedGet("$currentBaseUrl/api/v1/path/plan").body()
+suspend fun ApiClient.pathPlan(level: String? = null): PathPlanResponseDto =
+    authorizedGet("$currentBaseUrl/api/v1/path/plan" + if (level != null) "?level=$level" else "").body()
+
+suspend fun ApiClient.placementTest(): PlacementTestDto =
+    authorizedGet("$currentBaseUrl/api/v1/path/assess").body()
+
+suspend fun ApiClient.submitPlacement(answers: List<QuizAnswerRequestDto>): PlacementResultDto =
+    authorizedPost("$currentBaseUrl/api/v1/path/assess", QuizSubmitRequestDto(answers)).body()
 
 suspend fun ApiClient.pathLessons(module: String? = null, status: String? = null): LessonListResponseDto {
     val params = buildList {

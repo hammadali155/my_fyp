@@ -50,6 +50,12 @@ class Settings(BaseSettings):
     cache_key_prefix: str = "jawhar:"
     cache_ttl_seconds: int = Field(default=300, ge=1)
 
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str | None = None
+
     log_level: str = "INFO"
     log_json: bool = False
 

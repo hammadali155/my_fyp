@@ -106,7 +106,7 @@ fun TutorChatScreen() {
     var sessionId by remember { mutableStateOf<Int?>(null) }
     var lastSent by remember { mutableStateOf<String?>(null) }
 
-    val arg = nav.currentArg
+    val arg = remember { nav.currentArg }
     val reference = when (arg) {
         is TutorChatArg -> arg.reference
         is TutorReferenceDto -> arg

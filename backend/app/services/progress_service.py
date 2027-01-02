@@ -72,7 +72,7 @@ class ProgressService:
         user.last_activity_date = on
 
     async def apply_activity(self, user_id: int, on: date) -> None:
-        user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one()
+        user = await self.db.get_one(User, user_id)
         self._apply_activity_to_user(user, on)
 
     def add_xp_event(
@@ -260,94 +260,85 @@ class ProgressService:
         ]
 
     async def check_and_award_badges(self, user_id: int) -> list[str]:
-        await self._ensure_catalog()
-        user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one()
-
-        review_count = (
+        counts = (
             await self.db.execute(
-                select(func.count())
-                .select_from(SRSReviewLog)
-                .where(SRSReviewLog.user_id == user_id, SRSReviewLog.undone.is_(False))
+                select(
+                    User.streak_days,
+                    select(func.count())
+                    .select_from(SRSReviewLog)
+                    .where(SRSReviewLog.user_id == user_id, SRSReviewLog.undone.is_(False))
+                    .scalar_subquery()
+                    .label("reviews"),
+                    select(func.count())
+                    .select_from(SRSCard)
+                    .where(SRSCard.user_id == user_id, SRSCard.state == "graduated")
+                    .scalar_subquery()
+                    .label("mastered"),
+                    select(func.count())
+                    .select_from(Deck)
+                    .where(
+                        Deck.user_id == user_id,
+                        Deck.is_default.is_(False),
+                        Deck.name != STARTER_DECK_NAME,
+                        Deck.name.not_like(f"{LESSON_DECK_PREFIX}%"),
+                    )
+                    .scalar_subquery()
+                    .label("custom_decks"),
+                    select(func.count())
+                    .select_from(UserLesson)
+                    .where(UserLesson.user_id == user_id, UserLesson.status == "completed")
+                    .scalar_subquery()
+                    .label("lessons"),
+                    select(func.count())
+                    .select_from(QuizAttempt)
+                    .where(
+                        QuizAttempt.user_id == user_id,
+                        QuizAttempt.status == "submitted",
+                        QuizAttempt.score == QuizAttempt.total,
+                    )
+                    .scalar_subquery()
+                    .label("perfect_quizzes"),
+                    select(func.coalesce(func.sum(XPEvent.amount), 0))
+                    .where(
+                        XPEvent.user_id == user_id,
+                        XPEvent.created_at >= utc_week_start(),
+                    )
+                    .scalar_subquery()
+                    .label("weekly_xp"),
+                    select(func.count())
+                    .select_from(DailyChallengeCompletion)
+                    .where(DailyChallengeCompletion.user_id == user_id)
+                    .scalar_subquery()
+                    .label("challenges"),
+                ).where(User.id == user_id)
             )
-        ).scalar_one()
-        mastered_count = (
-            await self.db.execute(
-                select(func.count()).select_from(SRSCard).where(SRSCard.user_id == user_id, SRSCard.state == "graduated")
-            )
-        ).scalar_one()
-        custom_deck_count = (
-            await self.db.execute(
-                select(func.count())
-                .select_from(Deck)
-                .where(
-                    Deck.user_id == user_id,
-                    Deck.is_default.is_(False),
-                    Deck.name != STARTER_DECK_NAME,
-                    Deck.name.not_like(f"{LESSON_DECK_PREFIX}%"),
-                )
-            )
-        ).scalar_one()
-        completed_lesson_count = (
-            await self.db.execute(
-                select(func.count())
-                .select_from(UserLesson)
-                .where(UserLesson.user_id == user_id, UserLesson.status == "completed")
-            )
-        ).scalar_one()
-        perfect_quiz_count = (
-            await self.db.execute(
-                select(func.count())
-                .select_from(QuizAttempt)
-                .where(
-                    QuizAttempt.user_id == user_id,
-                    QuizAttempt.status == "submitted",
-                    QuizAttempt.score == QuizAttempt.total,
-                )
-            )
-        ).scalar_one()
-        weekly_xp = (
-            await self.db.execute(
-                select(func.coalesce(func.sum(XPEvent.amount), 0)).where(
-                    XPEvent.user_id == user_id,
-                    XPEvent.created_at >= utc_week_start(),
-                )
-            )
-        ).scalar_one()
-        challenge_count = (
-            await self.db.execute(
-                select(func.count())
-                .select_from(DailyChallengeCompletion)
-                .where(DailyChallengeCompletion.user_id == user_id)
-            )
-        ).scalar_one()
+        ).one()
 
         conditions = {
-            "first_review": review_count >= 1,
-            "streak_7": user.streak_days >= 7,
-            "reviews_100": review_count >= 100,
-            "cards_mastered_50": mastered_count >= 50,
-            "first_custom_deck": custom_deck_count >= 1,
-            "first_lesson": completed_lesson_count >= 1,
-            "perfect_quiz": perfect_quiz_count >= 1,
-            "weekly_xp_100": weekly_xp >= 100,
-            "challenge_3": challenge_count >= 3,
+            "first_review": counts.reviews >= 1,
+            "streak_7": counts.streak_days >= 7,
+            "reviews_100": counts.reviews >= 100,
+            "cards_mastered_50": counts.mastered >= 50,
+            "first_custom_deck": counts.custom_decks >= 1,
+            "first_lesson": counts.lessons >= 1,
+            "perfect_quiz": counts.perfect_quizzes >= 1,
+            "weekly_xp_100": counts.weekly_xp >= 100,
+            "challenge_3": counts.challenges >= 3,
         }
+        badges = await self._badge_ids(user_id)
+        if not conditions.keys() <= badges.keys():
+            await self._ensure_catalog()
+            badges = await self._badge_ids(user_id)
         awarded: list[str] = []
         awarded_badge_ids: list[int] = []
         for slug, met in conditions.items():
-            if not met:
+            badge_id, earned = badges[slug]
+            if not met or earned:
                 continue
-            badge = (await self.db.execute(select(Badge).where(Badge.slug == slug))).scalar_one()
-            exists = (
-                await self.db.execute(
-                    select(UserBadge.id).where(UserBadge.user_id == user_id, UserBadge.badge_id == badge.id)
-                )
-            ).scalar_one_or_none()
-            if exists is None:
-                self.db.add(UserBadge(user_id=user_id, badge_id=badge.id))
-                awarded.append(slug)
-                awarded_badge_ids.append(badge.id)
-                logger.info("Awarded badge %s to user_id=%d", slug, user_id)
+            self.db.add(UserBadge(user_id=user_id, badge_id=badge_id))
+            awarded.append(slug)
+            awarded_badge_ids.append(badge_id)
+            logger.info("Awarded badge %s to user_id=%d", slug, user_id)
         if awarded_badge_ids:
             from app.services.notification_service import NotificationService
 
@@ -355,6 +346,18 @@ class ProgressService:
             for badge_id in awarded_badge_ids:
                 await notifications.queue_badge_notification(user_id, badge_id)
         return awarded
+
+    async def _badge_ids(self, user_id: int) -> dict[str, tuple[int, bool]]:
+        """Map each badge slug to its id and whether the user already has it."""
+        rows = (
+            await self.db.execute(
+                select(Badge.slug, Badge.id, UserBadge.id).outerjoin(
+                    UserBadge,
+                    (UserBadge.badge_id == Badge.id) & (UserBadge.user_id == user_id),
+                )
+            )
+        ).all()
+        return {slug: (badge_id, earned is not None) for slug, badge_id, earned in rows}
 
     async def _ensure_catalog(self) -> None:
         existing = {slug for (slug,) in (await self.db.execute(select(Badge.slug))).all()}

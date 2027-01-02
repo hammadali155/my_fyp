@@ -315,6 +315,7 @@ fun SettingsScreen(showLogout: Boolean = false, showDelete: Boolean = false) {
         JSectionLabel("Account")
         JListItem("Password", icon = JI.Lock, onClick = { nav.go(Dest.Forgot) })
         JSectionLabel("Learning")
+        JListItem("Placement test", subtitle = "Find the level that fits you", icon = JI.Check, onClick = { nav.go(Dest.Placement) })
         JListItem("Daily goal", icon = JI.Target, trailing = { JText("${AppState.dailyGoalMinutes} min", t.labelL, c.onSurfaceVariant); JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle) }, onClick = { nav.go(Dest.DailyGoal) })
         JListItem(
             "In-app notifications",
