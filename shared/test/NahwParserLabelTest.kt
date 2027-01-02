@@ -20,8 +20,8 @@ class NahwParserLabelTest {
     }
 
     @Test
-    fun corpusLabelIsVerifiedCorpusAnnotation() {
-        assertEquals("Verified corpus annotation", nahwResultLabel("corpus"))
+    fun corpusLabelNamesItsSourceWithoutClaimingVerification() {
+        assertEquals("From the Quranic treebank", nahwResultLabel("corpus"))
     }
 
     @Test

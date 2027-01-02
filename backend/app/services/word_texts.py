@@ -34,7 +34,7 @@ BUCKWALTER = dict(
 )
 
 
-def _skeleton(text: str) -> str:
+def skeleton(text: str) -> str:
     return LOOSE_LETTERS.sub("", MARKS.sub("", text))
 
 
@@ -79,7 +79,7 @@ def verse_tokens(verse_text: str, word_count: int, first_ayah: bool) -> list[str
     """Split a verse into its words, without pause signs or an opening Basmala."""
     tokens = [token for token in PAUSE_MARKS.sub("", verse_text).split() if MARKS.sub("", token)]
     opening = tokens[:BASMALA_WORDS]
-    is_basmala = [_skeleton(token) for token in opening] == ["بسم", "لله", "لرحمن", "لرحيم"]
+    is_basmala = [skeleton(token) for token in opening] == ["بسم", "لله", "لرحمن", "لرحيم"]
     if first_ayah and len(tokens) > word_count and is_basmala:
         return tokens[BASMALA_WORDS:]
     return tokens
@@ -95,7 +95,7 @@ def align_words(
     for word in words:
         for size in range(1, MAX_TOKENS_PER_WORD + 1):
             candidate = " ".join(tokens[start : start + size])
-            if candidate and _skeleton(candidate) == _skeleton(word):
+            if candidate and skeleton(candidate) == skeleton(word):
                 aligned.append(candidate)
                 start += size
                 break

@@ -13,6 +13,33 @@ _HEAD_INDEX_DESCRIPTION = (
 )
 
 
+class WordPartInfo(BaseModel):
+    text: str
+    kind: str = Field(description="prefix, stem, suffix or hidden (implied, not written)")
+    irab_ar: str
+    irab_en: str
+    role_key: str
+    role_en: str
+    is_main: bool = False
+    doubt: str | None = Field(default=None, description="Why this i'rab needs a teacher's check")
+
+
+class WordFact(BaseModel):
+    label: str
+    value: str
+
+
+class WordGrammarResponse(BaseModel):
+    word_id: int
+    surah_number: int
+    ayah_number: int
+    text_uthmani: str
+    translation_en: str | None = None
+    has_grammar: bool
+    facts: list[WordFact]
+    parts: list[WordPartInfo]
+
+
 class NahwToken(BaseModel):
     position: int
     text_uthmani: str
@@ -28,6 +55,7 @@ class NahwToken(BaseModel):
     pos_tag: str | None = None
     lemma: str | None = None
     features: str | None = None
+    parts: list[WordPartInfo] = Field(default_factory=list)
 
 
 class NahwVerseResponse(BaseModel):

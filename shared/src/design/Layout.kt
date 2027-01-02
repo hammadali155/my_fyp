@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -169,7 +171,8 @@ fun JBottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Jawhar.colors
-    Box(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val tallest = maxHeight * 0.88f
         AnimatedVisibility(
             visible = visible,
             enter = fadeIn(animationSpec = motion(JawharMotion.effectsDefault())),
@@ -188,6 +191,7 @@ fun JBottomSheet(
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .heightIn(max = tallest)
                     .jawharGlass(
                         shape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp),
                         fallbackShape = SquircleTop(48.dp),
@@ -196,6 +200,7 @@ fun JBottomSheet(
                         minGlassAlpha = 0.78f,
                         shadowElevation = 24.dp,
                     )
+                    .verticalScroll(rememberScrollState())
                     .padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 24.dp + LocalBottomInset.current),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),

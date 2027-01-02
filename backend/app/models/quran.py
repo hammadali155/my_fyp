@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import JSON, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
@@ -105,3 +105,42 @@ class NahwAnnotation(TimestampMixin, Base):
 
     def __repr__(self) -> str:
         return f"<NahwAnnotation {self.verse_id}:{self.token_index} {self.role!r}>"
+
+
+class WordPart(Base):
+    """One part of a word, or an unwritten word, exactly as the treebank tags it."""
+
+    __tablename__ = "word_parts"
+    __table_args__ = (
+        UniqueConstraint("surah_number", "sentence", "token", name="uq_word_parts_token"),
+        Index("ix_word_parts_verse_position", "verse_id", "position"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    verse_id: Mapped[int] = mapped_column(
+        ForeignKey("verses.id", ondelete="CASCADE"), nullable=False
+    )
+    surah_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    ayah_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    part: Mapped[int] = mapped_column(Integer, nullable=False)
+    sentence: Mapped[int] = mapped_column(Integer, nullable=False)
+    token: Mapped[int] = mapped_column(Integer, nullable=False)
+    head: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    text: Mapped[str] = mapped_column(String(100), nullable=False)
+    pos: Mapped[str] = mapped_column(String(10), nullable=False)
+    role: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    relation: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    case: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    mood: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    indefinite: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    derived: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    form: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tense: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    voice: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    person: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    gender: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    number: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    group: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    phrase: Mapped[str | None] = mapped_column(String(5), nullable=True)

@@ -14,6 +14,7 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.models.quran import NahwAnnotation, Surah, Verse
 from app.schemas.nahw import NahwParserInfo, NahwParserName, NahwToken
+from app.services.grammar_service import GrammarService
 from app.services.nahw_mapping import dep_label_to_role
 
 logger = get_logger("services.nahw")
@@ -208,27 +209,7 @@ class NahwService:
         if not annotations:
             return []
 
-        tokens: list[NahwToken] = []
-        for ann in annotations:
-            key, gloss = role_info(ann.role)
-            tokens.append(
-                NahwToken(
-                    position=ann.token_index,
-                    text_uthmani=ann.word.text_uthmani if ann.word else "",
-                    role_ar=ann.role,
-                    role_en=gloss,
-                    role_key=key,
-                    dep_type=ann.dep_type,
-                    irab=ann.irab,
-                    head_index=ann.head_index,
-                    head_surah_number=ann.head_surah_number,
-                    head_ayah_number=ann.head_ayah_number,
-                    sentence_index=ann.sentence_index,
-                    pos_tag=ann.word.pos_tag if ann.word else None,
-                    lemma=ann.word.lemma if ann.word else None,
-                )
-            )
-        return tokens
+        return await self._build_tokens(verse, annotations)
 
     async def parse_text(
         self, text: str, is_quranic: bool = False, parser: str | None = None
@@ -401,9 +382,20 @@ class NahwService:
             .where(NahwAnnotation.verse_id == verse.id)
             .order_by(NahwAnnotation.token_index.asc())
         )
+        return await self._build_tokens(verse, list(result.scalars().all()))
+
+    async def _build_tokens(
+        self, verse: Verse, annotations: list[NahwAnnotation]
+    ) -> list[NahwToken]:
+        """Describe each word; stored word parts give a fuller and checked i'rab."""
+        grammar = await GrammarService(self.db).verse_parts(verse.id)
         tokens: list[NahwToken] = []
-        for ann in result.scalars().all():
+        for ann in annotations:
             key, gloss = role_info(ann.role)
+            _, parts = grammar.get(ann.token_index, (None, []))
+            main = next((part for part in parts if part.is_main), None)
+            if main is not None:
+                key, gloss = main.role_key, main.role_en
             tokens.append(
                 NahwToken(
                     position=ann.token_index,
@@ -419,6 +411,7 @@ class NahwService:
                     sentence_index=ann.sentence_index,
                     pos_tag=ann.word.pos_tag if ann.word else None,
                     lemma=ann.word.lemma if ann.word else None,
+                    parts=parts,
                 )
             )
         return tokens

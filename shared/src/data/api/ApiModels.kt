@@ -423,6 +423,33 @@ data class RootConcordanceResponseDto(
 // ---------- Nahw ----------
 
 @Serializable
+data class WordPartDto(
+    val text: String,
+    val kind: String,
+    val irab_ar: String,
+    val irab_en: String,
+    val role_key: String,
+    val role_en: String,
+    val is_main: Boolean = false,
+    val doubt: String? = null,
+)
+
+@Serializable
+data class WordFactDto(val label: String, val value: String)
+
+@Serializable
+data class WordGrammarDto(
+    val word_id: Int,
+    val surah_number: Int,
+    val ayah_number: Int,
+    val text_uthmani: String,
+    val translation_en: String? = null,
+    val has_grammar: Boolean,
+    val facts: List<WordFactDto> = emptyList(),
+    val parts: List<WordPartDto> = emptyList(),
+)
+
+@Serializable
 data class NahwTokenDto(
     val position: Int,
     val text_uthmani: String,
@@ -438,6 +465,7 @@ data class NahwTokenDto(
     val pos_tag: String? = null,
     val lemma: String? = null,
     val features: String? = null,
+    val parts: List<WordPartDto> = emptyList(),
 )
 
 @Serializable

@@ -11,7 +11,10 @@ from sqlalchemy.orm import joinedload, selectinload
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.models.quran import NahwAnnotation, Surah, Verse, Word
+from app.schemas.nahw import WordPartInfo
+from app.services.grammar_service import GrammarService
 from app.services.morphology_service import normalize_arabic
+from app.services.word_parts import Part
 
 logger = get_logger("services.tutor_context")
 
@@ -129,6 +132,7 @@ class TutorContextService:
             )
         else:
             annotations = await self._load_nahw([verse.id for verse in verses])
+            grammar = GrammarService(self.db)
             for verse in verses:
                 sections.append(
                     self._render_verse(
@@ -137,6 +141,7 @@ class TutorContextService:
                         annotations.get(verse.id, []),
                         highlighted_word_id,
                         intro=not sections,
+                        grammar=await grammar.verse_parts(verse.id),
                     )
                 )
             if unresolved:
@@ -277,6 +282,7 @@ class TutorContextService:
         highlighted_word_id: int | None,
         *,
         intro: bool,
+        grammar: dict[int, tuple[Part, list[WordPartInfo]]],
     ) -> str:
         surah = verse.surah
         lines: list[str] = []
@@ -314,7 +320,14 @@ class TutorContextService:
         else:
             lines.append(f"Words: {NOT_AVAILABLE}")
 
-        if not annotations:
+        if grammar:
+            lines.append("Nahw (i'rab of each word part):")
+            for place, (_, infos) in sorted(grammar.items()):
+                for info in infos:
+                    written = f"({info.text}, not written)" if info.kind == "hidden" else info.text
+                    doubt = " [uncertain: the source contradicts itself]" if info.doubt else ""
+                    lines.append(f"  word={place} {written}: {info.irab_ar}{doubt}")
+        elif not annotations:
             lines.append(f"Nahw: {NOT_AVAILABLE}")
         else:
             lines.append("Nahw:")

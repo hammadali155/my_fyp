@@ -10,7 +10,9 @@ from app.schemas.nahw import (
     NahwParseResponse,
     NahwParsersResponse,
     NahwVerseResponse,
+    WordGrammarResponse,
 )
+from app.services.grammar_service import GrammarService
 from app.services.llm_client import LLMClientDep
 from app.services.nahw_explain_service import NahwExplainService, normalize_language
 from app.services.nahw_service import NahwService
@@ -72,6 +74,15 @@ async def get_verse_annotations(
         tokens=tokens,
         has_annotations=True,
     )
+
+
+@router.get(
+    "/word/{word_id}",
+    response_model=WordGrammarResponse,
+    summary="Get one Quran word's morphology and the i'rab of each of its parts",
+)
+async def get_word_grammar(word_id: int, db: DbSession) -> WordGrammarResponse:
+    return await GrammarService(db).word(word_id)
 
 
 @router.get(
