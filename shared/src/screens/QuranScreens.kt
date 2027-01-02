@@ -39,7 +39,9 @@ import com.meher.jawhar.data.api.createBookmark
 import com.meher.jawhar.data.api.deleteBookmark
 import com.meher.jawhar.data.api.listBookmarks
 import com.meher.jawhar.data.api.getDecks
+import com.meher.jawhar.data.api.WordGrammarDto
 import com.meher.jawhar.data.api.nahwVerse
+import com.meher.jawhar.data.api.nahwWord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.meher.jawhar.data.api.SurahDto
@@ -558,6 +560,21 @@ fun WordSheet(word: com.meher.jawhar.data.api.WordDto?, visible: Boolean, onDism
     var showDecks by remember { mutableStateOf(false) }
     var decks by remember { mutableStateOf<List<com.meher.jawhar.data.api.DeckDto>>(emptyList()) }
     var deckMsg by remember { mutableStateOf<String?>(null) }
+    var grammar by remember(word?.id) { mutableStateOf<WordGrammarDto?>(null) }
+    var failed by remember(word?.id) { mutableStateOf(false) }
+
+    LaunchedEffect(word?.id, visible) {
+        val id = word?.id ?: return@LaunchedEffect
+        if (!visible || grammar != null) return@LaunchedEffect
+        failed = false
+        try {
+            grammar = api.nahwWord(id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
 
     JBottomSheet(onDismiss, visible = visible) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -567,23 +584,15 @@ fun WordSheet(word: com.meher.jawhar.data.api.WordDto?, visible: Boolean, onDism
             }
             if (word != null) JArabic(word.text_uthmani, t.arabicWordL, c.onSurface)
         }
-        JCard(Modifier.fillMaxWidth(), padding = 8.dp) {
-            listOf(
-                "Root" to (word?.root ?: "\u2014"),
-                "Pattern" to (word?.pattern ?: "\u2014"),
-                "Part of speech" to (posLabel(word?.pos_tag) ?: "\u2014"),
-                "Lemma" to (word?.lemma ?: "\u2014"),
-            ).forEach { (a, b) ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    JText(a, t.labelM, c.onSurfaceSubtle, Modifier.weight(1f))
-                    JText(b, t.titleS, c.onSurface)
-                }
+        val info = grammar
+        when {
+            info != null -> {
+                if (info.parts.isNotEmpty()) WordParts(info.parts)
+                WordFacts(info.facts)
+                if (info.has_grammar) JText(GRAMMAR_SOURCE_NOTE, t.bodyS, c.onSurfaceSubtle)
             }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOfNotNull(word?.gender, word?.number, word?.tense).forEach {
-                JTag(it, background = c.primaryContainer, color = c.onPrimaryContainer)
-            }
+            failed -> JBanner(JBannerKind.Offline, "Grammar not loaded", "Check your connection and tap the word again.")
+            word != null -> repeat(3) { JSkeleton(Modifier.fillMaxWidth().height(56.dp), radius = 20.dp) }
         }
         if (showDecks) {
             JText("Add to deck", t.labelM, c.onSurfaceSubtle)

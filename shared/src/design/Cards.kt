@@ -169,7 +169,7 @@ fun JQuizOption(
 
 enum class GrammarRole(val label: String) {
     Faail("FA'IL"), Maful("MAF'UL BIHI"), Mubtada("MUBTADA"), Khabar("KHABAR"),
-    Nat("NA'T"), Harf("HARF"), Mudaf("MUDAF ILAYH");
+    Nat("NA'T"), Harf("HARF"), Mudaf("MUDAF ILAYH"), Verb("VERB"), Other("OTHER");
 
     fun color(c: JawharColors): Color = when (this) {
         Faail -> c.roleFaail
@@ -179,6 +179,8 @@ enum class GrammarRole(val label: String) {
         Nat -> c.roleNat
         Harf -> c.roleHarf
         Mudaf -> c.roleMudaf
+        Verb -> c.primary
+        Other -> c.onSurfaceVariant
     }
 }
 
@@ -188,6 +190,7 @@ fun JWordChip(
     role: GrammarRole,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    label: String = role.label,
     onClick: (() -> Unit)? = null,
 ) {
     val c = Jawhar.colors
@@ -198,7 +201,7 @@ fun JWordChip(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         JArabic(word, Jawhar.type.arabicQuranM, col)
-        JText(role.label, Jawhar.type.labelS, col)
+        JText(label, Jawhar.type.labelS, col)
     }
 }
 

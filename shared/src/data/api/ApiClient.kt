@@ -424,6 +424,9 @@ suspend fun ApiClient.deleteBookmark(bookmarkId: Int) =
 
 // ---------- Nahw ----------
 
+suspend fun ApiClient.nahwWord(wordId: Int): WordGrammarDto =
+    http.get("$currentBaseUrl/api/v1/nahw/word/$wordId").body()
+
 suspend fun ApiClient.nahwVerse(surah: Int, ayah: Int): NahwVerseResponseDto =
     http.get("$currentBaseUrl/api/v1/nahw/verse/$surah/$ayah").body()
 
