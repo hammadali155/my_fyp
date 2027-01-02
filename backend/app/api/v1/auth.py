@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from app.core.deps import CurrentUser, DbSession
 from app.core.logging import get_logger
 from app.schemas.auth import (
+    DeleteAccountRequest,
     ForgotPasswordRequest,
     LoginRequest,
     RefreshTokenRequest,
@@ -18,6 +19,7 @@ from app.schemas.auth import (
     UserUpdateRequest,
 )
 from app.schemas.common import MessageResponse
+from app.services.account_service import AccountService
 from app.services.auth_service import RESET_CODE_MINUTES, AuthService
 from app.services.mail_service import Mailer, get_mailer
 
@@ -148,3 +150,15 @@ async def forgot_password(
 async def reset_password(req: ResetPasswordRequest, db: DbSession) -> MessageResponse:
     await AuthService(db).reset_password(req.email, req.code, req.new_password)
     return MessageResponse(message="Your password has been changed. Log in with the new one.")
+
+
+@router.post(
+    "/delete-account",
+    response_model=MessageResponse,
+    summary="Erase the current user's account and all their data",
+)
+async def delete_account(
+    req: DeleteAccountRequest, current_user: CurrentUser, db: DbSession
+) -> MessageResponse:
+    await AccountService(db).delete_account(current_user, req.password)
+    return MessageResponse(message="Your account and all its data have been deleted.")

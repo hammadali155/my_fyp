@@ -90,7 +90,6 @@ fun FlashcardScreen(showBack: Boolean = false) {
     Page(
         backIcon = JI.Close,
         title = if (st.loading || card == null) "Review" else "${st.index + 1} / $total",
-        right = JI.More,
         scroll = false,
         cta = {
             when {
@@ -282,7 +281,7 @@ fun VocabularyScreen() {
         } catch (e: Exception) { } finally { loading = false }
     }
 
-    Page(back = false, tab = JTab.Learn, right = JI.Search) {
+    Page(back = false, tab = JTab.Learn) {
         JText("Vocabulary", t.headlineL, c.onSurface)
         JSegmented(listOf("By frequency", "By root family"), seg, { seg = it })
         HeroCard(stars = listOf(StarSpec(340.dp, 10.dp, 160.dp, 0.26f)), radius = 30.dp, padding = 20.dp) {

@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.meher.jawhar.data.AppState
@@ -45,7 +46,6 @@ import com.meher.jawhar.data.api.nahwWord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.meher.jawhar.data.api.SurahDto
-import com.meher.jawhar.data.api.SearchItemDto
 import com.meher.jawhar.data.api.search
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
@@ -53,21 +53,31 @@ import com.meher.jawhar.nav.LocalNav
 import com.meher.jawhar.nav.LocalSession
 import com.meher.jawhar.nav.READER_PAGE_SIZE
 import com.meher.jawhar.nav.firstPages
+import com.meher.jawhar.nav.quranTextScale
+import com.meher.jawhar.nav.surahMatches
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
+@Composable
+fun quranTextStyle(size: Float = AppState.arabicTextSize): TextStyle {
+    val base = Jawhar.type.arabicQuranL
+    val scale = quranTextScale(size)
+    return base.copy(fontSize = base.fontSize * scale, lineHeight = base.lineHeight * scale)
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AyahWords(words: List<String>, highlight: List<Int> = emptyList(), onWord: (Int) -> Unit = {}, highlightColor: Color = Jawhar.colors.primaryContainer) {
+    val style = quranTextStyle()
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             words.forEachIndexed { i, w ->
                 Box(
                     Modifier.background(if (i in highlight) highlightColor else Color.Transparent, SquircleShape(14.dp)).tappable { onWord(i) }.padding(horizontal = 6.dp),
-                ) { JArabic(w, Jawhar.type.arabicQuranL, Jawhar.colors.onSurface) }
+                ) { JArabic(w, style, Jawhar.colors.onSurface) }
             }
         }
     }
@@ -88,8 +98,8 @@ fun AyahBlock(
             JStarBadge(item.number.toString(), size = 32.dp)
             AyahWords(item.words, highlight, onWord)
         }
-        JText(item.translit, Jawhar.type.translit, c.onSurfaceVariant)
-        JText(item.english, Jawhar.type.bodyM, c.onSurface)
+        if (AppState.showTransliteration && item.translit.isNotBlank()) JText(item.translit, Jawhar.type.translit, c.onSurfaceVariant)
+        if (AppState.showTranslation && item.english.isNotBlank()) JText(item.english, Jawhar.type.bodyM, c.onSurface)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             if (onAnalyse != null) {
                 JText(
@@ -189,11 +199,20 @@ fun SurahListScreen() {
         surahs.firstOrNull { it.number == number }?.name_transliteration ?: "Surah $number"
 
     val lastRead = AppState.lastRead
-    val shownSurahs = surahs.filter { q.isBlank() || it.name_english.contains(q, ignoreCase = true) || it.name_transliteration.contains(q, ignoreCase = true) }
+    val query = q.trim()
+    val shownSurahs = surahs.filter { surahMatches(it, query) }
 
     Page(back = false, tab = JTab.Quran, right = JI.Bookmark, onRight = { st.tab = 2 }, listState = st.list, list = {
         item { JText("Quran", t.headlineL, c.onSurface) }
-        item { JSearchField(q, { q = it }, "Search a surah by name") }
+        item { JSearchField(q, { q = it }, "Search surahs and ayat") }
+        if (query.length >= 2) item {
+            JListItem(
+                "Search the ayat for \u201c$query\u201d",
+                subtitle = "Arabic text and English translation",
+                icon = JI.Search,
+                onClick = { nav.go(Dest.Search, query) },
+            )
+        }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Surahs", "Juz", "Bookmarks").forEachIndexed { i, l -> JChip(l, tab == i, { st.tab = i }) }
@@ -462,7 +481,8 @@ fun AyahReaderScreen(showPopup: Boolean = false) {
 
     Page(
         title = st.surahName,
-        right = JI.More,
+        right = JI.Sliders,
+        onRight = { nav.go(Dest.Appearance) },
         spacing = 28.dp,
         listState = st.list,
         cta = {
@@ -526,7 +546,7 @@ fun AyahReaderScreen(showPopup: Boolean = false) {
                             AyahItem(
                                 number = v.ayah_number,
                                 words = if (v.words.isNotEmpty()) v.words.map { it.text_uthmani } else v.text_uthmani.split(" "),
-                                translit = "Ayah ${v.ayah_number}",
+                                translit = v.words.mapNotNull { it.transliteration }.joinToString(" "),
                                 english = v.translation_en ?: "",
                             ),
                             highlight = emptyList(),
@@ -635,54 +655,71 @@ fun WordSheet(word: com.meher.jawhar.data.api.WordDto?, visible: Boolean, onDism
 
 @Composable
 fun SearchScreen(empty: Boolean = false) {
+    val nav = LocalNav.current
     val api = LocalApi.current
+    val st = LocalSession.current.search
+    val route = remember { nav.route }
+    val scope = rememberCoroutineScope()
     val c = Jawhar.colors
     val t = Jawhar.type
     val top = LocalTopInset.current
-    var q by remember { mutableStateOf(if (empty) "xyzq" else "") }
-    var tab by remember { mutableStateOf(0) }
-    var results by remember { mutableStateOf<List<com.meher.jawhar.data.api.SearchItemDto>>(emptyList()) }
-    var searching by remember { mutableStateOf(false) }
 
-    LaunchedEffect(q) {
-        if (q.length < 2) { results = emptyList(); return@LaunchedEffect }
-        delay(400)
-        searching = true
-        try { results = api.search(q).items } catch (e: Exception) { results = emptyList() } finally { searching = false }
+    remember(route) { st.enter(route, if (empty) "xyzq" else null) }
+
+    LaunchedEffect(st.query) {
+        val query = st.query.trim()
+        if (query.length < 2) { st.clear(); return@LaunchedEffect }
+        if (query == st.shownQuery) return@LaunchedEffect
+        delay(350)
+        st.load(query, 1) { text, page -> api.search(text, page) }
     }
 
     Page(
         overlay = {
             Box(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(top = top + 6.dp, start = 72.dp, end = 24.dp)) {
-                JSearchField(q, { q = it }, "Search surah, ayah or word")
+                JSearchField(st.query, { st.query = it }, "Search the ayat")
             }
         },
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Ayat", "Words", "Roots").forEachIndexed { i, l -> JChip(l, tab == i, { tab = i }) }
-        }
-        when {
-            searching -> repeat(3) {
-                JCard(Modifier.fillMaxWidth(), padding = 20.dp) {
-                    JSkeleton(Modifier.fillMaxWidth(0.4f).height(12.dp))
-                    Spacer(Modifier.height(10.dp))
-                    JSkeleton(Modifier.fillMaxWidth().height(32.dp))
-                    Spacer(Modifier.height(8.dp))
-                    JSkeleton(Modifier.fillMaxWidth(0.8f).height(12.dp))
+        listState = st.list,
+        list = {
+            when {
+                st.query.trim().length < 2 -> item {
+                    JCenterState(JI.Search, c.primaryContainer, c.onPrimaryContainer, "Search the Quran", "Type Arabic words, with or without vowel marks, or English words from the translation.")
+                }
+                st.failed -> item {
+                    JCenterState(JI.WifiOff, c.errorContainer, c.error, "Could not search", "Check your connection and try again.")
+                    JButton("Try again", { scope.launch { st.load(st.query.trim(), 1) { text, page -> api.search(text, page) } } }, Modifier.fillMaxWidth(), JButtonStyle.Tonal)
+                }
+                st.shownQuery != st.query.trim() -> items(3) { JSkeleton(Modifier.fillMaxWidth().height(132.dp), radius = 26.dp) }
+                st.results.isEmpty() -> item {
+                    JCenterState(JI.Search, c.bgSurfaceVariant, c.onSurfaceVariant, "No ayat found", "Check the spelling, or try fewer words.")
+                }
+                else -> {
+                    item { JText(if (st.total == 1) "1 ayah" else "${st.total} ayat", t.labelL, c.onSurfaceVariant) }
+                    items(st.results, key = { "${it.surah_number}:${it.ayah_number}" }) { found ->
+                        val name = found.surah_name ?: found.surah_name_english
+                        Column(
+                            Modifier.fillMaxWidth().clip(SquircleShape(26.dp)).background(c.bgSurfaceVariant)
+                                .tappable { nav.go(Dest.Reader, ReaderTarget(found.surah_number, name, focusAyah = found.ayah_number)) }
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            JText("$name ${found.surah_number}:${found.ayah_number}", t.labelM, c.onSurfaceSubtle)
+                            JArabic(found.text_uthmani, t.arabicQuranM, c.onSurface, Modifier.fillMaxWidth())
+                            found.translation_en?.let { JText(it, t.bodyS, c.onSurfaceVariant) }
+                        }
+                    }
+                    if (st.results.size < st.total) item {
+                        JButton(
+                            if (st.loadingMore) "Loading..." else "Show more",
+                            { scope.launch { st.load(st.shownQuery, st.nextPage) { text, page -> api.search(text, page) } } },
+                            Modifier.fillMaxWidth(),
+                            JButtonStyle.Tonal,
+                            enabled = !st.loadingMore,
+                        )
+                    }
                 }
             }
-            q.length >= 2 && results.isEmpty() -> {
-                Spacer(Modifier.height(40.dp))
-                JCenterState(JI.Search, c.bgSurfaceVariant, c.onSurfaceVariant, "No results for \"$q\"", "Check the spelling, or try the root letters instead.")
-            }
-            else -> results.forEach { r ->
-                JCard(Modifier.fillMaxWidth(), padding = 20.dp) {
-                    JText("${r.surah_name_english} ${r.surah_number}:${r.ayah_number}", t.labelM, c.onSurfaceSubtle)
-                    Spacer(Modifier.height(8.dp))
-                    JArabic(r.text_uthmani, t.arabicQuranM, c.onSurface, Modifier.fillMaxWidth())
-                    if (r.translation_en != null) { Spacer(Modifier.height(8.dp)); JText(r.translation_en, t.bodyS, c.onSurfaceVariant) }
-                }
-            }
-        }
-    }
+        },
+    )
 }

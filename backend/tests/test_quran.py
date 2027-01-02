@@ -235,3 +235,29 @@ async def test_page_past_the_end_keeps_the_total(client: AsyncClient, seed_quran
 
     assert body["items"] == []
     assert body["total"] == 2
+
+
+@pytest.mark.parametrize("q", ["الرَّحْمَٰنِ", "الرحمن", "الحمد لله", "الله"])
+async def test_arabic_search_reads_only_the_page_it_shows(
+    client: AsyncClient, seed_quran_data, db_session, q: str
+):
+    with count_queries(db_session) as statements:
+        body = (await client.get("/api/v1/quran/search", params={"q": q, "page_size": 1})).json()
+
+    assert body["total"] >= 1
+    assert len(body["items"]) == 1
+    assert body["items"][0]["matched_field"] == "text_imlaei"
+    assert len(statements) == 1
+    assert "LIMIT" in statements[0]
+
+
+async def test_search_treats_wildcards_as_text(client: AsyncClient, seed_quran_data):
+    for q in ("%%", "__"):
+        body = (await client.get("/api/v1/quran/search", params={"q": q})).json()
+        assert body["total"] == 0
+
+
+async def test_search_page_past_the_end_keeps_the_total(client: AsyncClient, seed_quran_data):
+    body = (await client.get("/api/v1/quran/search?q=praise&page=5")).json()
+    assert body["items"] == []
+    assert body["total"] == 1

@@ -163,7 +163,6 @@ fun SarfEngineScreen(timeout: Boolean = false) {
 
     Page(
         title = "Sarf Engine",
-        right = JI.More,
         cta = {
             if (failed) JButton("Back", { nav.back() }, style = JButtonStyle.Neutral)
             else if (root != null) {
@@ -293,7 +292,7 @@ fun WordFamilyScreen() {
         Triple(g.lemma ?: posLabel(g.pos_tag) ?: "?", allColors[i % allColors.size], -90.0 + i * 72.0)
     }
 
-    Page(title = "Word family", right = JI.More) {
+    Page(title = "Word family") {
         Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(300.dp)) {
                 val r = 112.dp.toPx()
@@ -376,7 +375,7 @@ fun ConjugationScreen() {
     val voiceKey = if (voice == 1) "passive" else "active"
     val selectedTable = conjugation?.tables?.firstOrNull { it.tense == tenseKey && it.voice == voiceKey }
 
-    Page(title = "Conjugation", right = JI.More) {
+    Page(title = "Conjugation") {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 JText(conjugation?.form_name ?: "Verb form", t.titleL, c.onSurface)
@@ -477,7 +476,7 @@ fun NahwInputScreen() {
         examplesLoading = false
     }
 
-    Page(title = "Nahw Parser", right = JI.More, cta = {
+    Page(title = "Nahw Parser", cta = {
         val parserBlocked = parsers.firstOrNull { it.id == selectedParser }?.available == false
         if (loading) {
             JButton("Parsing…", {}, enabled = false)
@@ -620,7 +619,7 @@ fun NahwResultScreen() {
     }
     var selected by remember { mutableStateOf<Int?>(null) }
 
-    Page(title = if (parseResult?.source == "corpus") "I'rab" else "Nahw Parser", right = JI.More, overlay = {
+    Page(title = if (parseResult?.source == "corpus") "I'rab" else "Nahw Parser", overlay = {
         val s = selected
         if (s != null && s < tokens.size) {
             val tok = tokens[s]

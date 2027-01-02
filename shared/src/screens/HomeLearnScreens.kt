@@ -39,6 +39,8 @@ import kotlinx.coroutines.launch
 import com.meher.jawhar.data.LocalApi
 import com.meher.jawhar.data.AppState
 import com.meher.jawhar.data.api.LessonCardDto
+import com.meher.jawhar.data.api.SurahGoalResponseDto
+import com.meher.jawhar.data.api.curriculumGoal
 import com.meher.jawhar.data.api.LessonCompleteResponseDto
 import com.meher.jawhar.data.api.LessonDetailResponseDto
 import com.meher.jawhar.data.api.PathPlanResponseDto
@@ -100,6 +102,7 @@ fun HomeScreen() {
     var plan by remember { mutableStateOf<com.meher.jawhar.data.api.PathPlanResponseDto?>(null) }
     var challenge by remember { mutableStateOf<com.meher.jawhar.data.api.DailyChallengeResponseDto?>(null) }
     var challengeAvailable by remember { mutableStateOf(false) }
+    var grammar by remember { mutableStateOf<SurahGoalResponseDto?>(null) }
     var showInbox by remember { mutableStateOf(false) }
 
     LaunchedEffect(isLoggedIn, retryTick) {
@@ -131,6 +134,10 @@ fun HomeScreen() {
         }
         try {
             plan = api.pathPlan()
+        } catch (e: Exception) {
+        }
+        try {
+            grammar = api.curriculumGoal(FIRST_GOAL_SURAH)
         } catch (e: Exception) {
         }
         try {
@@ -221,7 +228,7 @@ fun HomeScreen() {
         ) {
             Box(Modifier.size(56.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) { JIcon(JI.Play, size = 28.dp, tint = c.onAccent, filled = true) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                JText("CONTINUE LEARNING", t.labelS, c.onSurfaceSubtle)
+                JText("CONTINUE VOCABULARY", t.labelS, c.onSurfaceSubtle)
                 JText(
                     nextLesson?.let { lessonTitle(it.title).first }
                         ?: if (currentPlan != null) "You're all caught up" else "Continue learning",
@@ -238,6 +245,24 @@ fun HomeScreen() {
                     }
                 } else if (currentPlan != null) {
                     JText("${currentPlan.counts.completed}/${currentPlan.counts.total} lessons", t.bodyS, c.onSurfaceVariant)
+                }
+            }
+        }
+        grammar?.let { goal ->
+            val next = goal.concepts.firstOrNull { it.slug == goal.next_concept }
+            Row(
+                Modifier.fillMaxWidth().clip(SquircleShape(30.dp)).background(c.bgSurfaceVariant).tappable {
+                    if (next != null) nav.go(Dest.Concept, next.slug) else nav.go(Dest.SurahGoal, goal.surah_number)
+                }.padding(20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Box(Modifier.size(56.dp).clip(CircleShape).background(c.primary), contentAlignment = Alignment.Center) { JIcon(JI.Layers, size = 28.dp, tint = c.onPrimary) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    JText("CONTINUE GRAMMAR", t.labelS, c.onSurfaceSubtle)
+                    JText(next?.title ?: "All concepts mastered", t.titleM, c.onSurface)
+                    JText("Understand Surah ${goal.name_transliteration} \u00b7 ${goal.mastered} of ${goal.total}", t.bodyS, c.onSurfaceVariant)
+                    JProgressBar(goal.mastered.toFloat() / goal.total.coerceAtLeast(1), Modifier.fillMaxWidth(), height = 6.dp)
                 }
             }
         }

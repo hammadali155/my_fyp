@@ -88,6 +88,7 @@ class JuzListResponse(BaseModel):
 class SearchMatchItem(BaseModel):
     surah_number: int
     surah_name_english: str
+    surah_name: str | None = None
     ayah_number: int
     text_uthmani: str
     translation_en: str | None = None

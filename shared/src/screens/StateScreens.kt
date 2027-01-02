@@ -127,7 +127,7 @@ fun SkeletonHomeScreen() {
 
 @Composable
 fun SkeletonReaderScreen() {
-    Page(title = "Al-Fatiha", right = JI.More, scroll = false, spacing = 28.dp) {
+    Page(title = "Al-Fatiha", scroll = false, spacing = 28.dp) {
         repeat(3) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

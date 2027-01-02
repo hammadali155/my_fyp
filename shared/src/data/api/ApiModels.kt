@@ -207,6 +207,7 @@ data class QuranSearchResponseDto(val query: String, val total: Int, val items: 
 data class SearchItemDto(
     val surah_number: Int,
     val surah_name_english: String,
+    val surah_name: String? = null,
     val ayah_number: Int,
     val text_uthmani: String,
     val translation_en: String? = null,
@@ -1129,6 +1130,9 @@ data class PlacementResultDto(
     val skills: List<PlacementSkillDto> = emptyList(),
     val results: List<QuizResultItemDto> = emptyList(),
 )
+
+@Serializable
+data class DeleteAccountRequestDto(val password: String)
 
 @Serializable
 data class ForgotPasswordRequestDto(val email: String)

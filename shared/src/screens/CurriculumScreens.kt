@@ -44,7 +44,7 @@ import com.meher.jawhar.nav.LocalNav
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private const val FIRST_GOAL_SURAH = 112
+internal const val FIRST_GOAL_SURAH = 112
 private const val DRAFT_NOTE = "An Arabic teacher has not checked this lesson yet. It is shown for review only."
 
 private class Loaded<T>(val value: T?, val error: String?, val retry: () -> Unit)
