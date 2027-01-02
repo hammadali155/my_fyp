@@ -27,6 +27,10 @@ class ResetPasswordRequest(BaseModel):
     new_password: str = Field(..., min_length=8, max_length=128)
 
 
+class DeleteAccountRequest(BaseModel):
+    password: str = Field(..., max_length=128)
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
