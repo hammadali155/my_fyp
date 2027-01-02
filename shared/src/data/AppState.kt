@@ -71,9 +71,9 @@ object AppState {
         val lastSurah = storage.getInt("reader.last_surah", 0)
         lastRead = if (lastSurah > 0) LastRead(lastSurah, storage.getInt("reader.last_ayah", 1)) else null
         onboardingCompleted = storage.getBoolean("settings.onboarding_completed", false)
-        arabicTextSize = storage.getFloat("settings.arabic_text_size", 0.6f)
-        showTransliteration = storage.getBoolean("settings.show_transliteration", true)
-        showTranslation = storage.getBoolean("settings.show_translation", true)
+        arabicTextSize = storage.getFloat("reader.text_size", 0.6f)
+        showTransliteration = storage.getBoolean("reader.show_transliteration", true)
+        showTranslation = storage.getBoolean("reader.show_translation", true)
         dailyGoalMinutes = storage.getInt("settings.daily_goal_minutes", 10)
         notificationsEnabled = storage.getBoolean("settings.notifications_enabled", true)
         liquidGlassEnabled = storage.getBoolean("settings.liquid_glass_enabled", true)
@@ -109,17 +109,17 @@ object AppState {
 
     fun updateArabicTextSize(size: Float) {
         arabicTextSize = size
-        storage.putFloat("settings.arabic_text_size", size)
+        storage.putFloat("reader.text_size", size)
     }
 
     fun updateShowTransliteration(show: Boolean) {
         showTransliteration = show
-        storage.putBoolean("settings.show_transliteration", show)
+        storage.putBoolean("reader.show_transliteration", show)
     }
 
     fun updateShowTranslation(show: Boolean) {
         showTranslation = show
-        storage.putBoolean("settings.show_translation", show)
+        storage.putBoolean("reader.show_translation", show)
     }
 
     fun updateDailyGoalMinutes(minutes: Int) {

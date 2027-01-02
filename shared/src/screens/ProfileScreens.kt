@@ -47,6 +47,10 @@ import com.meher.jawhar.data.api.updateNotificationSettings
 import com.meher.jawhar.design.*
 import com.meher.jawhar.nav.Dest
 import com.meher.jawhar.nav.LocalNav
+import kotlinx.coroutines.CancellationException
+import com.meher.jawhar.nav.LocalSession
+import com.meher.jawhar.data.api.extractErrorMessage
+import com.meher.jawhar.data.api.AuthApi
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlin.math.roundToInt
@@ -291,8 +295,41 @@ fun ProfileScreen() {
 }
 
 @Composable
+private fun DeleteAccountSheet(onDeleted: () -> Unit, onDismiss: () -> Unit) {
+    val api = LocalApi.current
+    val scope = rememberCoroutineScope()
+    val c = Jawhar.colors
+    val t = Jawhar.type
+    var password by remember { mutableStateOf("") }
+    var deleting by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    JBottomSheet({ if (!deleting) onDismiss() }) {
+        JText("Delete your account?", t.titleL, c.onSurface, Modifier.fillMaxWidth())
+        JText("This erases your lessons, quizzes, flashcards, bookmarks, chats and XP for good. It cannot be undone.", t.bodyM, c.onSurfaceVariant, Modifier.fillMaxWidth())
+        error?.let { JBanner(JBannerKind.Error, "Account not deleted", it) }
+        JTextField(password, { password = it; error = null }, "Enter your password to confirm", password = true)
+        TwoButtons("Keep my account", { if (!deleting) onDismiss() }, if (deleting) "Deleting..." else "Delete for good", {
+            if (!deleting && password.isNotEmpty()) scope.launch {
+                deleting = true
+                try {
+                    AuthApi.deleteAccount(api, password)
+                    onDeleted()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    error = extractErrorMessage(e, "Check your connection and try again.")
+                } finally {
+                    deleting = false
+                }
+            }
+        })
+    }
+}
+
+@Composable
 fun SettingsScreen(showLogout: Boolean = false, showDelete: Boolean = false) {
     val nav = LocalNav.current
+    val session = LocalSession.current
     val scope = rememberCoroutineScope()
     val c = Jawhar.colors
     val t = Jawhar.type
@@ -302,14 +339,19 @@ fun SettingsScreen(showLogout: Boolean = false, showDelete: Boolean = false) {
         if (logout) JDialog("Log out?", "You can log back in at any time. Your progress is saved to your account.", "Log out", {
             scope.launch {
                 AppState.signOut()
+                session.forgetAccount()
                 logout = false
                 nav.reset(Dest.GetStarted)
             }
         }, { logout = false }, icon = JI.Logout)
-        if (delete) JDialog("Delete your account?", "All progress, streaks and bookmarks will be permanently removed. This cannot be undone.", "Delete", {
-            AppState.logout()
-            nav.reset(Dest.GetStarted)
-        }, { delete = false }, icon = JI.Trash, destructive = true)
+        if (delete) DeleteAccountSheet(
+            onDeleted = {
+                AppState.logout()
+                session.forgetAccount()
+                nav.reset(Dest.GetStarted)
+            },
+            onDismiss = { delete = false },
+        )
     }) {
         JText("Settings", t.headlineL, c.onSurface)
         JSectionLabel("Account")
@@ -577,7 +619,7 @@ fun AppearanceScreen() {
             AppState.updateArabicTextSize(it)
         })
         JCard(Modifier.fillMaxWidth(), radius = 34.dp, padding = 20.dp) {
-            JArabic("ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ", t.arabicQuranL.copy(fontSize = (22 + 24 * size).sp, lineHeight = (40 + 40 * size).sp), c.onSurface, Modifier.fillMaxWidth())
+            JArabic("ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَٰلَمِينَ", quranTextStyle(size), c.onSurface, Modifier.fillMaxWidth())
             if (translit) JText("Al-ḥamdu lillāhi rabbil-’ālamīn", t.translit, c.onSurfaceVariant)
             if (translation) JText("Praise belongs to God, Lord of all the worlds.", t.bodyM, c.onSurface, Modifier.padding(top = 4.dp))
         }
@@ -593,7 +635,7 @@ fun AppearanceScreen() {
                 AppState.updateShowTranslation(it)
             })
         })
-        JListItem("App language", icon = JI.Globe, trailing = { JText("English", t.labelL, c.onSurfaceVariant); JIcon(JI.Chevron, size = 20.dp, tint = c.onSurfaceSubtle) })
+        JListItem("App language", icon = JI.Globe, trailing = { JText("English", t.labelL, c.onSurfaceVariant) })
     }
 }
 

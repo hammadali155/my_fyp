@@ -6,6 +6,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -183,6 +184,10 @@ object AuthApi {
             contentType(ContentType.Application.Json)
             setBody(ResetPasswordRequestDto(email, code, newPassword))
         }
+    }
+
+    suspend fun deleteAccount(api: ApiClient, password: String) {
+        api.authorizedPost("${api.currentBaseUrl}/api/v1/auth/delete-account", DeleteAccountRequestDto(password))
     }
 
     suspend fun register(api: ApiClient, email: String, name: String, password: String): AuthResponseDto {
@@ -397,7 +402,11 @@ suspend fun ApiClient.deleteDeck(deckId: Int) =
 // ---------- Quran ----------
 
 suspend fun ApiClient.search(q: String, page: Int = 1, pageSize: Int = 20): QuranSearchResponseDto =
-    http.get("$currentBaseUrl/api/v1/quran/search?q=$q&page=$page&page_size=$pageSize").body()
+    http.get("$currentBaseUrl/api/v1/quran/search") {
+        parameter("q", q)
+        parameter("page", page)
+        parameter("page_size", pageSize)
+    }.body()
 
 suspend fun ApiClient.roots(minCount: Int? = null, posTag: String? = null, surahNumber: Int? = null, limit: Int = 50): RootRankResponseDto {
     val params = buildList {

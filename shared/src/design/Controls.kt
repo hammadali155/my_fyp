@@ -328,7 +328,7 @@ fun JSearchField(
                 }
             },
         )
-        JIcon(JI.Mic, size = 22.dp, tint = c.onSurfaceVariant)
+        if (value.isNotEmpty()) JIcon(JI.Close, size = 20.dp, tint = c.onSurfaceVariant, modifier = Modifier.tappable { onValueChange("") })
     }
 }
 

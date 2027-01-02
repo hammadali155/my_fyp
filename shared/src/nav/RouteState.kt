@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.meher.jawhar.data.api.JuzSummaryItemDto
 import com.meher.jawhar.data.api.MorphologyAnalyzeResponseDto
+import com.meher.jawhar.data.api.QuranSearchResponseDto
+import com.meher.jawhar.data.api.SearchItemDto
 import com.meher.jawhar.data.api.SrsCardDto
 import com.meher.jawhar.data.api.SurahDto
 import com.meher.jawhar.data.api.VerseDto
@@ -250,6 +252,68 @@ class SarfState {
     }
 }
 
+/** The middle of the slider keeps the designed size. */
+fun quranTextScale(size: Float): Float = 0.7f + 0.5f * size.coerceIn(0f, 1f)
+
+fun surahMatches(surah: SurahDto, query: String): Boolean =
+    query.isBlank() ||
+        surah.number.toString() == query ||
+        surah.name_english.contains(query, ignoreCase = true) ||
+        surah.name_transliteration.contains(query, ignoreCase = true) ||
+        surah.name_arabic.contains(query)
+
+class SearchState {
+    private var route: Route? = null
+
+    var query by mutableStateOf("")
+    var shownQuery by mutableStateOf("")
+        private set
+    var results by mutableStateOf<List<SearchItemDto>>(emptyList())
+        private set
+    var total by mutableStateOf(0)
+        private set
+    var failed by mutableStateOf(false)
+        private set
+    var loadingMore by mutableStateOf(false)
+        private set
+    var nextPage = 1
+        private set
+    val list = LazyListState()
+
+    /** Start with the words typed on the Quran tab; coming back keeps the results. */
+    fun enter(from: Route, preset: String? = null) {
+        if (from === route) return
+        route = from
+        clear()
+        query = preset ?: (from.arg as? String).orEmpty()
+    }
+
+    fun clear() {
+        results = emptyList()
+        total = 0
+        shownQuery = ""
+        failed = false
+    }
+
+    suspend fun load(text: String, page: Int, send: suspend (String, Int) -> QuranSearchResponseDto) {
+        failed = false
+        loadingMore = page > 1
+        try {
+            val found = send(text, page)
+            results = if (page == 1) found.items else results + found.items
+            total = found.total
+            shownQuery = text
+            nextPage = page + 1
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = page == 1
+        } finally {
+            loadingMore = false
+        }
+    }
+}
+
 class QuranListState {
     var tab by mutableStateOf(0)
     var surahs by mutableStateOf<List<SurahDto>>(emptyList())
@@ -262,9 +326,16 @@ class ScreenSession(val scope: CoroutineScope = CoroutineScope(SupervisorJob() +
     var learnLevel by mutableStateOf<String?>(null)
     val reader = ReaderState()
     val quranList = QuranListState()
+    val search = SearchState()
     val sarf = SarfState()
     val review = ReviewState()
     var learnSection by mutableStateOf(0)
+
+    /** Forget choices that belong to the account that just left. */
+    fun forgetAccount() {
+        learnLevel = null
+        learnSection = 0
+    }
 }
 
 val LocalSession = compositionLocalOf { ScreenSession() }
