@@ -61,3 +61,9 @@ entry states the source, its licence, and what this project changed.
   value for the same word, the EQTB value is stored and the QAC value is only
   kept inside `words.features_json["segments"]`. The GPL file itself is not
   redistributed by this repository.
+- **Corrected copy:** `backend/data/corpus/quran-morphology.txt` matches
+  https://github.com/mustafa0x/quran-morphology, a corrected copy of the file
+  above in Arabic script. That page states no licence, and the original is GPL.
+  Jawhar reads it only to fill in verb forms missing from the treebank and to
+  cross-check verb moods; it is optional. Unlike the original, this copy is
+  tracked in the repository: review that before any public release.

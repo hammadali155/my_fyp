@@ -23,7 +23,7 @@ from app.models.path import (
     QuizAttempt,
     UserLesson,
 )
-from app.models.quran import NahwAnnotation, Surah, Verse, Word
+from app.models.quran import NahwAnnotation, Surah, Verse, Word, WordPart
 from app.models.srs import SRSCard, SRSReviewLog
 from app.models.user import PasswordReset, RefreshToken, User
 from app.models.xp_event import XPEvent
@@ -36,6 +36,7 @@ __all__ = [
     "Surah",
     "Verse",
     "Word",
+    "WordPart",
     "NahwAnnotation",
     "Bookmark",
     "ChatMessage",

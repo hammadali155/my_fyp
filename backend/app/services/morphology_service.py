@@ -226,6 +226,10 @@ ROOTLESS_PLACEHOLDER_ROOT = "ـ"
 WEAK_LETTER_EQUIVALENTS = set("اويىءأإؤئآ")
 
 FEATURE_LABEL_MAP: dict[tuple[str, str], str] = {
+    ("tense", "PERF"): "Past tense",
+    ("tense", "IMPF"): "Present tense",
+    ("tense", "IMPV"): "Command",
+    ("voice", "PASS"): "Passive voice",
     ("tense", "past"): "Past tense",
     ("tense", "present"): "Present tense",
     ("tense", "imperative"): "Imperative",
@@ -405,8 +409,16 @@ class MorphologyService:
         pattern: str | None = None
         features_json: dict[str, Any] | None = None
         labels: list[str] = []
+        corpus_form: dict[str, Any] | None = None
 
         if matched_words:
+            from app.services.word_pattern import (
+                derived_tag,
+                form_number,
+                verb_form_info,
+                word_pattern,
+            )
+
             # Exact input matches (same spelling as the stored row) outrank
             # stem-only matches: segment_clitics can strip a letter that is
             # actually part of the root (بدْعًا -> stem دعا), and a stem match
@@ -415,41 +427,23 @@ class MorphologyService:
             ordered = [mw for mw in matched_words if mw.id in exact_ids] + [
                 mw for mw in matched_words if mw.id not in exact_ids
             ]
-            for mw in ordered:
-                if mw.root:
-                    root = mw.root
-                    lemma = mw.lemma
-                    pos_tag = mw.pos_tag
-                    pattern = derive_pattern(mw.lemma, mw.root) or (
-                        mw.pattern if mw.pattern not in (None, "", "_") else None
-                    )
-                    features_json = mw.features_json
-                    labels = feature_labels(
-                        tense=mw.tense,
-                        voice=mw.voice,
-                        person=mw.person,
-                        gender=mw.gender,
-                        number=mw.number,
-                    )
-                    break
-            if not root:
-                root = ordered[0].root
-                lemma = ordered[0].lemma
-                pos_tag = ordered[0].pos_tag
-                pattern = derive_pattern(ordered[0].lemma, ordered[0].root) or (
-                    ordered[0].pattern if ordered[0].pattern not in (None, "", "_") else None
-                )
-                features_json = ordered[0].features_json
-                labels = feature_labels(
-                    tense=ordered[0].tense,
-                    voice=ordered[0].voice,
-                    person=ordered[0].person,
-                    gender=ordered[0].gender,
-                    number=ordered[0].number,
-                )
+            best = next((mw for mw in ordered if mw.root), ordered[0])
+            root, lemma, pos_tag = best.root, best.lemma, best.pos_tag
+            features_json = best.features_json
+            derived = derived_tag(features_json)
+            form = form_number(best.pattern, pos_tag, derived)
+            pattern = word_pattern(pos_tag, form, derived, lemma, root)
+            labels = feature_labels(
+                tense=best.tense,
+                voice=best.voice,
+                person=best.person,
+                gender=best.gender,
+                number=best.number,
+            )
+            corpus_form = verb_form_info(form)
 
-        detected_form = None
-        if root and len(root) == 3:
+        detected_form = corpus_form
+        if not matched_words and root and len(root) == 3:
             detected_form = self._detect_verb_form(stem, root)
 
         source = "rules"
